@@ -1,4 +1,5 @@
 """free_ports.py refuses a port read from a dropped listener."""
+import time
 import unittest
 
 import free_ports
@@ -88,6 +89,16 @@ class FreePorts(unittest.TestCase):
                 found = free_ports.problems("a.rs", text)
                 self.assertEqual(len(found), 1)
                 self.assertTrue(found[0].startswith("a.rs:2:"))
+
+    def test_a_comment_in_a_comment_does_not_hide_a_bind(self):
+        text = '/* a /* b */ " */ TcpListener::bind("127.0.0.1:0").unwrap().local_addr(); // "'
+        self.assertEqual(len(free_ports.problems("a.rs", text)), 1)
+
+    def test_a_long_list_of_kept_listeners_is_read_quickly(self):
+        text = "[" + 'TcpListener::bind("127.0.0.1:0").unwrap(),\n' * 2000 + "]"
+        start = time.monotonic()
+        self.assertEqual(free_ports.problems("a.rs", text), [])
+        self.assertLess(time.monotonic() - start, 20)
 
     def test_lifetimes_do_not_swallow_a_bind(self):
         text = """fn f<'a>(x: &'a str) {

@@ -29,8 +29,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-DROPPED = re.compile(r"TcpListener::bind\([^;]*?(?::|,\s*)0\b[^;]*?\)\s*"
-                     r"(?:\.unwrap\(\)|\?|\.expect\([^;]*?\))\s*\.local_addr\(\)")
+# The three parts have a longest length, so a long list of calls without a semicolon stays quick to read.
+DROPPED = re.compile(r"TcpListener::bind\([^;]{0,200}?(?::|,\s*)0\b[^;]{0,200}?\)\s*"
+                     r"(?:\.unwrap\(\)|\?|\.expect\([^;]{0,200}?\))\s*\.local_addr\(\)")
 # A listener on port 0 with a name.
 NAMED = re.compile(r"^([ \t]*)let (?:mut )?(\w+)[^=;\n]*=\s*(?:\w+::)*TcpListener::bind\([^;]*?(?::|,\s*)0\b[^;]*;",
                    re.M)
@@ -75,9 +76,10 @@ def dropped_later(text: str) -> list[int]:
 
 
 # Skip comments and literals as starting points. Match the entire call chain
-# before moving on so address literals remain visible to DROPPED.
+# before moving on so address literals remain visible to DROPPED. A block comment
+# may hold others, one level deep.
 TOKENS = re.compile(
-    r'//[^\n]*|/\*.*?\*/'
+    r'//[^\n]*|/\*(?:/\*.*?\*/|(?!\*/).)*\*/'
     r"""|(?:\bb)?'(?:[^'\\\n\r\t]|\\(?:[nrt\\0'"]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}))'"""
     r'|(?<!\w)[bc]?r(?P<hashes>#*)".*?"(?P=hashes)|"(?:[^"\\]|\\.)*"'
     r'|(?P<dropped>' + DROPPED.pattern + r')', re.DOTALL,
