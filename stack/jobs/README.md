@@ -1,6 +1,6 @@
 # jobs
 
-Background jobs and scheduled tasks in plain Rust: a pool of worker threads with retries, cron times in a time zone, and a queue kept on one append-only file so jobs survive restarts. Tracking: [#284](https://github.com/openrattleorg/rattle/issues/284).
+Background jobs and scheduled tasks in plain Rust: a pool of worker threads with retries, cron times in a time zone, and a queue kept on one append-only file so jobs survive restarts. Issue: [#284](https://github.com/openrattleorg/rattle/issues/284).
 
 | Module | What | Notes |
 |---|---|---|
@@ -35,6 +35,8 @@ Times are wall-clock times in the scheduler's zone (see [`datetime`](../datetime
 ## Scheduling
 
 `due(now)` returns the job of each task whose time has come, in the order the tasks were added, and moves each to its first time after `now`. A task asleep past several of its times (the machine slept) runs once, not once per missed time. The thread from `spawn` reads its clock about once a second, so a job can be pushed a second late, and a time in every second (`* * * * * *`) loses one now and then; `Running::stop` (or dropping it) stops it.
+
+If `now` is earlier than the latest `now` seen by `add` or `due`, the clock was set back. A task that is due even by the corrected clock runs once, and then every task is scheduled again from `now`, for its next cron time by that clock. A time that a task had already run at before the correction can run again, also after a small correction.
 
 ## Durable queue
 
