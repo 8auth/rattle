@@ -423,6 +423,67 @@ def model_paint_during_composition(chrome, url):
     print("rich text: app paints before and after the first composition preview passed")
 
 
+def stale_composition_target(chrome, url):
+    for action, focus, target, expected in (
+        ("test-same", 0, 0, ["old😀tail", "", "שלום", "Another paragraph"]),
+        ("test-repaint", 0, 0, ["old😀tail", "", "שלום", "Another paragraph"]),
+        ("test-insert", 3, 3, ["bo", "ld😀tail", "", "שלום", "Another paragraph"]),
+        ("test-edit", 0, 2, ["bold😀tail", "", "לום", "Another paragraph"]),
+    ):
+        chrome.page("Page.navigate", {"url": url})
+        chrome.wait("document.querySelector('#first strong')?.textContent", "bold", "stale target fixture ready")
+        check(chrome, f"""(() => {{
+            const slot = document.getElementById('first'), surface = slot.firstElementChild;
+            const text = index => surface.children[index].querySelector('strong')?.firstChild ??
+                surface.children[index].firstChild;
+            surface.focus(); getSelection().collapse(text({focus}), 2);
+            window.imeMessages = [];
+            slot.addEventListener('rich-text', e => imeMessages.push(e.detail.split(/[ \\n]/)[0]));
+            surface.dispatchEvent(new CompositionEvent('compositionstart'));
+            slot.dispatchEvent(new CustomEvent('{action}', {{bubbles:true}}));
+            const node = text({target});
+            const range = new StaticRange({{startContainer:node, startOffset:1, endContainer:node, endOffset:2}});
+            surface.dispatchEvent(new InputEvent('beforeinput', {{inputType:'insertCompositionText',
+                data:'x', isComposing:true, targetRanges:[range]}}));
+            surface.dispatchEvent(new CompositionEvent('compositionend', {{data:'z'}}));
+            return true;
+        }})()""", True)
+        chrome.wait("imeMessages.includes('sync')", True, f"{action} caused a deferred sync")
+        check(chrome, "imeMessages.filter(name => name.startsWith('compose-'))", [])
+        check(chrome, f"Array.from(document.querySelector('#first > div').children)"
+              f".slice(0, {len(expected)}).map(node => node.textContent)", expected)
+    print("rich text: changed selection and target blocks discarded stale composition text")
+
+
+def late_paint_before_composition_preview(chrome, url):
+    chrome.page("Page.navigate", {"url": url})
+    chrome.wait("document.querySelector('#first strong')?.textContent", "bold", "late paint fixture ready")
+    check(chrome, """(() => {
+        const slot = document.getElementById('first'), surface = slot.firstElementChild;
+        const text = surface.querySelector('strong').firstChild;
+        surface.focus(); getSelection().collapse(text, 2);
+        const write = slot.write.bind(slot);
+        window.latePaint = null;
+        slot.write = detail => { latePaint = detail; };
+        surface.dispatchEvent(new InputEvent('beforeinput', {inputType:'insertText', data:'t'}));
+        text.insertData(2, 't'); getSelection().collapse(text, 3);
+        surface.dispatchEvent(new InputEvent('input', {inputType:'insertText', data:'t'}));
+        slot.write = write;
+        window.imeMessages = [];
+        slot.addEventListener('rich-text', e => imeMessages.push(e.detail.split(/[ \\n]/)[0]));
+        surface.dispatchEvent(new CompositionEvent('compositionstart'));
+        write(latePaint);
+        surface.dispatchEvent(new InputEvent('beforeinput',
+            {inputType:'insertCompositionText', data:'x', isComposing:true}));
+        surface.dispatchEvent(new CompositionEvent('compositionend', {data:'z'}));
+        return true;
+    })()""", True)
+    chrome.wait("document.querySelector('#first strong')?.textContent", "botzld", "composition after late typing paint")
+    check(chrome, "imeMessages.filter(name => name.startsWith('compose-'))",
+          ["compose-start", "compose-update", "compose-end"])
+    print("rich text: a late typing paint kept the composition target valid")
+
+
 def deletion_during_composition(chrome, url):
     chrome.page("Page.navigate", {"url": url})
     chrome.wait("document.querySelector('#second > div')?.textContent", "Other editor", "deletion fixture ready")
@@ -514,6 +575,8 @@ if __name__ == "__main__":
                 transfers(chrome, f"http://127.0.0.1:{server.server_port}/")
                 input_methods(chrome, f"http://127.0.0.1:{server.server_port}/")
                 model_paint_during_composition(chrome, f"http://127.0.0.1:{server.server_port}/")
+                stale_composition_target(chrome, f"http://127.0.0.1:{server.server_port}/")
+                late_paint_before_composition_preview(chrome, f"http://127.0.0.1:{server.server_port}/")
                 deletion_during_composition(chrome, f"http://127.0.0.1:{server.server_port}/")
             finally:
                 chrome.close()

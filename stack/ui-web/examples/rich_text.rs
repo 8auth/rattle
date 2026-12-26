@@ -69,10 +69,24 @@ impl App for Example {
             }
             return;
         }
-        if cfg!(rich_text_tests) && name == "edit-other-block" {
-            state.first.delete_range(Position::new(2, 0), Position::new(2, 1));
-            publish("first", &state.first, browser::Patch { first: 2, removed: Some(1), added: 1 });
-            return;
+        if cfg!(rich_text_tests) {
+            let patch = match name {
+                "edit-other-block" | "edit-same-block" | "repaint-same-block" => {
+                    let first = if name == "edit-other-block" { 2 } else { 0 };
+                    state.first.delete_range(Position::new(first, 0), Position::new(first, 1));
+                    Some(if name == "repaint-same-block" {
+                        browser::Patch::repaint(&state.first)
+                    } else {
+                        browser::Patch { first, removed: Some(1), added: 1 }
+                    })
+                }
+                "insert-before-target" => browser::receive(&mut state.first, "enter 0 2 0 2").unwrap(),
+                _ => None,
+            };
+            if let Some(patch) = patch {
+                publish("first", &state.first, patch);
+                return;
+            }
         }
         let Event::Custom { name: "rich-text", detail } = event else { return };
         let editor = match name {
@@ -97,7 +111,10 @@ impl App for Example {
             for event in ["keydown", "click", "pointerdown", "focusin", "focusout"] {
                 section = section.attr(&format!("data-on-{event}"), "around-editor").unwrap();
             }
-            section = section.attr("data-on-test-edit", "edit-other-block").unwrap();
+            section = section.attr("data-on-test-edit", "edit-other-block").unwrap()
+                .attr("data-on-test-same", "edit-same-block").unwrap()
+                .attr("data-on-test-repaint", "repaint-same-block").unwrap()
+                .attr("data-on-test-insert", "insert-before-target").unwrap();
         }
         Element::node(section.child(Element::node(patch)).unwrap()
             .child(slot("first", &format!("First document ({})", state.count))).unwrap()

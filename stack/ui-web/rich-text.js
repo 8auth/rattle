@@ -109,6 +109,15 @@ function replacement(records) {
     return {target, from, end, text: after.slice(from, to).join("")};
 }
 
+function targetChanged(pending, [anchor, , focus]) {
+    const low = Math.min(anchor, focus), high = Math.max(anchor, focus);
+    if (pending.shiftedFrom <= high) return true;
+    for (const block of pending.changedBlocks) {
+        if (block >= low && block <= high) return true;
+    }
+    return false;
+}
+
 class RichText extends HTMLElement {
     static observedAttributes = ["aria-label"];
     #surface;
@@ -278,7 +287,13 @@ class RichText extends HTMLElement {
             stop(event);
             if (this.#composing) this.#finishComposition();
             const selection = this.#selection();
-            if (selection) this.#composing = {selection, candidate: "", queued: []};
+            if (selection) {
+                const [anchor, , focus] = selection;
+                const first = Math.min(anchor, focus), last = Math.max(anchor, focus);
+                const saved = this.#blocks.slice(first, last + 1).map(block => block.outerHTML);
+                this.#composing = {selection, first, saved, changedBlocks: new Set(), shiftedFrom: Infinity,
+                    candidate: "", queued: []};
+            }
         }, options);
         surface.addEventListener("compositionupdate", event => {
             stop(event);
@@ -318,8 +333,10 @@ class RichText extends HTMLElement {
         const pending = this.#composing;
         if (!pending.started) {
             pending.target = pending.changedBeforeStart ? null : target;
-            this.#send("compose-start", pending.selection, pending.target);
+            if (pending.target && targetChanged(pending, pending.target)) pending.stale = true;
+            if (pending.stale) return;
             pending.started = true;
+            this.#send("compose-start", pending.selection, pending.target);
         }
         pending.candidate = text;
         if (pending.sent !== text) {
@@ -357,18 +374,23 @@ class RichText extends HTMLElement {
         const pending = this.#composing;
         clearTimeout(pending.timer);
         this.#compositionRecords(this.#observer.takeRecords().filter(record => this.#edited(record)));
-        if (!pending.started) this.#send("compose-start", pending.selection);
+        if (!pending.started && !pending.stale) {
+            pending.started = true;
+            this.#send("compose-start", pending.selection);
+        }
         this.#composing = this.#before = undefined;
-        this.#holdPaint = pending.redraw;
         const text = pending.end ?? pending.candidate;
-        try {
-            this.#send("compose-end", null, null, text);
-        } finally {
-            this.#holdPaint = false;
+        if (!pending.stale) {
+            this.#holdPaint = pending.redraw;
+            try {
+                this.#send("compose-end", null, null, text);
+            } finally {
+                this.#holdPaint = false;
+            }
         }
         if (pending.redraw) {
             this.#send("sync");
-            if (text) this.#reveal();
+            if (text && !pending.stale) this.#reveal();
         }
         if (pending.blurred) this.#send("close");
         for (const edit of pending.queued) {
@@ -546,17 +568,45 @@ class RichText extends HTMLElement {
         reveal(this.#surface, boundary(this.#blocks[focus], offset));
     }
 
+    #readBlocks(blocks) {
+        const template = this.ownerDocument.createElement("template");
+        // These blocks are rendered and escaped by rich_text::browser.
+        template.innerHTML = blocks.join("");
+        return Array.from(template.content.children);
+    }
+
+    #deferPaint(pending, first, removed, blocks) {
+        pending.redraw = true;
+        if (pending.started || pending.stale) return;
+        const start = removed == null ? 0 : first;
+        const previous = removed ?? this.#blocks.length;
+        const next = this.#readBlocks(blocks);
+        let firstDifference = start + Math.min(previous, next.length);
+        for (let index = 0; index < previous; index++) {
+            const at = start + index;
+            // A delayed typing paint can describe what was already visible
+            // when composition began. Native preview edits do not change that snapshot.
+            const before = pending.saved[at - pending.first] ?? this.#blocks[at]?.outerHTML;
+            if (next[index]?.outerHTML !== before) {
+                pending.changedBlocks.add(at);
+                firstDifference = Math.min(firstDifference, at);
+            }
+        }
+        if (previous !== next.length) {
+            pending.shiftedFrom = Math.min(pending.shiftedFrom, removed == null ? firstDifference : start);
+        }
+        // The browser may supply a wider or different target on its first preview.
+        pending.stale = targetChanged(pending, pending.selection);
+    }
+
     write({first, removed, blocks, selection, undo, redo}) {
         if (this.#composing) {
-            this.#composing.redraw = true;
+            this.#deferPaint(this.#composing, first, removed, blocks);
             return;
         }
         if (this.#holdPaint) return;
         if (!this.#surface) this.#begin();
-        const template = this.ownerDocument.createElement("template");
-        // These blocks are rendered and escaped by rich_text::browser.
-        template.innerHTML = blocks.join("");
-        const next = Array.from(template.content.children);
+        const next = this.#readBlocks(blocks);
         if (removed == null) {
             this.#blocks = next;
             this.#surface.replaceChildren(group(this.ownerDocument, next));
