@@ -7,6 +7,16 @@ fn patch(editor: &mut RichText, message: &str, first: usize, removed: usize, add
     assert_eq!(receive(editor, message), Ok(Some(Patch { first, removed: Some(removed), added })));
 }
 
+fn history_paint(editor: &mut RichText, message: &str, painted: &[Block]) {
+    let patch = receive(editor, message).unwrap().expect("an open draft needs a paint");
+    let blocks = editor.document().blocks();
+    let mut updated = painted[..patch.first].to_vec();
+    updated.extend_from_slice(&blocks[patch.first..patch.first + patch.added]);
+    updated.extend_from_slice(&painted[patch.first + patch.removed.unwrap_or(painted.len())..]);
+    assert_eq!(updated, blocks, "apply the patch to the last painted blocks");
+    assert_eq!(patch, Patch::repaint(editor));
+}
+
 #[test]
 fn browser_preserves_direction_and_sends_only_the_changed_block() {
     let mut edit = editor((0..200).map(|_| plain(Kind::Paragraph, "abc")).collect());
@@ -161,11 +171,12 @@ fn browser_composition_delta_is_relative_to_the_blocks_before_the_preview() {
 fn browser_undo_uses_the_new_step_of_an_active_composition() {
     let mut edit = editor(vec![plain(Kind::Paragraph, "old"), plain(Kind::Paragraph, "abc"), plain(Kind::Paragraph, "def")]);
     patch(&mut edit, "type 0 3 0 3\n!", 0, 1, 1);
+    let painted = edit.document().blocks().to_vec();
     assert_eq!(receive(&mut edit, "compose-start 2 2 1 1"), Ok(None));
     assert_eq!(receive(&mut edit, "compose-update\n日"), Ok(None));
     assert_eq!(shown(&edit), "old!\na日f");
 
-    patch(&mut edit, "undo", 1, 1, 2);
+    history_paint(&mut edit, "undo", &painted);
     assert_eq!(shown(&edit), "old!\nabc\ndef");
     assert_eq!(edit.selection(), Selection::new(Position::new(2, 2), Position::new(1, 1)));
     assert!(receive(&mut edit, "compose-end\nlate").is_err());
@@ -180,14 +191,14 @@ fn browser_redo_finishes_a_composition_before_looking_for_a_step() {
         let mut edit = editor(initial.clone());
         patch(&mut edit, "type 0 3 0 3\n!", 0, 1, 1);
         patch(&mut edit, "undo", 0, 1, 1);
+        let painted = edit.document().blocks().to_vec();
         assert_eq!(receive(&mut edit, "compose-start 1 1 1 2"), Ok(None));
         assert_eq!(receive(&mut edit, &format!("compose-update\n{candidate}")), Ok(None));
 
+        history_paint(&mut edit, "redo", &painted);
         if candidate == "b" {
-            patch(&mut edit, "redo", 0, 1, 1);
             assert_eq!(shown(&edit), "old!\nabc");
         } else {
-            assert_eq!(receive(&mut edit, "redo"), Ok(None));
             assert_eq!(shown(&edit), "old\na日c");
             assert!(!edit.can_redo());
             patch(&mut edit, "undo", 1, 1, 1);
@@ -195,6 +206,42 @@ fn browser_redo_finishes_a_composition_before_looking_for_a_step() {
         }
         assert!(receive(&mut edit, "compose-end\nlate").is_err());
     }
+}
+
+#[test]
+fn browser_history_repaints_a_draft_over_several_blocks_with_or_without_a_step() {
+    let initial = vec![plain(Kind::Paragraph, "left"), plain(Kind::Paragraph, "right")];
+    for (command, has_step) in [("undo", false), ("redo", false), ("undo", true), ("redo", true)] {
+        let mut edit = editor(initial.clone());
+        if command == "redo" && has_step {
+            patch(&mut edit, "type 0 0 0 0\n!", 0, 1, 1);
+            patch(&mut edit, "undo", 0, 1, 1);
+        }
+        let painted = edit.document().blocks().to_vec();
+        assert_eq!(receive(&mut edit, "compose-start 1 2 0 2"), Ok(None));
+        if command == "undo" && has_step || command == "redo" && !has_step {
+            assert_eq!(receive(&mut edit, "compose-update\n日"), Ok(None));
+            assert_eq!(shown(&edit), "le日ght");
+        }
+        history_paint(&mut edit, command, &painted);
+        let expected = match (command, has_step) {
+            ("redo", true) => "!left\nright",
+            ("redo", false) => "le日ght",
+            _ => "left\nright",
+        };
+        assert_eq!(shown(&edit), expected);
+        assert!(receive(&mut edit, "compose-end\nlate").is_err());
+    }
+}
+
+#[test]
+fn browser_redo_without_a_draft_or_step_leaves_the_typing_group_open() {
+    let mut edit = paragraph("word");
+    patch(&mut edit, "type 0 4 0 4\ns", 0, 1, 1);
+    assert_eq!(receive(&mut edit, "redo"), Ok(None));
+    patch(&mut edit, "type 0 5 0 5\nz", 0, 1, 1);
+    patch(&mut edit, "undo", 0, 1, 1);
+    assert_eq!(shown(&edit), "word");
 }
 
 #[test]

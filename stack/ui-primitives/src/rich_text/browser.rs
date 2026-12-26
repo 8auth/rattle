@@ -109,12 +109,20 @@ pub fn receive(editor: &mut RichText, message: &str) -> Result<Option<Patch>, Re
                 editor.end_step();
                 return Ok(None);
             }
-            // Finishing the draft can add the undo step and discard all redo steps.
+            // The page has never been painted with the draft's blocks, even
+            // when finishing it leaves no undo or redo step to apply.
+            let repaint_draft = editor.draft.is_some();
             editor.finish_draft();
             let redo = name == "redo";
-            let Some((first, last)) = editor.history.affected(redo) else { return Ok(None) };
-            if redo { editor.redo(); } else { editor.undo(); }
-            return Ok(Some(changed(editor, count, first, last)));
+            let affected = editor.history.affected(redo);
+            if affected.is_some() {
+                if redo { editor.redo(); } else { editor.undo(); }
+            }
+            return Ok(if repaint_draft {
+                Some(Patch::repaint(editor))
+            } else {
+                affected.map(|(first, last)| changed(editor, count, first, last))
+            });
         }
         _ => {}
     }
