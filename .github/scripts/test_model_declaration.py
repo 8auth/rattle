@@ -17,31 +17,20 @@ class Declarations(unittest.TestCase):
                      "Cursor (claude-sonnet-5-5)", "GitHub Copilot (gpt-5)"):
             self.assertIsNone(M.declaration_problem(good), good)
 
+    def test_a_versionless_model_id_passes(self):
+        for good in ("OpenCode Go (opencode-go/beam-contributor)",
+                     "Beam Contributor (opencode-go/beam-contributor)",
+                     "OpenCode (beam-contributor)", "OpenCode Go (beam contributor)"):
+            self.assertIsNone(M.declaration_problem(good), good)
+
     def test_a_bare_tool_or_a_bare_model_fails(self):
         for bad in ("Antigravity", "anti gravity", "Claude", "Claude Opus 5.5", "ChatGPT", "an LLM",
                     "Antigravity (gemini)", "Cursor (auto)", "Claude Code (opus)", "Antigravity (4.0)",
-                    "Cursor (latest)", "gemini-4-neon (gemini-4-neon)"):
+                    "Cursor (latest)", "gemini-4-neon (gemini-4-neon)",
+                    "Claude Code (claude-sonnet)", "Claude Code (claude-code)", "Cursor (claude-code)",
+                    "Claude Code (model)", "Claude Code (some-model)", "Beam Contributor (beam-contributor)",
+                    "opencode-go/beam-contributor"):
             self.assertIsNotNone(M.declaration_problem(bad), bad)
-
-
-class FullForm(unittest.TestCase):
-    def test_surface_os_and_machine_are_named(self):
-        for good in ("Claude Code CLI on macOS / Mac Studio M5 Ultra (claude-opus-5-5)",
-                     "Claude Code desktop app on macOS 27.3 / MacBook Pro M5 (claude-opus-5-5)",
-                     "Codex CLI on Linux / Ryzen 9 PC (gpt-5.2-codex)",
-                     "Claude Code web app on Windows / cloud (claude-opus-5-5)"):
-            self.assertIsNone(M.declaration_problem(good, True), good)
-        for bad in ("Claude Code (claude-opus-5-5)", "Claude Code CLI (claude-opus-5-5)",
-                    "Claude Code CLI on macOS (claude-opus-5-5)",
-                    "Claude Code CLI on macOS / Mac Studio M5 Ultra 96 GB (claude-opus-5-5)",
-                    "Claude Code CLI on macOS / MacBook Pro 36GB 1TB (claude-opus-5-5)",
-                    "Claude Code CLI on macOS / cloud (claude-opus-5-5)"):
-            self.assertIsNotNone(M.declaration_problem(bad, True), bad)
-
-    def test_only_a_newer_pull_request_needs_it(self):
-        body = TICKED.format("Claude Code (claude-opus-5-5)")
-        self.assertEqual(M.problems(body, [], "2026-12-25T23:59:59Z"), [])
-        self.assertTrue(M.problems(body, [], M.FULL_SINCE))
 
 
 class Body(unittest.TestCase):

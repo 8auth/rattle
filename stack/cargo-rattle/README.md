@@ -99,6 +99,16 @@ are there: without `--bin` or `--lib` it goes by `src/` (a lone `lib.rt` or `lib
 library, a lone `main.*` or neither file a program, both is refused). A package name is lowercase letters and digits, starting with a letter (`--name` gives one
 when the folder's name is not).
 
+**Apple silicon preview.** If you have a trusted `rattle-aarch64-macos` package, pass its
+folder to `cargo rattle run --compiler /path/to/rattle-aarch64-macos`. You can also set
+`RATTLE_COMPILER` to that folder. Unpacking a preview into `~/Downloads` does not select it.
+Keep `rattle`, `libantt_facade.dylib` and `std/` together. An incomplete package or a quarantine flag on either native file stops the build.
+Verify where the package came from before running it.
+
+The Mac target uses compiled library bodies (`.rtb`) instead of x86 objects. `check` includes
+libraries even when no program imports them. `build --release` uses `-O3 --whole-program`.
+Foreign image linking and `coverage --test` require x86 support and are unavailable in this preview.
+
 **Which compiler.** Every command that builds something without Bazel looks for it in one way (`build`, `run`,
 `check`, `test`, `coverage`, `bench` and `fuzz`). In this order: `--compiler PATH` (the folder, or its `rattle`), `$RATTLE_COMPILER`,
 a [toolchain](#toolchains) that you chose, the `rattle` on `PATH` (with `std/` beside it,
@@ -223,6 +233,20 @@ compiler, removes the half of a program and exits with 130. During a run it reac
 decides, and the command ends with the program. No command uses a shell; a path with spaces or letters
 outside ASCII is one argument. The compiler splits `NAME=ROOT,DEPENDENCY` at commas, so a crate's root file with a comma in its path
 (counted from the project's folder) is refused.
+
+**SIGTRAP.** When `SIGTRAP` stops the program, `cargo rattle run` always prints a note after
+it exits. `run` leaves the program's standard error untouched, so it cannot tell whether the
+program printed a panic message. If it did not, the program probably ran out of stack or heap
+or hit another runtime limit. `breakpoint()` raises the same signal. On Linux a panic ends with
+`SIGILL`; on a Mac it can end with `SIGTRAP`. A shell usually reports a direct run stopped by
+`SIGTRAP` as status 133 (128 + signal 5). An ordinary exit with status 133 gets no note.
+
+When an integration test, doc test or benchmark fails with `SIGTRAP`, `cargo rattle` puts the note
+after the captured output unless it found a panic header on standard error. Panic-like text on
+standard output does not count. On systems with `SIGTRAP`, tests show the two streams as they
+become readable, separating unfinished lines when the stream changes. If both pipes already hold
+data, the exact order of individual writes across them is not available. Windows keeps one merged
+stream.
 
 Not yet: other C libraries and C sources for a program that calls foreign code, `fix`, `--features`, a build of a program
 and a library in one crate, a cache across crates (each build compiles the crates below the program

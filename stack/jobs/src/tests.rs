@@ -133,6 +133,16 @@ fn cron_finds_the_next_wall_minute_with_a_second_offset() {
 }
 
 #[test]
+fn an_hour_or_minute_that_does_not_exist_never_matches() {
+    let every = Cron::parse("* * * * *").unwrap();
+    let day = Date::new(2026, 12, 25).unwrap();
+    assert!(every.matches(day, 23, 59));
+    for (hour, minute) in [(24, 0), (0, 60), (32, 0), (0, 64), (u32::MAX, 0)] {
+        assert!(!every.matches(day, hour, minute), "{hour}:{minute}");
+    }
+}
+
+#[test]
 fn a_queue_retries_failures_with_doubling_waits_and_shuts_down_gracefully() {
     let queue = Queue::new(3);
     let ran = Arc::new(AtomicU32::new(0));
@@ -303,4 +313,58 @@ fn due_agrees_with_a_second_by_second_scan_across_clock_changes() {
             }
         }
     }
+}
+
+#[test]
+fn a_scheduler_follows_a_clock_that_is_set_back() {
+    let job = |name: &'static str| move || Job::new(name, |_| Ok(()));
+    let names = |jobs: Vec<Job>| jobs.iter().map(|j| j.name().to_string()).collect::<Vec<_>>();
+    let every_minute = || Cron::parse("* * * * *").unwrap();
+
+    // A task added while the clock says 2033 must not wait until 2033 when
+    // the clock is corrected to 2026 before its first run (issue #1933).
+    let (late, early) = (2_000_000_000i64, 1_798_000_000i64);
+    let mut scheduler = Scheduler::new(utc());
+    scheduler.add(every_minute(), late, job("minute"));
+    assert_eq!(scheduler.next(), Some(2_000_000_040));
+    assert!(scheduler.due(early).is_empty());
+    assert_eq!(scheduler.next(), Some(1_798_000_020));
+    assert_eq!(names(scheduler.due(1_798_000_020)), ["minute"]);
+    assert_eq!(scheduler.next(), Some(1_798_000_080));
+
+    // After a run, a clock set back two hours schedules the task at the next
+    // minute of the corrected clock, and consecutive ticks keep that next time.
+    let start = at(2026, 12, 25, 10, 0, 0);
+    let mut scheduler = Scheduler::new(utc());
+    scheduler.add(every_minute(), start, job("minute"));
+    assert!(scheduler.due(start).is_empty());
+    assert_eq!(names(scheduler.due(start + 60)), ["minute"]);
+    assert_eq!(scheduler.next(), Some(start + 120));
+    let back = start - 2 * 3600;
+    assert!(scheduler.due(back).is_empty());
+    assert_eq!(scheduler.next(), Some(back + 60));
+    assert!(scheduler.due(back + 1).is_empty());
+    assert!(scheduler.due(back + 59).is_empty());
+    assert_eq!(scheduler.next(), Some(back + 60));
+    assert_eq!(names(scheduler.due(back + 60)), ["minute"]);
+    assert_eq!(scheduler.next(), Some(back + 120));
+
+    // A small correction is a backstep too: the next time moves with it, and
+    // a minute that already ran can run again.
+    let mut scheduler = Scheduler::new(utc());
+    scheduler.add(every_minute(), start, job("minute"));
+    assert_eq!(names(scheduler.due(start + 60)), ["minute"]);
+    assert!(scheduler.due(start + 59).is_empty());
+    assert_eq!(scheduler.next(), Some(start + 60));
+    assert_eq!(names(scheduler.due(start + 60)), ["minute"]);
+    assert_eq!(scheduler.next(), Some(start + 120));
+
+    // Adding another task after the clock was corrected keeps the future
+    // `now` seen by the first add, so the first task is still rescheduled.
+    let mut scheduler = Scheduler::new(utc());
+    scheduler.add(every_minute(), late, job("first"));
+    scheduler.add(Cron::parse("0 12 * * *").unwrap(), early, job("second"));
+    assert!(scheduler.due(early).is_empty());
+    assert_eq!(scheduler.next(), Some(1_798_000_020));
+    assert_eq!(names(scheduler.due(1_798_000_020)), ["first"]);
 }
