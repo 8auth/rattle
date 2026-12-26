@@ -3,6 +3,8 @@
 
 //! An alias may stand for a slice.
 
+#![dialect(Rust)]
+
 type Bytes = [u8];
 type Pairs<K, V = u8> = [(K, V)];
 type Names<'a> = [&'a str];
