@@ -189,7 +189,6 @@ impl PasswordField {
             .child(
                 Part::new("button", "toggle")
                     .attr("type", "button")
-                    .attr("tabindex", "-1")
                     .attr("aria-label", show)
                     .attr("aria-controls", &self.id)
                     .attr("aria-pressed", bool_text(self.shown))

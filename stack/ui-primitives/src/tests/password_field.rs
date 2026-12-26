@@ -96,6 +96,10 @@ fn the_tree_has_one_text_box_and_one_button() {
     let field = PasswordField::new("password", Autocomplete::Current);
     let shown = view(&field);
     assert_eq!(with_role(&shown, Role::TextBox).len(), 1);
-    assert_eq!(with_role(&shown, Role::Button).len(), 1);
-    assert_eq!(focus_order(&shown).len(), 1, "one Tab stop");
+    let buttons = with_role(&shown, Role::Button);
+    assert_eq!(buttons.len(), 1);
+    let order = focus_order(&shown);
+    assert_eq!(order.len(), 2, "text box and show button are Tab stops");
+    assert_eq!(order[0], with_role(&shown, Role::TextBox)[0].path);
+    assert_eq!(order[1], buttons[0].path);
 }
