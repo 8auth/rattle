@@ -107,6 +107,7 @@ enforcement:
   chip-table-mixes-its-columns:
   - test:.github/scripts/test_support_matrix.py::test_the_chip_tables_compare_the_same_columns_row_by_row
   ci-job-outgrows-its-timeout:
+  - test:.github/scripts/test_ci_controls.py::test_controls_run_beside_each_other_and_are_told_in_order
   - test:.github/scripts/test_stack_controls.py::test_the_matrix_has_a_part_for_every_300_controls
   ci-queue-grew-unbounded:
   - workflow:.github/workflows/ci-sweep.yml::Sweep
@@ -618,9 +619,9 @@ lessons:
     prevention: Several topic tables share the same columns, one for each chip and language, stay upright in the README, and name in each cell what that maker calls the feature
     guards: [.github/scripts/test_support_matrix.py test_the_chip_tables_compare_the_same_columns_row_by_row]
   ci-job-outgrows-its-timeout:
-    cause: 'the stack job ran 580 negative controls on one runner and every control rebuilt all 27 crates, so it passed 15 minutes and was cancelled on three unrelated PRs (fixed by @AlxcBTW in #748)'
-    prevention: Rebuild only the crate a control changes, split the controls over a matrix, and keep at most 300 controls per part, a limit a test checks on every PR
-    guards: [.github/scripts/test_stack_controls.py part-count test in the repo checks job]
+    cause: 'the stack job ran 580 negative controls on one runner and every control rebuilt all 27 crates, so it passed 15 minutes and was cancelled on three unrelated PRs (fixed by @AlxcBTW in #748). Again on 26 Dec 2026: ci_controls.py ran its controls one after another, a few rows were added by each change, and at 1,210 s the repo checks job passed its 20 minutes'
+    prevention: Rebuild only the crate a control changes, split the controls over a matrix, and keep at most 300 controls per part, a limit a test checks on every PR. Run rows that share nothing beside each other, and compare a check's time with its job's limit when rows are added
+    guards: [.github/scripts/test_ci_controls.py which fails if the controls run one at a time, .github/scripts/test_stack_controls.py part-count test in the repo checks job]
   ci-queue-grew-unbounded:
     cause: Every push to main had its own concurrency group and ran every heavy job whatever it changed, code scanning started six jobs for each pull request and push, and pr-closed.yml needed six runners of its own to stop a closed pull request's runs, each of which then still waited for a runner for its always() job; 434 runs stood in the queue and no run of main finished (#793)
     prevention: Stop a closed pull request's runs with no runner (pr-closed.yml only joins the gate's group, ci-sweep.yml cancels the rest through the API and force-cancels a run that still waits), let pushes to main share one group that never cancels a started run, judge a run of main by what main changed since the commit whose ci-ok last passed, and start nothing on a push to any other branch

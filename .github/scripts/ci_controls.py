@@ -21,6 +21,7 @@ This is the negative-control harness of the REDTEST-CHECKLIST.yaml check
 `ci-queue`; the repo checks job runs it.
 """
 
+import concurrent.futures
 import pathlib
 import posixpath
 import re
@@ -30,6 +31,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+AT_ONCE = 4  # each control is one Python process in a folder of its own; a runner has 4 processors
 
 Q = "scripts/ci_queue.py"
 G = "scripts/automerge_gate.py"
@@ -1256,6 +1258,9 @@ CONTROLS = [
     # The push runs only the controls of changed files, and leaves the new rows out.
     ("scripts/ci_controls.py", "if row not in " "known or target", "if target",
      "test_ci_controls", "test_a_push_runs_the_controls_of_what_it_changes_and_the_new_rows"),
+    # One control waits for the one before it again, and the job outgrows its time.
+    ("scripts/ci_controls.py", "AT_ONCE = 4" "  #", "AT_ONCE = 1  #",
+     "test_ci_controls", "test_controls_run_beside_each_other_and_are_told_in_order"),
     # An error in another folder of the same name is taken for the planted file, and dropped.
     ("scripts/model_checks.py",
      "    found = {posixpath.normpath(f) for f in ERROR.findall(said)}\n"
@@ -1370,17 +1375,20 @@ def main(argv):
             print(f"{rel}: {module}.{names(test)}")
         return 0
     bad = 0
-    for control in controls:
-        rel, _, _, module, test = control
-        fails, errors = run(control)
-        want = set(test) if isinstance(test, tuple) else {test}
-        if fails == want and not errors:
-            print(f"caught  {module}.{names(test)}")
-            continue
-        bad += 1
-        why = "no test failed" if not fails and not errors else \
-            f"failed {sorted(fails)}, errored {sorted(errors)}"
-        print(f"MISSED  {module}.{names(test)} ({rel}): {why}")
+    pool = concurrent.futures.ThreadPoolExecutor(AT_ONCE)
+    try:
+        for control, (fails, errors) in zip(controls, pool.map(run, controls)):
+            rel, _, _, module, test = control
+            want = set(test) if isinstance(test, tuple) else {test}
+            if fails == want and not errors:
+                print(f"caught  {module}.{names(test)}", flush=True)
+                continue
+            bad += 1
+            why = "no test failed" if not fails and not errors else \
+                f"failed {sorted(fails)}, errored {sorted(errors)}"
+            print(f"MISSED  {module}.{names(test)} ({rel}): {why}", flush=True)
+    finally:
+        pool.shutdown(cancel_futures=True)  # after an error no other control starts
     print(f"ci-controls: {len(controls) - bad} of {len(controls)} caught")
     return 1 if bad else 0
 
