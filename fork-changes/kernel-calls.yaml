@@ -1,0 +1,7 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+files:
+  - {"path": "rattle/compiler/backend/runtime/src/lib.rt", "change": "edited", "why": "Give a program with no verdict the routines of ten more system calls, such as `mmap` (#2077)"}
+  - {"path": "rattle/compiler/backend/codegen/src/program.rt", "change": "edited", "why": "Link those routines into a program with no verdict that makes such a call (#2077)"}
+  - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Run the test of those system calls (#2077)"}
