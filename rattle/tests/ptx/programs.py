@@ -14,14 +14,16 @@ import array
 import ctypes as C
 import hashlib
 import itertools
+import os
 import random
 import struct
 import sys
+import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run import Gpu, check  # noqa: E402
+from run import Gpu, LONGEST_LAUNCH, check  # noqa: E402
 
 # Follows what a kernel may write to, and has to be there after it.
 GUARD = b"\xa5" * 64
@@ -36,6 +38,13 @@ def launch(gpu: Gpu, kernel: str, arguments: list, blocks: tuple, threads: tuple
     gpu.call("cuModuleGetFunction", C.byref(function), gpu.module, kernel.encode())
     pointers = (C.c_void_p * len(arguments))(*[C.addressof(argument) for argument in arguments])
     gpu.call("cuLaunchKernel", function, *blocks, 1, *threads, 1, shared, None, pointers, None)
+    end = time.monotonic() + LONGEST_LAUNCH
+    # CUDA_ERROR_NOT_READY.
+    while gpu.driver.cuStreamQuery(None) == 600:
+        if time.monotonic() > end:
+            # The driver would wait for the kernel when this process ends, unless it ends at once.
+            threading.Timer(0.2, os._exit, [1]).start()
+            raise RuntimeError(f"the launch hasn't ended after {LONGEST_LAUNCH} s")
     gpu.call("cuCtxSynchronize")
 
 
@@ -73,7 +82,10 @@ def sha256(gpu: Gpu, messages: list) -> bytes:
     arguments = [guarded(gpu, b"".join(chunks)), guarded(gpu, struct.pack(f"<{count + 1}I", *starts))]
     arguments += [guarded(gpu, struct.pack("<64I", *round_constants())), out]
     launch(gpu, "sha256", [*arguments, C.c_uint32(count)], (over(count, 128), 1), (128, 1))
-    return gpu.read(out, 32 * count + len(GUARD))
+    result = gpu.read(out, 32 * count + len(GUARD))
+    for buffer in arguments:
+        gpu.free(buffer)
+    return result
 
 
 def check_sha256(gpu: Gpu, random_numbers: random.Random, failures: list) -> int:
@@ -92,7 +104,10 @@ def life(gpu: Gpu, cells: bytes, width: int, height: int, generations: int) -> b
     for _ in range(generations):
         launch(gpu, "life", [now, after, *size], (over(width, 16), over(height, 8)), (16, 8))
         now, after = after, now
-    return gpu.read(now, len(cells) + len(GUARD))
+    result = gpu.read(now, len(cells) + len(GUARD))
+    gpu.free(now)
+    gpu.free(after)
+    return result
 
 
 def check_life(gpu: Gpu, random_numbers: random.Random, failures: list) -> int:
@@ -131,7 +146,9 @@ def sort(gpu: Gpu, data: bytes) -> bytes:
             launch(gpu, "sort_step", arguments, (over(threads, 256), 1), (256, 1))
             step //= 2
         half *= 2
-    return gpu.read(values, len(data) + len(GUARD))
+    result = gpu.read(values, len(data) + len(GUARD))
+    gpu.free(values)
+    return result
 
 
 def check_sort(gpu: Gpu, random_numbers: random.Random, failures: list) -> int:
@@ -151,6 +168,8 @@ def prefix_sums(gpu: Gpu, values: C.c_uint64, count: int) -> C.c_uint64:
     if blocks > 1:
         before = prefix_sums(gpu, totals, blocks)
         launch(gpu, "add_totals", [sums, before, C.c_uint32(count)], (blocks, 1), (128, 1))
+        gpu.free(before)
+    gpu.free(totals)
     return sums
 
 
@@ -158,7 +177,10 @@ def check_prefix_sums(gpu: Gpu, random_numbers: random.Random, failures: list) -
     for count in LENGTHS:
         values = [random_numbers.getrandbits(64) for _ in range(count)]
         given = guarded(gpu, struct.pack(f"<{count}Q", *values))
-        got = gpu.read(prefix_sums(gpu, given, count), 8 * count + len(GUARD))
+        result = prefix_sums(gpu, given, count)
+        got = gpu.read(result, 8 * count + len(GUARD))
+        gpu.free(given)
+        gpu.free(result)
         expected = struct.pack(f"<{count}Q", *(x % 2**64 for x in itertools.accumulate(values)))
         check(f"prefix sums of {count}", expected + GUARD, got, failures)
     return sum(LENGTHS)
@@ -166,9 +188,14 @@ def check_prefix_sums(gpu: Gpu, random_numbers: random.Random, failures: list) -
 
 def matmul(gpu: Gpu, a: bytes, b: bytes, n: int) -> bytes:
     out = guarded(gpu, bytes(4 * n * n))
-    arguments = [guarded(gpu, a), guarded(gpu, b), out, C.c_uint32(n)]
+    left, right = guarded(gpu, a), guarded(gpu, b)
+    arguments = [left, right, out, C.c_uint32(n)]
     launch(gpu, "matmul", arguments, (n // 64, n // 64), (16, 16), 8192)
-    return gpu.read(out, 4 * n * n + len(GUARD))
+    result = gpu.read(out, 4 * n * n + len(GUARD))
+    gpu.free(left)
+    gpu.free(right)
+    gpu.free(out)
+    return result
 
 
 def check_matmul(gpu: Gpu, random_numbers: random.Random, failures: list) -> int:
@@ -189,11 +216,19 @@ def print_times(gpu: Gpu, random_numbers: random.Random) -> None:
     data = random_numbers.randbytes(8 * count)
     messages = [data[at : at + 1000] for at in range(0, 1000 * 16_384, 1000)]
     field = bytes(byte & 1 for byte in data[: n * n])
+
+    def prefix_sums_timed() -> None:
+        given = guarded(gpu, data)
+        result = prefix_sums(gpu, given, count)
+        gpu.read(result, 8 * count)
+        gpu.free(given)
+        gpu.free(result)
+
     runs = {
         f"sha256 of {len(messages)} messages of 1000 bytes": lambda: sha256(gpu, messages),
         f"100 generations of life, {n} by {n}": lambda: life(gpu, field, n, n, 100),
         f"sort of {count} numbers": lambda: sort(gpu, data[: 4 * count]),
-        f"prefix sums of {count} numbers": lambda: gpu.read(prefix_sums(gpu, guarded(gpu, data), count), 8 * count),
+        f"prefix sums of {count} numbers": prefix_sums_timed,
         f"matmul of {n} by {n}": lambda: matmul(gpu, matrix, matrix, n),
     }
     for name, run in runs.items():

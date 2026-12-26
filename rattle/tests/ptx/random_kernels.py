@@ -544,8 +544,10 @@ def load_unoptimized(gpu: Gpu, ptx: bytes) -> None:
     gpu.call("cuModuleLoadDataEx", C.byref(gpu.module), ptx, 1, options, values)
 
 
-def differences(ptx: bytes, expected: list, pairs: list, skipped) -> tuple:
+def differences(ptx: bytes, expected: list, pairs: list, skipped, cancelled=None) -> tuple:
     """Launches every kernel. Gives the GPU's name, and by a kernel's place what is wrong with its results."""
+    if cancelled is not None and cancelled.is_set():
+        return "", {}
     ptx += b"\0"
     gpu = Gpu(ptx)
     given = gpu.buffer(16 * len(pairs), b"".join(struct.pack("<QQ", a, b) for a, b in pairs))
@@ -559,16 +561,23 @@ def differences(ptx: bytes, expected: list, pairs: list, skipped) -> tuple:
     at = 0
     try:
         for at, want in enumerate(expected):
-            if at in skipped or (have := results(at)) == want:
+            if cancelled is not None and cancelled.is_set():
+                break
+            if at in skipped:
+                continue
+            have = results(at)
+            if have == want:
                 continue
             place = next(i for i in range(0, len(want), 8) if want[i : i + 8] != have[i : i + 8])
             pair, result = divmod(place // 8, RESULTS)
             (cpu,), (got,) = (struct.unpack("<Q", it[place : place + 8]) for it in (want, have))
             a, b = pairs[pair]
             found[at] = f"result {result} for {a:#x} and {b:#x}: CPU {cpu:#x}, GPU {got:#x}"
-        if found:
+        if found and not (cancelled is not None and cancelled.is_set()):
             load_unoptimized(gpu, ptx)
-        for at in found:
+        for at in list(found):
+            if cancelled is not None and cancelled.is_set():
+                break
             if results(at) == expected[at]:
                 found[at] += BY_DRIVER
     except RuntimeError as error:
@@ -582,7 +591,9 @@ class Processes:
     the driver compiles one module at a time for each."""
 
     def __init__(self):
-        self.pool = multiprocessing.get_context("spawn").Pool(GPU_PROCESSES, maxtasksperchild=1)
+        context = multiprocessing.get_context("spawn")
+        self.pool = context.Pool(GPU_PROCESSES, maxtasksperchild=1)
+        self.cancelled = context.Event()
         self.stopped = False
 
     def __enter__(self):
@@ -596,11 +607,13 @@ class Processes:
         if self.stopped:
             return "", {}
         try:
-            name, found = self.pool.apply_async(differences, arguments).get(PATIENCE)
+            name, found = self.pool.apply_async(differences, (*arguments, self.cancelled)).get(PATIENCE)
         except multiprocessing.TimeoutError:
             # The process has died, or waits for the driver.
             name, found = "", {0: "no result from the process that launches it"}
-        self.stopped |= any(not reason.startswith("result ") for reason in found.values())
+        if any(not reason.startswith("result ") for reason in found.values()):
+            self.stopped = True
+            self.cancelled.set()
         return name, found
 
 
@@ -661,8 +674,17 @@ FAULTS = [
 def controls(builder: Builder, pool: Processes, kernels: list, pairs: list) -> int:
     def shown(numbered: tuple) -> tuple:
         number, fault = numbered
+        if pool.stopped:
+            return 0, 0
         ptx, cpu, refused = builder.build(f"fault-{number}", kernels, fault)
-        found = pool.differences(ptx, results_of_cpu(cpu, pairs, len(kernels)), pairs, refused)[1] if ptx else {}
+        if pool.stopped or not ptx:
+            planted = sum(plant(it.text("of"), *fault) != it.text("of") for it in kernels)
+            return 0, planted
+        expected = results_of_cpu(cpu, pairs, len(kernels))
+        if pool.stopped:
+            planted = sum(plant(it.text("of"), *fault) != it.text("of") for it in kernels)
+            return 0, planted
+        found = pool.differences(ptx, expected, pairs, refused)[1]
         planted = sum(plant(it.text("of"), *fault) != it.text("of") for it in kernels)
         return sum(why.startswith("result ") and not why.endswith(BY_DRIVER) for why in found.values()), planted
 
@@ -694,8 +716,12 @@ def main() -> int:
         if pool.stopped:
             return seed, kernels, {}, ("", {})
         ptx, cpu, refused = builder.build(f"random-{seed}", kernels)
+        if pool.stopped or not ptx:
+            return seed, kernels, refused, ("", {})
         expected = results_of_cpu(cpu, pairs, KERNELS)
-        return seed, kernels, refused, pool.differences(ptx, expected, pairs, refused) if ptx else ("", {})
+        if pool.stopped:
+            return seed, kernels, refused, ("", {})
+        return seed, kernels, refused, pool.differences(ptx, expected, pairs, refused)
 
     if arguments.controls:
         random_numbers = random.Random(arguments.seed)
