@@ -958,7 +958,7 @@ lessons:
     guards: [.github/scripts/free_ports.py in the repo checks job, test_free_ports.py]
   test-skipped-itself-under-the-new-compiler:
     cause: 'Two tests of stack/notes pass at once when openssl or curl does not start, and Rattle''s std starts no program, so with rustc gone they checked nothing and said nothing; two planted bugs of the pull request''s CI showed it (26 Dec 2026)'
-    prevention: 'When what runs the tests changes, look for tests that pass where a program does not start, and leave them out of the build by a condition that the planted bugs read, so what is untested is counted'
+    prevention: 'When what runs the tests changes, look for tests that pass where a program does not start, and let them fail there and stand in the list of stack/rattle.sh, which the planted bugs read, so what is untested is counted; source_language.py refuses to hide them under cfg(panic)'
     guards: [.github/scripts/test_stack_controls.py in the repo checks job]
   test-writes-down-what-the-code-did:
     cause: stack/db applied LIMIT and OFFSET to the rows count(*) counted, so SELECT count(*) ... LIMIT 2 over three rows gave 2; two tests asserted that 2, taken from what the code returned, and so held the fault in place (24 Dec 2026)
