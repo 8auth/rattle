@@ -1,6 +1,6 @@
 # ui-charts
 
-Line, bar, pie and histogram charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram and sparkline charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
@@ -21,6 +21,7 @@ let lines = chart.line(&words)?;
 let bars = chart.bar(&words)?;
 let ranges = Words { label: "Range", ..words };
 let histogram = chart.histogram(&ranges)?;
+let sparkline = chart.sparkline(&words)?;
 ```
 
 ## What it does
@@ -33,6 +34,7 @@ let histogram = chart.histogram(&ranges)?;
 | [`src/bar.rs`](src/bar.rs) | Bars side by side, always from zero, down for negative numbers |
 | [`src/pie.rs`](src/pie.rs) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
+| [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
 

@@ -6,6 +6,7 @@ mod histogram;
 mod line;
 mod pie;
 mod scale;
+mod sparkline;
 mod table;
 
 use crate::{Chart, Words};
