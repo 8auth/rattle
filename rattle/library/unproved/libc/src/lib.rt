@@ -185,7 +185,8 @@ extern "C" fn handler_returned() {
 /// Sets what a signal does. The handler can't return: it has to end the program, or the program is aborted.
 /// The signal isn't blocked while the handler runs, so `raise` takes effect at once there.
 pub unsafe fn signal(signal: c_int, handler: sighandler_t) -> sighandler_t {
-    let restorer = handler_returned as extern "C" fn() as usize as u64;
+    // SAFETY: a function pointer is its address, and `as usize` doesn't take one yet.
+    let restorer = unsafe { std::mem::transmute::<extern "C" fn(), u64>(handler_returned) };
     // The kernel's `struct sigaction`: the handler, the flags, the restorer and the blocked signals.
     let new = [handler as u64, SA_RESTORER | SA_RESTART | SA_NODEFER, restorer, 0];
     let mut old = [0u64; 4];

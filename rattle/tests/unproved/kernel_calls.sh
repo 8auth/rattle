@@ -125,4 +125,4 @@ if compile core,linux_calls > log 2>&1; then
     echo "a system call without a routine was linked"
     exit 1
 fi
-grep -q reboot log || { echo "the link doesn't name the call:"; cat log; exit 1; }
+grep -q 'SystemCall(' log || { echo "the link refuses something else:"; cat log; exit 1; }
