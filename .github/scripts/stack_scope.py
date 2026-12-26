@@ -14,8 +14,10 @@ depends on them, on one runner for every PER_PART of them (at least one).
 Nearly every such change also adds its own controls to controls.py. When that
 file or test.sh differs from BASE only in its rows, the crates of those rows
 join in (controls.py: that crate; test.sh: that crate and its dependents). Any
-other change to a shared file in stack/ runs everything, and so does every run
-on main. cargo-rattle/ and stack/README.md are read by no control.
+other change to a shared file in stack/ runs everything. A push to main is
+judged the same way, by what main changed since its last green run; after a red
+run, and in the whole run that main-whole.yml asks for once a day, every control
+runs (--all). cargo-rattle/ and stack/README.md are read by no control.
 
 The browser tests (stack_browser.py) follow the same rule: one runs when the
 change reaches its own crate or a crate that it builds. They are found by what
@@ -43,7 +45,8 @@ PER_PART = 300
 # Files outside stack/ that decide how the controls run: changing one runs them all.
 RUNS_ALL = {".github/workflows/antt.yml", ".github/scripts/stack_scope.py", ".github/scripts/stack_browser.py"}
 # In stack/, but no crate builds or reads them, so no control can notice them.
-NO_CONTROL = ("stack/cargo-rattle/", "stack/README.md")
+# `stack/db-proofs/` is a standalone Bazel crate checked by `crypto-proofs.yml`.
+NO_CONTROL = ("stack/cargo-rattle/", "stack/db-proofs/", "stack/README.md")
 # What a test says when it opens Chrome: with stack/chrome.py, or with a finder of its own.
 OPENS_BROWSER = re.compile(r"^from chrome import|^import chrome\b|\bbrowser\(\)", re.M)
 # Folders with a browser test and no crate.

@@ -44,7 +44,9 @@
 //! `request` writes the request bytes, `response` reads the head and finds the
 //! end of the body; chunks are decoded by `http::chunked`. `cookie` keeps a
 //! jar of `Set-Cookie` answers and sends `Cookie` on later requests, off
-//! unless the caller creates one. What stays here is trusted I/O.
+//! unless the caller creates one; `public_suffix` reads the public suffix
+//! list, with which the jar refuses a cookie for all of `co.uk`. What stays
+//! here is trusted I/O.
 //!
 //! The properties it keeps, tested in `tests.rs`: the answer is the same
 //! whether bytes arrive all at once or one at a time; a body that ends early
@@ -62,6 +64,8 @@
 
 pub mod cookie;
 pub mod pool;
+pub mod public_suffix;
+mod punycode;
 pub mod request;
 pub mod response;
 pub mod url;
@@ -401,8 +405,13 @@ impl Body {
 pub fn open(request: &Request, options: &Options) -> Result<Opened, Error> {
     let deadline = Instant::now().checked_add(options.timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
     let mut conn = dial(request.url(), options, deadline)?;
-    conn.write_all(&request.to_bytes()).map_err(|e| conn.explain(e))?;
-    let (head, _, early) = read_head(&mut conn, options, 0)?;
+    // A server may answer, with 413 say, and close before it has read the
+    // whole body. The writing fails then, but the answer is there to read.
+    let written = conn.write_all(&request.to_bytes()).map_err(|e| conn.explain(e));
+    let (head, _, early) = match read_head(&mut conn, options, 0) {
+        Ok(head) => head,
+        Err(error) => return written.and(Err(error)),
+    };
     let mut chunks = None;
     let (stream, left) = match framing(request.method(), &head, options)? {
         Framing::None => (None, Some(0)),

@@ -13,10 +13,12 @@ load("//tests:defs.bzl", "program_test")
         deps = ["//library/std"],
     )
     for name in [
+        "asked_neighbors",
         "disjoint",
         "exact_chunks",
         "impls",
         "methods",
+        "one_value",
         "parts",
         "repeats",
         "shrinking",

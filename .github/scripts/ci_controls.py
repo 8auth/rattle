@@ -3,6 +3,9 @@
 
     python3 -B .github/scripts/ci_controls.py           # run every control
     python3 -B .github/scripts/ci_controls.py --list    # name them
+    python3 -B .github/scripts/ci_controls.py --changed REV
+        # only those of the files that differ from REV, and the rows that REV
+        # doesn't have: what the pre-push hook runs. The repo checks job runs all.
 
 Each control is (file under .github/, exact text, replacement, test module,
 the one test that must fail, or a tuple of the tests that must all fail when
@@ -19,6 +22,7 @@ This is the negative-control harness of the REDTEST-CHECKLIST.yaml check
 """
 
 import pathlib
+import posixpath
 import re
 import shutil
 import subprocess
@@ -197,6 +201,15 @@ CONTROLS = [
     # A row that a stacked branch and main both bring stays twice.
     ("scripts/keep_both.py", "[line for line in theirs if line not in ours]", "[line for line in theirs]",
      "test_keep_both", "test_a_row_both_sides_added_stays_once"),
+    # A build script's dependency is built into the program too.
+    ("scripts/unsafe_owners.py", '= ("dependencies", "build-dependencies", "build_dependencies")', '= ("dependencies",)',
+     "test_unsafe_owners", "test_a_build_scripts_dependency_counts"),
+    # Only what a package names itself is looked at, so unsafe code two steps beneath the kernel goes unseen.
+    ("scripts/unsafe_owners.py", "program = all_used(top, used)", "program = {top, *used[top]}",
+     "test_unsafe_owners", "test_a_dependency_of_a_dependency_counts"),
+    # A dependency that leads to no package of the tree is passed over, so nobody hears that it went unread.
+    ("scripts/unsafe_owners.py", "                    lost.append(name)\n            elif", "                    pass\n            elif",
+     "test_unsafe_owners", "test_what_cannot_be_followed_fails"),
     # A control whose bug fills the memory took the CI machine with it, and its log (HTTP/3, 23 Dec 2026).
     ("../stack/controls.py", "int(rss) * 1024 for", "int(rss) for",
      "test_stack_controls", "test_a_program_that_fills_the_memory_is_stopped"),
@@ -215,7 +228,8 @@ CONTROLS = [
                              "test_a_library_that_the_clean_build_could_not_build_is_as_it_was_there",
                              "test_a_folder_that_holds_no_clean_build_is_an_error",
                              "test_a_named_crate_that_the_change_cannot_reach_is_an_error_not_a_pass",
-                             "test_a_reuse_without_a_changed_folder_is_an_error_for_the_named_crate")),
+                             "test_a_reuse_without_a_changed_folder_is_an_error_for_the_named_crate",
+                             "test_a_second_change_in_the_same_folder_leaves_the_clean_build_as_it_was")),
     ("../stack/reach.sh", 'if [[ $rebuilt == *" $dep "* ]]; then', "if false; then",
      "test_stack_controls", ("test_only_the_changed_crate_and_what_uses_it_are_rebuilt",
                              "test_only_the_changed_crate_and_what_the_named_crate_uses_of_it_are_rebuilt")),
@@ -225,11 +239,17 @@ CONTROLS = [
     ("../stack/reach.sh", 'needed+="$name ${deps//,/ } "', 'needed+="$name "',
      "test_stack_controls", ("test_only_the_named_crates_and_what_they_use_are_built",
                              "test_only_the_changed_crate_and_what_uses_it_are_rebuilt",
-                             "test_only_the_changed_crate_and_what_the_named_crate_uses_of_it_are_rebuilt")),
+                             "test_only_the_changed_crate_and_what_the_named_crate_uses_of_it_are_rebuilt",
+                             "test_a_second_change_in_the_same_folder_leaves_the_clean_build_as_it_was")),
     ("../stack/rattle.sh", '[[ $needed != *" $name "* ]]; then continue; fi', "false; then continue; fi",
      "test_stack_controls", ("test_only_the_changed_crate_and_what_the_named_crate_uses_of_it_are_rebuilt",
                              "test_the_links_to_a_clean_build_hold_when_its_path_is_not_absolute",
-                             "test_a_library_that_the_clean_build_could_not_build_is_as_it_was_there")),
+                             "test_a_library_that_the_clean_build_could_not_build_is_as_it_was_there",
+                             "test_a_second_change_in_the_same_folder_leaves_the_clean_build_as_it_was")),
+    ("../stack/rattle.sh", '  rm -f "$out/lib/$name".rt?\n', "",
+     "test_stack_controls", "test_a_second_change_in_the_same_folder_leaves_the_clean_build_as_it_was"),
+    ("../stack/test.sh", '    rm -f "$out/lib$name.rlib"\n', "",
+     "test_stack_controls", "test_a_second_change_in_the_same_folder_leaves_the_clean_build_as_it_was"),
     ("../stack/rattle.sh", 'selected() { [ -z "${STACK_BUILD_ONLY:-}" ] && {', "selected() { true && {",
      "test_stack_controls", "test_a_clean_build_is_what_the_stand_in_compiler_lets_it_be"),
     ("../stack/rattle.sh", 'cp "$reuse/log/$1.lib"* "$out/log/"', 'cp "$reuse/log/$1.lib" "$out/log/"',
@@ -308,6 +328,13 @@ CONTROLS = [
     ("scripts/tracked_binaries.py", "if what and size > EXECUTABLE:", "if what and size > LARGEST:",
      "test_tracked_binaries", ("test_a_large_executable_is_refused", "test_a_staged_build_output_fails_and_is_named",
                                 "test_one_git_process_reads_every_large_file")),
+    # The tracked-binary check leaves the one list of quick checks, so a build output
+    # committed with --no-verify lands unnoticed (MISTAKES.yaml build-output-committed).
+    ("scripts/tree_checks.py", '    Check("no build output or huge file is tracked", script("tracked_binaries.py")),  # MISTAKES.yaml build-output-committed\n', "",
+     "test_tracked_binaries", "test_the_repo_checks_run_it"),
+    # ... or leaves the landing, so it reaches main.
+    ("../tools/maintainer/land-pr.sh", "python3 -B .github/scripts/tree_checks.py --base origin/main --upstream refs/upstream/main\n", "",
+     "test_tracked_binaries", "test_the_landing_runs_it_before_the_push"),
     # Only direct dependents count, so a change two crates down skips controls it can break.
     ("scripts/stack_scope.py", "if folder not in reach and deps & reach:", "if folder not in reach and deps & changed:",
      "test_stack_scope", ("test_a_crate_change_reaches_every_crate_built_on_it", "test_parts_follow_the_number_of_controls",
@@ -339,6 +366,25 @@ CONTROLS = [
      "test_stack_scope", "test_shared_files_and_the_runner_run_everything"),
     (ANTT, "stack_(scope|browser)", "stack_(scope)",
      "test_ci_queue", "test_a_pull_request_opens_a_browser_only_for_the_crates_it_reaches"),
+    # Every push to main runs every planted bug again: three machine-hours a merge.
+    (ANTT, """          printf '%s\\n' "$files" | python3 -B .github/scripts/stack_scope.py --base "$BASE" >> "$GITHUB_OUTPUT"\n""",
+     """          all=; if [ "$EVENT" != pull_request ] && [ "$REF" = main ]; then all=--all; fi\n"""
+     """          printf '%s\\n' "$files" | python3 -B .github/scripts/stack_scope.py --base "$BASE" $all >> "$GITHUB_OUTPUT"\n""",
+     "test_ci_queue", "test_a_push_to_main_runs_only_its_scope"),
+    # The run of a day is judged by its files like any other, so nothing ever runs every planted bug.
+    (ANTT, '          if [ "$WHOLE" = true ]; then everything; fi\n', "",
+     "test_ci_queue", "test_a_run_asked_to_be_whole_runs_everything"),
+    # A run that was not asked to be whole is one too: GitHub writes `false` for the input, which is not empty.
+    (ANTT, 'if [ "$WHOLE" = true ]; then everything; fi', 'if [ -n "$WHOLE" ]; then everything; fi',
+     "test_ci_queue", "test_a_run_asked_to_be_whole_runs_everything"),
+    # The timer starts a run of main like any other, and the scope step never hears that it should be whole.
+    ("workflows/main-whole.yml", "gh workflow run antt.yml --ref main -f whole=true", "gh workflow run antt.yml --ref main",
+     "test_stack_scope", "test_the_timed_run_is_whole"),
+    (ANTT, "          WHOLE: ${{ inputs.whole }}\n", "",
+     "test_stack_scope", "test_the_timed_run_is_whole"),
+    # The whole run waits in the group of the runs started by hand, and the next of them takes its place.
+    (ANTT, " || inputs.whole && format('{0}-whole', github.ref) || github.ref }}", " || github.ref }}",
+     "test_stack_scope", "test_the_timed_run_is_whole"),
     # The step reads an output the job never sets, so it is skipped every time and the job stays green.
     (ANTT, "      stack_browser: ${{ steps.diff.outputs.stack_browser }}\n", "",
      "test_stack_scope", "test_antt_yml_feeds_the_stack_job_from_the_scope"),
@@ -385,7 +431,7 @@ CONTROLS = [
     (CHECK, '"rev-list", "--first-parent", main_ref', '"rev-list", main_ref',
      "test_check.MergeOf", "test_a_merge_with_something_else_than_main_is_refused"),
     # The line names the merge, which exists nowhere but on the runner.
-    (CHECK, '(args.merge_of or git("rev-parse", "HEAD").stdout.strip())[:12]', 'git("rev-parse", "HEAD").stdout.strip()[:12]',
+    (CHECK, "(args.merge_of or current)[:12]", 'git("rev-parse", "HEAD").stdout.strip()[:12]',
      "test_check.Report", "test_a_merge_with_main_names_the_branch_and_not_the_merge"),
     # All branches checked from main share one run, and each new one cancels the last.
     ("workflows/check-branch.yml", "  group: check-branch-${{ inputs.branch && format('refs/heads/{0}', inputs.branch) || github.ref }}",
@@ -497,6 +543,89 @@ CONTROLS = [
      "test_floor_docs", "test_a_document_listed_twice_or_gone_is_refused"),
     ("scripts/floor_docs.py", "for n in sorted(listed - real)]", "for n in sorted(set())]",
      "test_floor_docs", "test_a_listed_script_that_is_gone_is_refused"),
+    # A commit's message may close the issue of an open row.
+    ("scripts/plan.py", ' | closes(messages(args.commits) if args.commits else "")', "",
+     "test_plan.Plan.test_the_command_reads_the_commits_it_is_given", "test_the_command_reads_the_commits_it_is_given"),
+    # A sentence that says "not yet" because of a closed issue is not read.
+    ("scripts/plan.py", "& closed) if NOT_YET.search(sentence) else []", "& closed) if False else []",
+     "test_plan.Plan.test_a_sentence_that_waits_on_a_closed_issue_is_found", "test_a_sentence_that_waits_on_a_closed_issue_is_found"),
+    # Every sentence that names a closed issue is called stale.
+    ("scripts/plan.py", "if NOT_YET.search(sentence) else []", "if sentence else []",
+     "test_plan.Plan.test_a_sentence_that_only_names_a_closed_issue_is_fine",
+     "test_a_sentence_that_only_names_a_closed_issue_is_fine"),
+    # A ruling that waits keeps its closed issue.
+    ("scripts/plan.py", 'finding.get("status") == "pending-implementation"', 'finding.get("status") == "pending"',
+     "test_plan.Plan.test_a_ruling_that_waits_points_at_its_issue",
+     "test_a_ruling_that_waits_points_at_its_issue"),
+    # The release notes may name a tag that is not there.
+    ("scripts/plan.py", "sorted(noted - tags)", "sorted(noted - noted)", "test_plan.Plan.test_the_release_notes_are_the_tags",
+     "test_the_release_notes_are_the_tags"),
+    # A pointer to a number that is no issue passes.
+    ("scripts/plan.py", "elif known is not None and issue not in known", "elif False and issue not in known",
+     "test_plan.Plan.test_a_pointer_to_a_number_that_is_no_issue_is_refused",
+     "test_a_pointer_to_a_number_that_is_no_issue_is_refused"),
+    # A snapshot that lacks the oldest issues calls them missing.
+    ("scripts/plan.py", "if len(rows) < ISSUES_READ else None", "if rows else None",
+     "test_plan.Plan.test_a_full_snapshot_of_the_issues_proves_no_number_missing",
+     "test_a_full_snapshot_of_the_issues_proves_no_number_missing"),
+    # A link to another repository's issue counts as ours.
+    ("scripts/plan.py", 'OTHER_LINK.sub("", sentence)', "sentence",
+     "test_plan.Plan.test_a_sentence_that_only_names_a_closed_issue_is_fine",
+     "test_a_sentence_that_only_names_a_closed_issue_is_fine"),
+    # A secret given to the whole job is not seen.
+    ("scripts/floor_docs.py", "given = env_names(top, 0) | env_names(head, 4)", "given = env_names(top, 0)",
+     "test_floor_docs", ("test_a_secret_from_the_env_of_the_job_or_the_workflow_counts",
+                         "test_the_nearest_env_decides_and_an_input_of_the_step_is_none")),
+    # An input of an action hides a secret of the same name.
+    ("scripts/floor_docs.py", 'env_names(step.replace("      - ", "        ", 1), 8)', 'env_names(step.replace("with:", "env:"), 8)',
+     "test_floor_docs", "test_the_nearest_env_decides_and_an_input_of_the_step_is_none"),
+    # What a maintainer added after the refresh's own paragraph is dropped with it.
+    ("scripts/kept_soundness.py", "split(WRITTEN_BY_THE_REFRESH, 1)", "split(WRITTEN_BY_THE_REFRESH, 1)[:1]",
+     "test_kept_soundness", "test_a_note_after_the_paragraph_of_the_refresh_is_kept"),
+    # A command of several lines is joined to one, which is another command, and is run.
+    ("scripts/plan.py", 'command:\\s*[|>]"', 'command:\\s*[>]"',
+     "test_plan.Plan.test_a_probe_of_several_lines_is_refused", "test_a_probe_of_several_lines_is_refused"),
+    # A refresh drops what a maintainer checked before.
+    ("scripts/kept_soundness.py", 'return f"\\n{KEPT}\\n\\n{text}\\n" if text else ""', 'return ""',
+     "test_kept_soundness", ("test_what_a_maintainer_wrote_is_kept_apart_from_soundness", "test_a_second_refresh_keeps_both",
+                              "test_a_note_after_the_paragraph_of_the_refresh_is_kept")),
+    # The job with the token runs the commands of TODO.yaml itself.
+    ("workflows/plan-drift.yml", '--check --probed "$PROBED"', '--check --probed "$(python3 -B .github/scripts/plan.py --probes)"',
+     "test_plan.Plan.test_a_command_of_the_tree_runs_where_no_token_is", "test_a_command_of_the_tree_runs_where_no_token_is"),
+    # The probes did not run, and the day looks clean.
+    ("scripts/plan.py", 'return out if words[-1:] == ["ran"] else', "return out if True else",
+     "test_plan.Plan.test_the_words_of_the_probes_say_only_which_items_pass",
+     "test_the_words_of_the_probes_say_only_which_items_pass"),
+    # What a probe started goes on after its time.
+    ("scripts/plan.py", "os.killpg(ran.pid, signal.SIGKILL)", "ran.kill()",
+     "test_plan.Plan.test_a_probe_that_does_not_end_is_told_and_the_next_one_runs", "test_a_probe_that_does_not_end_is_told_and_the_next_one_runs"),
+    # Another ruling's id, or one that is nowhere, counts as the check of a ruling.
+    ("scripts/root_yaml.py", 'if re.match("(RT|OPT)-", ref) else', "if False else",
+     "test_root_yaml", "test_an_implemented_ruling_names_a_check_that_exists"),
+    # A ruling waits with no issue, so nobody hears when the work is done or dropped.
+    ("scripts/root_yaml.py", 'not re.fullmatch(r"[1-9]\\d*", str(finding.get("issue")))', "False",
+     "test_root_yaml", "test_a_ruling_that_waits_names_its_issue"),
+    # An implemented ruling with an empty list of checks passes.
+    ("scripts/root_yaml.py", "if isinstance(refs, list) and refs else", "if isinstance(refs, list) else",
+     "test_root_yaml", "test_an_implemented_ruling_with_an_empty_list_of_checks_is_refused"),
+    # An implemented ruling names a check that does not exist.
+    ("scripts/root_yaml.py", "for ref in refs if isinstance(refs, list)", "for ref in refs[:1] if isinstance(refs, list)",
+     "test_root_yaml", "test_an_implemented_ruling_names_a_check_that_exists"),
+    # A ruling may have any status at all.
+    ("scripts/root_yaml.py", "if status not in STATUSES:", "if status is None:",
+     "test_root_yaml", "test_a_ruling_with_an_unknown_status_is_refused"),
+    # Opinions may stand in any order.
+    ("scripts/root_yaml.py", "elif one[:10] < last:", 'elif one[:10] < "":',
+     "test_root_yaml", "test_an_opinion_out_of_order_or_without_a_date_is_refused"),
+    # A report that was never written may be named.
+    ("scripts/root_yaml.py", "sorted(reports - there)", "sorted(reports - reports)",
+     "test_root_yaml", "test_a_report_that_is_not_there_is_refused"),
+    # A rule may rest on a step that is skipped where its secret is not set.
+    ("scripts/floor_docs.py", "if refs and all(needs_a_secret(r, root) for r in refs):", "if not refs:",
+     "test_floor_docs",
+     ("test_a_rule_held_only_by_a_step_that_needs_a_secret_is_refused",
+      "test_a_secret_from_the_env_of_the_job_or_the_workflow_counts",
+      "test_the_nearest_env_decides_and_an_input_of_the_step_is_none")),
     # A not-planned cell shows a count, as if the work were coming.
     ("scripts/support_matrix.py", "cells.append([status, note, issue, NOT_PLANNED])", 'cells.append([status, note, issue, "0/0 features"])',
      "test_support_matrix", "test_a_not_planned_cell_says_so_and_counts_nothing"),
@@ -549,6 +678,9 @@ CONTROLS = [
     ("scripts/tree_checks.py", 'tree = git("merge-tree", "--write-tree", "--name-only", "--no-messages", base, head, cwd=root).split()[0]',
      'tree = git("rev-parse", head + "^{tree}", cwd=root)', "test_tree_checks.Merged",
      ("test_two_changes_that_are_green_apart_fail_together", "test_a_conflict_is_no_pass")),
+    # An old pull request is compared with the main it last saw (MISTAKES.yaml old-base-blamed-the-change-for-main).
+    ("scripts/tree_checks.py", '    return parents[0] if older.returncode == 0 else base\n', '    return base\n',
+     "test_tree_checks.Merged", "test_a_pull_request_is_compared_with_the_main_it_is_merged_with"),
     # A head that nobody reviewed runs its own scripts in the merge bot.
     ("scripts/tree_checks.py", '        if not reviewed:\n', '        if False:\n',
      "test_tree_checks.Merged", ("test_only_a_reviewed_head_runs_its_own_scripts", "test_only_a_reviewed_head_brings_the_code_its_scripts_load")),
@@ -580,10 +712,20 @@ CONTROLS = [
      "test_automerge_gate", "test_the_owners_own_paths_need_the_owner_too"),
     # The bot merges proved Rattle code that no proof run has read.
     (G, '        reasons.add("unproved")\n', "        pass\n",
-     "test_automerge_gate", "test_proved_code_waits_for_its_proof_run_whoever_approved"),
+     "test_automerge_gate", ("test_proved_code_waits_for_its_proof_run_whoever_approved",
+                             "test_a_proved_crate_is_proved_code_wherever_it_lies")),
+    # Only the compiler and the library count as proved code.
+    (G, '    return packages.get(folder, False) and "tests" not in path.split("/")\n', "    return False\n",
+     "test_automerge_gate", "test_a_proved_crate_is_proved_code_wherever_it_lies"),
     # A lesson loses the test that guards it, and nobody looks.
     (G, "    if path in SHARED_LISTS and removed_lines(f):\n", "    if False:\n",
      "test_automerge_gate", "test_a_lesson_that_loses_its_guard_is_held"),
+    # The gate holds only the dot names of git.
+    (G, 'low.startswith(".") and path.split("/")[0] != ".github"', 'low.startswith(".git") and low != ".github"',
+     "test_automerge_gate", ("test_bad_path_names_are_held", "test_each_build_file_name_is_held")),
+    # A file of instructions below the root is not held.
+    (G, '        out.add("guidance")\n', "        pass\n",
+     "test_automerge_gate", "test_a_file_of_instructions_is_held_below_the_root"),
     # A check that passed hides the failure of another run of the same name.
     (G, 'return [c for c in checks if c.get("conclusion") != "cancelled"', 'return [c for c in checks if c.get("conclusion") == "success"',
      "test_automerge_gate", "test_a_newer_run_of_that_name_does_not_hide_a_failure"),
@@ -732,7 +874,7 @@ CONTROLS = [
      "  group: welcome-${{ github.event_name }}\n",
      "test_ci_slots", "test_each_issue_is_greeted_in_its_own_line_by_a_step_of_ours"),
     # A matrix takes a machine for every part at once again.
-    (ANTT, "      max-parallel: 6\n      matrix:\n        part:", "      matrix:\n        part:",
+    (ANTT, "      max-parallel: 2   # .github/ci-budget.yaml matrix_parallel\n      matrix:\n        part:", "      matrix:\n        part:",
      "test_ci_slots", "test_the_tree_keeps_to_its_budget"),
     # The repo checks start beside the slot step, on a run that is sent back.
     (ANTT, "    needs: changes\n    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result == 'success') }}\n", "",
@@ -829,6 +971,57 @@ CONTROLS = [
     # The required check leaves the reviews out.
     ("scripts/trusted_base.py", "max(code, holds(head), proofs(argv[0], head), runs(head))", "max(code, proofs(argv[0], head), runs(head))",
      "test_trusted_base", "test_standing_request_fails_the_required_check"),
+    # The required check judges by main as it was at the last push, and a proof from a newer main never counts.
+    ("workflows/trusted-base.yml", 'echo "base=$base"', 'echo "base=$(jq -r .base.sha "$RUNNER_TEMP/pr.json")"',
+     "test_trusted_base", "test_the_pull_request_is_judged_by_the_base_branch_as_it_is_now"),
+    # A landing goes round land-pr.sh.
+    ("../tools/maintainer/land-queue.py", '"tools/maintainer/land-pr.sh", str(pull["number"])', '"-c", "gh pr merge", str(pull["number"])',
+     "test_land_queue", "test_every_landing_goes_through_land_pr"),
+    # A proof run of one crate stands for all of them, and the rest are never started.
+    ("../tools/maintainer/land-queue.py", "if None in ends:", "if not any(end is not None for end in ends):",
+     "test_land_queue", "test_a_run_of_only_some_of_the_crates_does_not_stand_for_the_rest"),
+    # A branch left by an earlier pass stops the proof run for good.
+    ("../tools/maintainer/land-queue.py", '"already exists" in str(error)', "False",
+     "test_land_queue", "test_a_branch_that_is_already_there_does_not_stop_its_run"),
+    # A fork's commit is stored as if a branch of this repository held it.
+    ("../tools/maintainer/land-queue.py", "head:refs/pull/{number}/head", "head:refs/remotes/origin/pull/{number}",
+     "test_land_queue", "test_a_forks_commit_is_never_stored_as_a_branch_of_ours"),
+    # One landing that waits for a check keeps every later pull request waiting.
+    ("../tools/maintainer/land-queue.py", "limit=LANDING)", "limit=None)",
+     "test_land_queue", ("test_a_landing_that_waits_too_long_is_left_for_the_next_pass",
+                         "test_a_landing_stopped_after_its_merge_still_publishes_the_site")),
+    # A report without --land starts proof runs, or calls an unproved change ready.
+    ("../tools/maintainer/land-queue.py", "if wanted and not start:", "if False:",
+     "test_land_queue", "test_a_missing_proof_is_named_without_land_and_not_started"),
+    # A pull request that waits for its checks is landed all the same.
+    ("../tools/maintainer/land-queue.py", 'waits_for_a_person(pull) or waits_for_ci(checks(pull["headRefOid"]))', "waits_for_a_person(pull)",
+     "test_land_queue", "test_a_pull_request_that_waits_never_holds_a_ready_one"),
+    # An old red run beside a newer green one is left, and GitHub refuses the merge.
+    ("../tools/maintainer/ci_ok.py", 'if now == "passed" and old:', "if False:",
+     "test_land_pr", "test_an_old_red_run_beside_a_green_one_judges_again"),
+    # A status that anybody set counts as the owner's approval.
+    ("../tools/maintainer/land-queue.py", 'return (status.get("creator") or {}).get("login") == OWNER', "return True",
+     "test_land_queue", "test_the_approval_of_a_commit_that_the_landing_pushed_counts"),
+    # What a killed landing left stops every pass after it.
+    ("../tools/maintainer/land-queue.py", "        self.recover()\n", "",
+     "test_land_queue", "test_a_killed_landing_leaves_nothing_in_the_way_of_the_next"),
+    # A landing that merged and was then stopped never publishes the page.
+    ("../tools/maintainer/land-queue.py", "return self.publish()", "return None",
+     "test_land_queue", "test_a_landing_stopped_after_its_merge_still_publishes_the_site"),
+    # A stopped command leaves what it started running, in a clone that the next landing uses.
+    ("../tools/maintainer/land-queue.py", "os.killpg(going.pid, signal.SIGKILL)", "going.kill()",
+     "test_land_queue", ("test_a_stopped_command_ends_with_all_it_started", "test_no_command_can_hold_the_pass")),
+    # A command without a limit holds the pass.
+    ("../tools/maintainer/land-queue.py", "limit=QUICK", "limit=None", "test_land_queue", "test_no_command_can_hold_the_pass"),
+    # A list of runs that was cut passes for all of them, and a proof starts twice.
+    ("../tools/maintainer/land-queue.py", "if wanted and len(known) >= HISTORY:", "if False:",
+     "test_land_queue", "test_a_cut_history_never_starts_a_second_run"),
+    # A report judges proofs against an old main.
+    ("../tools/maintainer/land-queue.py", "if args.land else clone.base()", "if args.land else None",
+     "test_land_queue", "test_a_report_knows_main_as_it_is_now"),
+    # A check that ended in some other way than failure passes for a green one.
+    ("../tools/maintainer/land-queue.py", 'run["conclusion"] not in red_runs.PASSING', 'run["conclusion"] == "failure"',
+     "test_land_queue", "test_a_check_that_neither_passed_nor_failed_by_name_is_red"),
     # The required check leaves the proof runs out.
     ("scripts/trusted_base.py", "max(code, holds(head), proofs(argv[0], head), runs(head))", "max(code, holds(head), runs(head))",
      "test_trusted_base", "test_a_missing_proof_run_fails_the_required_check"),
@@ -973,6 +1166,9 @@ CONTROLS = [
     ("workflows/crypto-proofs.yml", "key: ${{ steps.sources.outputs.key }}",
      "key: compiler-Linux-${{ hashFiles('rattle/**', 'x86-model/**') }}",
      "test_compiler_key.Workflows", "test_every_compiler_in_the_cache_has_this_key"),
+    # Every run saves the cache of the proofs.
+    ("workflows/crypto-proofs.yml", "github.ref == 'refs/heads/main' && steps.disk", "steps.disk",
+     "test_compiler_key.Workflows", "test_the_cache_of_the_proofs_is_saved_on_main_right_after_them"),
     # A push that changes antt leaves main without a compiler of its own.
     ("workflows/bootstrap.yml", '      - "antt/**"\n', "",
      "test_compiler_key.Workflows", "test_a_push_starts_the_build_for_exactly_the_sources"),
@@ -1028,6 +1224,9 @@ CONTROLS = [
         'reasons |= r & {"mode", "binary", "invisible", "opaque", "path", "size"}',
      "test_automerge_gate", ("test_ci_approval_refused_for_a_workflow_edit",
                              "test_ci_approval_refused_for_every_owned_path")),
+    # The push runs only the controls of changed files, and leaves the new rows out.
+    ("scripts/ci_controls.py", "if row not in " "known or target", "if target",
+     "test_ci_controls", "test_a_push_runs_the_controls_of_what_it_changes_and_the_new_rows"),
     # An error in another folder of the same name is taken for the planted file, and dropped.
     ("scripts/model_checks.py",
      "    found = {posixpath.normpath(f) for f in ERROR.findall(said)}\n"
@@ -1075,7 +1274,7 @@ def run(control):
                         ignore=shutil.ignore_patterns("__pycache__"))  # test_crate_checks.py runs it
         shutil.copytree(ROOT / "tools/maintainer", base / "tools/maintainer",
                         ignore=shutil.ignore_patterns("__pycache__"))  # test_land_pr.py runs the landing script
-        shutil.copy2(ROOT / "tools/check.py", base / "tools/check.py")
+        shutil.copy2(ROOT / "tools/check.py", base / "tools/check.py")  # test_check.py and test_tracked_binaries.py read it
         apply(base, rel, old, new)
         out = subprocess.run(
             [sys.executable, "-B", "-m", "unittest", module],
@@ -1105,13 +1304,44 @@ def names(test):
     return "+".join(test) if isinstance(test, tuple) else test
 
 
+def target(rel):
+    """The path in the repository of the file that a control plants its bug in."""
+    return posixpath.normpath(f".github/{rel}")
+
+
+def touched(controls, files, known):
+    """The controls whose planted file or test module is among the changed files, or that are not among the known ones."""
+    return [row for row in controls if row not in known or target(row[0]) in files
+            or f".github/scripts/{row[3].split('.')[0]}.py" in files]
+
+
+def changed(rev, root=ROOT):
+    """The files that differ between the commit and HEAD. A renamed file counts under both of its names."""
+    return set(subprocess.run(["git", "diff", "--no-renames", "--name-only", rev, "HEAD"], cwd=root, check=True,
+                              capture_output=True, text=True).stdout.splitlines())
+
+
+def rows_at(rev):
+    """The controls as the commit has them. None at all if it can't be read, so every control runs."""
+    said = subprocess.run(["git", "show", f"{rev}:.github/scripts/ci_controls.py"], cwd=ROOT, capture_output=True, text=True)
+    if said.returncode:
+        return []
+    old = {"__name__": "ci_controls_before", "__file__": str(ROOT / ".github/scripts/ci_controls.py")}
+    exec(compile(said.stdout, f"{rev}:ci_controls.py", "exec"), old)
+    return old["CONTROLS"]
+
+
 def main(argv):
+    controls = CONTROLS
+    if argv[:1] == ["--changed"]:
+        rev, = argv[1:]
+        controls = touched(CONTROLS, changed(rev), rows_at(rev))
     if "--list" in argv:
         for rel, _, _, module, test in CONTROLS:
             print(f"{rel}: {module}.{names(test)}")
         return 0
     bad = 0
-    for control in CONTROLS:
+    for control in controls:
         rel, _, _, module, test = control
         fails, errors = run(control)
         want = set(test) if isinstance(test, tuple) else {test}
@@ -1122,7 +1352,7 @@ def main(argv):
         why = "no test failed" if not fails and not errors else \
             f"failed {sorted(fails)}, errored {sorted(errors)}"
         print(f"MISSED  {module}.{names(test)} ({rel}): {why}")
-    print(f"ci-controls: {len(CONTROLS) - bad} of {len(CONTROLS)} caught")
+    print(f"ci-controls: {len(controls) - bad} of {len(controls)} caught")
     return 1 if bad else 0
 
 
