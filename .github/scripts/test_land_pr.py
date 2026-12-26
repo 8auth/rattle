@@ -269,6 +269,22 @@ class Landing(unittest.TestCase):
         self.assertIn("resolve these by hand", out.stderr)
         self.assertEqual(self.git("ls-remote", "origin", "topic").split()[0], self.reviewed)
 
+    def test_fork_changes_rows_that_both_sides_add_keep_both_with_zdiff3(self):
+        """zdiff3 writes its common section between the sides, which the resolver must not keep."""
+        self.git("config", "merge.conflictStyle", "zdiff3")
+        head = "files:\n"
+        base = '  - {"path": "a", "change": "edited", "why": "base"}\n'
+        mine = '  - {"path": "b", "change": "edited", "why": "mine"}\n'
+        yours = '  - {"path": "c", "change": "edited", "why": "yours"}\n'
+        self.both_change("FORK-CHANGES.yaml", head + base, head + base + mine, head + base + yours)
+        out, merges = self.land(green="all")
+        self.assertEqual((out.returncode, len(merges)), (0, 1), out.stderr)
+        self.git("fetch", "-q", "origin", "topic")
+        got = self.git("show", "FETCH_HEAD:FORK-CHANGES.yaml")
+        self.assertEqual(got, (head + base + mine + yours).rstrip("\n"))
+        for marker in ("<<<<<<<", "|||||||", "=======", ">>>>>>>"):
+            self.assertNotIn(marker, got)
+
     def test_a_green_commit_is_merged_at_that_commit(self):
         out, merges = self.land(green="all")
         self.assertEqual(out.returncode, 0, out.stderr)

@@ -64,28 +64,14 @@ def changed_files(upstream, cwd=ROOT):
 MARKERS = ("<<<<<<<", "|||||||", "=======", ">>>>>>>")
 
 def conflict_markers(text):
-    """Line numbers (from 1) of any line that still carries a merge conflict marker."""
+    """[(line number from 1, marker)]: conflict markers git left at the start of a line."""
     out = []
     for number, line in enumerate(text.splitlines(), 1):
-        stripped = line.lstrip()
-        if any(stripped.startswith(marker) for marker in MARKERS):
-            out.append(number)
+        for marker in MARKERS:
+            if line.startswith(marker):
+                out.append((number, marker))
+                break
     return out
-
-
-def marker_problems(name, text):
-    """A file that still holds a merge conflict marker is refused, naming its line."""
-    out = []
-    for number in conflict_markers(text):
-        out.append(f"{name} line {number} still has a conflict marker")
-    return out
-
-
-# Aliases, so a caller that names the check differently still finds it.
-conflict_marker = conflict_markers
-leftover_markers = conflict_markers
-leftover_marker = conflict_markers
-has_conflict_marker = lambda text: bool(conflict_markers(text))
 
 
 def entries(text):
@@ -129,9 +115,7 @@ def where(found):
 def part_problems(name, text):
     """What in a file of fork-changes/ is not the `files:` line, a comment or a row.
     A line the reader would skip is refused, so a row never goes unread."""
-    out = marker_problems(name, text)
-    if out:
-        return out
+    out = []
     opened = False
     for number, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
@@ -244,13 +228,14 @@ def main(argv):
 
 def run(arg, root):
     found = sources(root)
-    text = "".join(t for _, t in found)
-    marker_messages = [message for name, part in found for message in marker_problems(name, part)]
-    if marker_messages:
-        for message in marker_messages:
-            print(f"::error file={LIST}::{message}")
-        print(f"fork-changes: {len(found)} files checked, {len(marker_messages)} conflict marker(s)")
+    conflicts = [(name, number, marker)
+                 for name, text in found for number, marker in conflict_markers(text)]
+    if conflicts:
+        for name, number, marker in conflicts:
+            print(f"::error file={name}::{name} line {number} has a conflict marker {marker!r}: "
+                  "resolve the conflict before running the check")
         return 1
+    text = "".join(t for _, t in found)
     if arg == "--tidy":
         again, first, removed = said_before(text), 0, 0
         for name, before in found:
