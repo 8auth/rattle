@@ -79,11 +79,9 @@ impl Scheduler {
                 jobs.push((entry.make)());
                 if entry.reboot {
                     entry.reboot_ran = true;
-                    entry.next = None;
-                } else {
-                    entry.next = entry.cron.next_after(now, &self.zone);
                 }
-            } else if backwards && !entry.reboot {
+            }
+            if run || backwards {
                 entry.next = entry.cron.next_after(now, &self.zone);
             }
         }
