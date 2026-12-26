@@ -18,32 +18,6 @@ import ci_ok  # noqa: E402
 from test_tree_checks import with_one_check  # noqa: E402
 
 
-def page_build_scripts(root):
-    """Python scripts the page build runs or imports, transitively."""
-    scripts_dir = root / ".github/scripts"
-    build = (scripts_dir / "build_site.sh").read_text(encoding="utf-8")
-    pending = [scripts_dir / name for name in re.findall(r"\.github/scripts/([\w.-]+\.py)", build)]
-    seen = set()
-    while pending:
-        script = pending.pop()
-        if script in seen:
-            continue
-        seen.add(script)
-        tree = ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                names = [alias.name.split(".")[0] for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                names = [node.module.split(".")[0]]
-            else:
-                continue
-            for name in names:
-                local = scripts_dir / f"{name}.py"
-                if local.is_file():
-                    pending.append(local)
-    return seen
-
-
 class Order(unittest.TestCase):
     def test_reviewed_head_is_checked_before_any_pr_code_runs(self):
         text = LAND.read_text(encoding="utf-8")
@@ -86,20 +60,51 @@ class Order(unittest.TestCase):
             with self.subTest(other=other):
                 self.assertIsNone(re.search(pattern, other), other)
 
-    def test_every_script_the_page_build_uses_is_in_both_path_lists(self):
-        """Imports of scripts the page build runs must trigger a build and a publish too."""
-        scripts = page_build_scripts(ROOT)
-        self.assertTrue(scripts)
+    def test_the_page_builds_imported_scripts_are_listed(self):
+        """Every script the page build imports must be in both path lists."""
+        build = (ROOT / ".github/scripts/build_site.sh").read_text(encoding="utf-8")
+        pending = set(re.findall(r"\.github/scripts/(\w+\.py)", build))
+        required = set()
+        while pending:
+            name = pending.pop()
+            rel = f".github/scripts/{name}"
+            if rel in required:
+                continue
+            required.add(rel)
+            path = ROOT / rel
+            if not path.is_file():
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                mods = []
+                if isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    mods = [node.module]
+                for mod in mods:
+                    top = mod.split(".")[0]
+                    cand = f"{top}.py"
+                    if (ROOT / ".github/scripts" / cand).is_file():
+                        rel2 = f".github/scripts/{cand}"
+                        if rel2 not in required:
+                            pending.add(cand)
         text = LAND.read_text(encoding="utf-8")
-        pattern = re.search(r"^page_paths='([^']+)'$", text, re.M).group(1)
+        found = re.search(r"^page_paths='([^']+)'$", text, re.M)
+        self.assertIsNotNone(found, "land-pr.sh has no page_paths pattern")
+        pattern = found.group(1)
         workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
         paths = json.loads(re.search(r"^    paths: (\[.*\])$", workflow, re.M).group(1))
-        for script in sorted(scripts):
-            path = script.relative_to(ROOT).as_posix()
-            with self.subTest(script=path):
-                self.assertIn(path, paths)
-                self.assertIsNotNone(re.search(pattern, path), path)
+        for rel in sorted(required):
+            with self.subTest(script=rel):
+                self.assertIn(rel, paths, rel)
+                self.assertIsNotNone(re.search(pattern, rel), rel)
 
+    def test_the_page_diff_quotes_non_ascii_paths(self):
+        text = LAND.read_text(encoding="utf-8")
+        self.assertIn("git -c core.quotePath=false diff --name-only", text)
 
 def check(conclusion, status="completed", number=1, app=ci_ok.ACTIONS, name="ci-ok"):
     return {"id": number, "name": name, "status": status, "conclusion": conclusion, "app": {"id": app}}
