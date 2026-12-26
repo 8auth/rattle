@@ -29,7 +29,7 @@ class Order(unittest.TestCase):
 
     def test_generated_conflicts_resolve_themselves(self):
         text = LAND.read_text(encoding="utf-8")
-        block = text[text.index("if ! git merge -q --no-edit origin/main; then"):]
+        block = text[text.index("if ! git -c merge.conflictStyle=merge merge -q --no-edit origin/main; then"):]
         block = block[:block.index("\nfi\n")]
         self.assertNotIn("FORK-CHANGES.md", text)
         self.assertIn("grep -vxF -e FORK-CHANGES.yaml -e MISTAKES.yaml -e REDTEST-CHECKLIST.yaml", block)

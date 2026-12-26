@@ -74,7 +74,7 @@ case "$(git rev-parse "$before")" in
 esac
 
 clean=1
-if ! git merge -q --no-edit origin/main; then
+if ! git -c merge.conflictStyle=merge merge -q --no-edit origin/main; then
   clean=
   # Three files resolve themselves: FORK-CHANGES.yaml keeps both sides' rows,
   # MISTAKES.yaml keeps both sides' lessons (mistakes.py --resolve stops when
