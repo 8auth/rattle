@@ -8,7 +8,8 @@ fn a_sparkline_is_a_small_line_without_axes() {
     let marks = ["translate(134 332)", "translate(274 121.33)", "translate(554 16)"];
     assert_eq!(attrs(&chart, "mark", "transform"), marks);
     assert!(texts(&chart, "number").is_empty());
-    assert!(texts(&chart, "label").is_empty());
+    // The label says the first, last, lowest and highest number.
+    assert_eq!(texts(&chart, "label"), ["1 4 1 4"]);
     assert!(texts(&chart, "missing").is_empty());
 }
 
