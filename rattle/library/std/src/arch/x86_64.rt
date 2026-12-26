@@ -5,7 +5,8 @@
 //!
 //! They let a program that has a path for such instructions be built. They are slower than the instructions,
 //! so [`is_x86_feature_detected`](super::is_x86_feature_detected) says that there are none. An `imm8` is an
-//! ordinary argument here, so `::<IMM8>` is refused, except by [`_mm_prefetch`]. Only the functions that somebody needed are here.
+//! ordinary argument here, so `::<IMM8>` is refused, except by [`_mm_prefetch`]. Only the
+//! functions that somebody needed are here.
 
 #![dialect(Rust)]
 
