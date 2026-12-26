@@ -88,7 +88,7 @@ impl Chart {
     /// The chart with these proportions, 640 by 360 if not said. It scales
     /// to the room it gets.
     pub fn size(mut self, width: u32, height: u32) -> Chart {
-        (self.width, self.height) = (width.max(160), height.max(120));
+        (self.width, self.height) = (width.max(16), height.max(8));
         self
     }
 

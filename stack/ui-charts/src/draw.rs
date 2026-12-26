@@ -123,25 +123,37 @@ pub(crate) struct Plot {
     pub(crate) scale: Scale,
     /// The room of one label.
     pub(crate) band: f64,
+    left: f64,
+    below: f64,
+    edge: f64,
     width: f64,
     height: f64,
 }
 
 impl Plot {
     pub(crate) fn new(chart: &Chart, scale: Scale) -> Plot {
+        Self::with_margins(chart, scale, LEFT, BELOW, EDGE)
+    }
+
+    /// A plot with no axis margins, for a sparkline.
+    pub(crate) fn tight(chart: &Chart, scale: Scale) -> Plot {
+        Self::with_margins(chart, scale, 2.0, 2.0, 2.0)
+    }
+
+    fn with_margins(chart: &Chart, scale: Scale, left: f64, below: f64, edge: f64) -> Plot {
         let (width, height) = (f64::from(chart.width), f64::from(chart.height));
-        let band = (width - LEFT - EDGE) / chart.labels.len().max(1) as f64;
-        Plot { scale, band, width, height }
+        let band = (width - left - edge) / chart.labels.len().max(1) as f64;
+        Plot { scale, band, left, below, edge, width, height }
     }
 
     /// The middle of the room of label `at`.
     pub(crate) fn x(&self, at: usize) -> f64 {
-        LEFT + (at as f64 + 0.5) * self.band
+        self.left + (at as f64 + 0.5) * self.band
     }
 
     pub(crate) fn y(&self, number: f64) -> f64 {
-        let bottom = self.height - BELOW;
-        bottom - self.scale.share(number) * (bottom - EDGE)
+        let bottom = self.height - self.below;
+        bottom - self.scale.share(number) * (bottom - self.edge)
     }
 
     /// The axis: a line across at each round number, and the labels, as many
@@ -149,12 +161,12 @@ impl Plot {
     pub(crate) fn axis(&self, chart: &Chart, words: &Words) -> Result<Vec<Element>, BuildError> {
         let mut parts = Vec::new();
         for tick in self.scale.ticks() {
-            let path = format!("M{} {}H{}", num(LEFT), num(self.y(tick)), num(self.width - EDGE));
+            let path = format!("M{} {}H{}", num(self.left), num(self.y(tick)), num(self.width - self.edge));
             let part = if tick == 0.0 { "zero" } else { "grid" };
             let faint = if tick == 0.0 { "1" } else { "0.2" };
             let attrs = [("data-part", part), ("d", &path), ("stroke", "currentColor"), ("stroke-opacity", faint)];
             parts.push(el("path", &attrs, Vec::new())?);
-            parts.push(words_at("number", LEFT - 8.0, self.y(tick) + 4.0, "end", &(words.number)(tick))?);
+            parts.push(words_at("number", self.left - 8.0, self.y(tick) + 4.0, "end", &(words.number)(tick))?);
         }
         let every = (LABEL / self.band).ceil().max(1.0) as usize;
         for (at, label) in chart.labels.iter().enumerate().step_by(every) {

@@ -4,8 +4,8 @@ use crate::Chart;
 #[test]
 fn a_sparkline_is_a_small_line_without_axes() {
     let chart = months(&[[Some(1.0), Some(3.0), None, Some(4.0)]]).sparkline(&words()).unwrap();
-    assert_eq!(attrs(&chart, "line", "d"), ["M134 332L274 121.33M554 16"]);
-    let marks = ["translate(134 332)", "translate(274 121.33)", "translate(554 16)"];
+    assert_eq!(attrs(&chart, "line", "d"), ["M81.5 358L240.5 120.67M558.5 2"]);
+    let marks = ["translate(81.5 358)", "translate(240.5 120.67)", "translate(558.5 2)"];
     assert_eq!(attrs(&chart, "mark", "transform"), marks);
     assert!(texts(&chart, "number").is_empty());
     // The label says the first, last, lowest and highest number.
@@ -22,7 +22,7 @@ fn an_empty_sparkline_says_so_and_one_number_is_drawn() {
     assert_eq!(texts(&unknown, "missing"), ["No data"]);
     assert_eq!(attrs(&unknown, "line", "d"), [""]);
     let point = Chart::new("one", "One", &["Jan"]).series("Tea", &[Some(50.0)]).sparkline(&words()).unwrap();
-    assert_eq!(attrs(&point, "mark", "transform"), ["translate(344 174)"]);
+    assert_eq!(attrs(&point, "mark", "transform"), ["translate(320 180)"]);
 }
 
 #[test]
@@ -35,5 +35,30 @@ fn a_sparkline_handles_negative_numbers() {
 #[test]
 fn a_sparkline_leaves_a_gap_where_a_value_is_missing() {
     let chart = months(&[[Some(1.0), None, Some(3.0), Some(4.0)]]).sparkline(&words()).unwrap();
-    assert_eq!(attrs(&chart, "line", "d"), ["M134 332M414 121.33L554 16"]);
+    assert_eq!(attrs(&chart, "line", "d"), ["M81.5 358M399.5 120.67L558.5 2"]);
+}
+
+#[test]
+fn a_sparkline_uses_only_the_first_series() {
+    let chart = months(&[[Some(1.0), Some(2.0), Some(3.0), Some(4.0)], [Some(10.0), Some(20.0), Some(30.0), Some(40.0)]])
+        .sparkline(&words())
+        .unwrap();
+    // The label describes the first series, not a mix of series.
+    assert_eq!(texts(&chart, "label"), ["1 4 1 4"]);
+    // Only the first series is drawn.
+    assert_eq!(attrs(&chart, "series", "data-series"), ["0"]);
+}
+
+#[test]
+fn a_sparkline_can_be_small_without_axis_margins() {
+    let chart = Chart::new("small", "Small", &["Jan", "Feb", "Mar", "Apr"])
+        .size(80, 20)
+        .series("Tea", &[Some(1.0), Some(2.0), Some(3.0), Some(4.0)])
+        .sparkline(&words())
+        .unwrap();
+    assert_eq!(attrs(&chart, "drawing", "viewBox"), ["0 0 80 20"]);
+    // No left axis margin: the first point starts near the left edge.
+    let marks = attrs(&chart, "mark", "transform");
+    assert_eq!(marks[0], "translate(11.5 18)");
+    assert!(texts(&chart, "number").is_empty());
 }
