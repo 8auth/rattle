@@ -10,7 +10,8 @@ PACKAGE is what .github/scripts/rattle_compiler.py fetch makes: rattle and std/.
 
 known.txt says how far each crate gets that does not build yet, as CRATE|WHY. It has to be true in both
 directions: a crate that fails otherwise than its line says is an error, and so is a line whose crate builds.
-Whoever makes a crate go further also changes its line.
+Whoever makes a crate go further also changes its line. For a crate that waits for another, the output also
+names the errors that its macros already show.
 """
 import os
 import re
@@ -152,6 +153,14 @@ class Build:
         for dep in deps:
             yield from ("--interface", self.files(dep, "rti"), "--codegen-interface", self.files(dep, "rtc"))
 
+    def ahead(self, crate, failed):
+        """What a crate that waits would stop at next, each error once: its macros are written out, with what there is."""
+        there = [d for d in crate.deps if d.package not in failed]
+        self.step(crate, "expand", "--output", self.files(crate, "expanded"), *self.interfaces(there), crate.root)
+        text = (self.log / f"{crate.name}.expand").read_text(errors="replace")
+        errors = dict.fromkeys(found.group(0) for found in ERROR.finditer(text))
+        return [e for e in errors if not e.startswith("error: nothing named ")]
+
     def build(self, crate):
         above = list(self.interfaces(crate.deps))
         exports = [self.std / f"{lib}.rtg" for lib in LIBRARIES.split(",")]
@@ -183,10 +192,13 @@ def main(args):
         if crate.package not in wanted:
             continue
         tried.append(crate.package)
-        why = why_it_waits(crate, failed) or build.build(crate)
+        waits = why_it_waits(crate, failed)
+        why = waits or build.build(crate)
         if why:
             failed[crate.package] = why
         print(f"{crate.package}: {why or 'builds'}", flush=True)
+        for error in build.ahead(crate, failed) if waits else ():
+            print(f"    and then {error}", flush=True)
     wrong = disagreements(failed, read_known(KNOWN.read_text()), tried)
     for line in wrong:
         print(f"ERROR: {line}")

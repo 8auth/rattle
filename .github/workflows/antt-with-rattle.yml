@@ -5,8 +5,6 @@
 name: antt-with-rattle
 
 on:
-  push:
-    branches: [antt-with-rattle]
   pull_request:
     paths:
       - "tools/antt-rattle/**"
@@ -27,7 +25,7 @@ jobs:
     name: antt/ built with Rattle, as far as it goes
     if: github.event_name != 'schedule' || github.repository == 'openrattleorg/rattle'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read   # the compiler is an artifact of bootstrap.yml
@@ -35,15 +33,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The tests of the script
+        run: python3 -B -m unittest discover -s tools/antt-rattle
       - name: The Rattle compiler and its standard library
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/rattle_compiler.py fetch "$RUNNER_TEMP/rattle"
       - name: Build each crate
         run: python3 -B tools/antt-rattle/probe.py "$RUNNER_TEMP/rattle/package" "$RUNNER_TEMP/out"
-      - name: Ahead
-        if: ${{ !cancelled() }}
-        run: python3 -B tools/antt-rattle/ahead.py "$RUNNER_TEMP/rattle/package" "$RUNNER_TEMP/out"
       - name: What each step cost
         if: ${{ !cancelled() }}
         run: cd "$RUNNER_TEMP/out/log" && grep -H . ./*.cost
