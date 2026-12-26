@@ -161,7 +161,10 @@ their shared cells and both show any writes to those cells.
 
 The reader accepts a single `emit_ptx`-formatted PTX 8.0 entry for
 `sm_70` with 64-bit addresses and the instruction subset in
-`PTXModel/Emitted.lean`. Global accesses are ordinary aligned four-byte
+`PTXModel/Emitted.lean`. An entry name can itself contain `_param_`.
+Each parameter load must name a parameter declared for that entry, with
+the matching type and the emitter's decimal index after the last `_param_`.
+Global accesses are ordinary aligned four-byte
 loads and stores. The limits are 1024 threads per block, 4096 threads
 total and 100000 instructions per launch. Each refusal exits nonzero.
 A race refusal names the byte address, both `(block,thread)` pairs and their

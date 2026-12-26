@@ -159,11 +159,12 @@ def words (line : String) : List String :=
 def register (cls word : String) : Option Nat :=
   if word.startsWith cls then (word.drop cls.length).toNat? else none
 
-/-- The number at the end of a parameter's name, such as `vector_add_param_2`. -/
-def parameter (word : String) : Option Nat :=
-  match word.splitOn "_param_" with
-  | [_, n] => n.toNat?
-  | _ => none
+/-- The canonical decimal number after the last `_param_` in an emitted name. -/
+def parameter (word : String) : Option Nat := do
+  let _ :: suffixes := word.splitOn "_param_" | none
+  let suffix ← suffixes.getLast?
+  let index ← suffix.toNat?
+  if suffix == toString index then some index else none
 
 def special : String → Option Special
   | "%ctaid.x" => some .ctaid
