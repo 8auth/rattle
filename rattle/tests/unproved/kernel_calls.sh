@@ -53,7 +53,7 @@ fn main() -> u8 {
             return 1;
         }
         let at = page as usize;
-        let word = core::ptr::with_exposed_provenance_mut::<u64>(at);
+        let word = core::hint::black_box(core::ptr::without_provenance_mut::<u64>(at));
         word.write(7);
         if word.read() != 7 {
             return 2;
