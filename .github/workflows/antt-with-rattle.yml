@@ -25,7 +25,7 @@ jobs:
     name: antt/ built with Rattle, as far as it goes
     if: github.event_name != 'schedule' || github.repository == 'openrattleorg/rattle'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read   # the compiler is an artifact of bootstrap.yml
