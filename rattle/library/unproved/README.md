@@ -4,6 +4,7 @@ These crates stand for packages of others that `antt/` uses, so that it can be b
 
 - `libc` has the names of the C library that `antt/` calls, over Linux's system calls. No C library is linked. It is for x86-64 only.
 - `num_bigint` has the natural numbers of num-bigint, `BigUint`. Its files are in [`third_party/num-bigint`](../third_party/num-bigint).
+- `mimalloc` has the name `MiMalloc` for the library's own heap.
 - `linux_calls` declares those system calls. The compiler lets only the library's own crates and one of this name do that.
 
-`linux_calls` is named in `--library-crates`. [`tests/unproved/libc.sh`](../../tests/unproved/libc.sh) builds and runs `libc`, and [`num_bigint.sh`](../../tests/unproved/num_bigint.sh) has Python check what `num_bigint` computes.
+`linux_calls` is named in `--library-crates`. [`tests/unproved/libc.sh`](../../tests/unproved/libc.sh) builds and runs `libc`, and [`num_bigint.sh`](../../tests/unproved/num_bigint.sh) has Python check what `num_bigint` computes, in a program whose allocator is `MiMalloc`.

@@ -4,7 +4,7 @@
 
 # Checks library/unproved/num_bigint, the natural numbers of the crate num-bigint. It builds the standard library, the
 # crate and a program from their sources. The program computes with random numbers and prints each result, and Python,
-# which has whole numbers of any size, computes them again.
+# which has whole numbers of any size, computes them again. The program's allocator is library/unproved/mimalloc.
 set -euo pipefail
 
 rattle=$(realpath -s "$RATTLE")
@@ -16,6 +16,9 @@ cat > app.rt <<'END'
 #![dialect(Rust)]
 
 use num_bigint::BigUint;
+
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn next(seed: &mut u64) -> u64 {
     *seed ^= *seed << 13;
@@ -165,6 +168,7 @@ END
     core="$library/core/src/lib.rt" os="$library/os/src/lib.rt,core" access="$library/access/src/lib.rt,core,os" \
     heap="$library/heap/src/lib.rt,core,access,os" global="$library/global/src/lib.rt,core" \
     alloc="$library/alloc/src/lib.rt,core,global" std="$library/std/src/lib.rt,core,access,alloc,global,heap,os" \
-    num_bigint="$library/unproved/num_bigint/src/lib.rt,core,std" app=app.rt,core,std,num_bigint
+    mimalloc="$library/unproved/mimalloc/src/lib.rt,core,std" \
+    num_bigint="$library/unproved/num_bigint/src/lib.rt,core,std" app=app.rt,core,std,mimalloc,num_bigint
 ./app > output
 python3 check.py output

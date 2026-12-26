@@ -188,6 +188,7 @@ logic_test(
         "//library/heap:heap_files",
         "//library/os:os_files",
         "//library/std:std_files",
+        "//library/unproved/mimalloc:mimalloc_files",
         "//library/unproved/num_bigint:num_bigint_files",
     ],
     program = "num_bigint.sh",
