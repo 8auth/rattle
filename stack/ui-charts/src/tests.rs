@@ -16,17 +16,7 @@ static NUMBER: fn(f64) -> String = |number| format!("{number}");
 static PERCENT: fn(f64) -> String = |share| format!("{}%", (share * 100.0).round());
 
 fn words() -> Words<'static> {
-    Words {
-        number: &NUMBER,
-        percent: &PERCENT,
-        label: "Month",
-        share: "Share",
-        missing: "No data",
-        first: "first",
-        last: "last",
-        lowest: "lowest",
-        highest: "highest",
-    }
+    Words { number: &NUMBER, percent: &PERCENT, label: "Month", share: "Share", missing: "No data" }
 }
 
 /// Four months, with these numbers for each series.

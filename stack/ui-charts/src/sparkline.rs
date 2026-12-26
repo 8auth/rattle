@@ -4,14 +4,14 @@
 
 use crate::draw::{el, line, num, series, spark_mark, Plot};
 use crate::scale::Scale;
-use crate::{Chart, Words};
+use crate::{number, Chart, SparklineWords, Words};
 use ui::element::{BuildError, Element};
 
 impl Chart {
     /// The chart as a sparkline: a line with a mark at each number, and no
     /// axes or legend. A missing value leaves a gap. Only the first series is
     /// drawn, like a pie.
-    pub fn sparkline(&self, words: &Words) -> Result<Element, BuildError> {
+    pub fn sparkline(&self, words: &Words, spark: &SparklineWords) -> Result<Element, BuildError> {
         let data = self.series.first();
         let values = data.map_or(&[][..], |series| series.values.as_slice());
         let known: Vec<f64> = values.iter().flatten().copied().collect();
@@ -30,13 +30,13 @@ impl Chart {
             });
             summary = Some(format!(
                 "{} {}, {} {}, {} {}, {} {}",
-                words.first,
+                spark.first,
                 (words.number)(first),
-                words.last,
+                spark.last,
                 (words.number)(last),
-                words.lowest,
+                spark.lowest,
                 (words.number)(lowest),
-                words.highest,
+                spark.highest,
                 (words.number)(highest),
             ));
         }
@@ -66,7 +66,18 @@ impl Chart {
         if let Some(text) = summary {
             parts.push(el("p", &[("data-part", "label"), ("style", crate::UNSEEN)], vec![Element::text(&text)])?);
         }
-        parts.push(el("div", &[("data-part", "numbers"), ("style", crate::UNSEEN)], vec![self.table(words)?])?);
+        // The table contains only the first series, the one the drawing shows.
+        let name = data.map_or(self.title.as_str(), |series| series.name.as_str());
+        let none = vec![None; self.labels.len()];
+        let values: &[Option<f64>] = data.map_or(none.as_slice(), |series| series.values.as_slice());
+        let rows = self
+            .labels
+            .iter()
+            .enumerate()
+            .map(|(at, label)| (label.clone(), vec![number(values[at], words)]))
+            .collect();
+        let table = self.table_of(&[words.label, name], rows)?;
+        parts.push(el("div", &[("data-part", "numbers"), ("style", crate::UNSEEN)], vec![table])?);
         el("figure", &[("data-part", "root"), ("data-chart", "sparkline")], parts)
     }
 }

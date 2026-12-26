@@ -5,7 +5,7 @@ Line, bar, pie, histogram and sparkline charts, drawn as SVG from plain data. A 
 ## Use
 
 ```rust
-use ui_charts::{Chart, Words};
+use ui_charts::{Chart, SparklineWords, Words};
 
 let words = Words {
     number: &|number| format!("{number}"),
@@ -13,10 +13,6 @@ let words = Words {
     label: "Month",
     share: "Share",
     missing: "No data",
-    first: "First",
-    last: "Last",
-    lowest: "Lowest",
-    highest: "Highest",
 };
 let chart = Chart::new("sales", "Sales", &["Jan", "Feb", "Mar"])
     .series("Tea", &[Some(3.0), None, Some(5.0)])
@@ -25,7 +21,8 @@ let lines = chart.line(&words)?;
 let bars = chart.bar(&words)?;
 let ranges = Words { label: "Range", ..words };
 let histogram = chart.histogram(&ranges)?;
-let sparkline = chart.sparkline(&words)?;
+let spark = SparklineWords { first: "First", last: "Last", lowest: "Lowest", highest: "Highest" };
+let sparkline = chart.sparkline(&words, &spark)?;
 ```
 
 ## What it does
