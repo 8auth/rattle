@@ -19,6 +19,8 @@ enforcement:
   - test:.github/scripts/test_prove_crates.py::test_a_program_is_proved_by_its_verdict
   - test:.github/scripts/test_prove_crates.py::test_a_proof_that_was_not_tried_is_not_called_failed
   - gate:.github/scripts/ci_controls.py
+  a-proof-run-that-no-landing-counts:
+  - test:.github/scripts/test_prove_crates.py::test_a_run_that_no_landing_counts_says_so
   a-proof-was-judged-by-an-old-main:
   - test:.github/scripts/test_trusted_base.py::test_the_pull_request_is_judged_by_the_base_branch_as_it_is_now
   - gate:.github/scripts/ci_controls.py
@@ -503,6 +505,10 @@ lessons:
     cause: prove_crates.py gave every crate to a theorem_test, which takes only a library, so Bazel stopped at the program compiler/cli/verified before it proved anything, and the report said that its proof had failed (24 Dec 2026)
     prevention: Call a proof failed only when a step of that crate's own proof failed, and everything else that stops the build not tried, with Bazel's reason; prove a program by its verdict
     guards: [.github/scripts/test_prove_crates.py, its planted bugs in ci_controls.py]
+  a-proof-run-that-no-landing-counts:
+    cause: 'The proofs of #2083 and #2091 were run from the pull requests'' own branches. They passed, but a landing counts only runs whose workflow and scripts are main''s, and nothing in the run said so. So trusted-base stayed red, and the proofs had to run a second time (26 Dec 2026)'
+    prevention: 'Start the proofs for a landing with --ref main and the pull request''s commit. A run from another branch now warns, in its first job, that no landing will count it'
+    guards: [.github/scripts/test_prove_crates.py]
   a-proof-was-judged-by-an-old-main:
     cause: 'trusted-base read the base commit from the pull request, where GitHub keeps main as it was at the last push. A proof run counts only if its scripts are an ancestor of that commit, so a proof started from a newer main never counted, and the check stayed red however often it ran again (26 Dec 2026, #1890)'
     prevention: A check that judges by the base branch asks for the branch as it is now, never for the commit that the pull request remembers
