@@ -21,7 +21,8 @@ trusted_base.py, a required check, asks this, so it holds for every way of mergi
 land-pr.sh, which first waits here. trusted-base often runs before the others have ended. ci_slots.py pump then starts it
 again when this answer has changed.
 
-Usage: red_runs.py REPO HEAD_SHA [--wait]     (exit 0: free, 1: red, 2: not readable, 3: still going)
+Usage: red_runs.py REPO HEAD_SHA [--wait] [--landing-paths FILE]
+       (exit 0: free, 1: red, 2: not readable, 3: still going)
 """
 import os
 import subprocess
@@ -138,6 +139,19 @@ def at_commit(repo, head, ask=review_hold.pages, require_landing=None):
 
 def main(argv, ask=review_hold.pages, sleep=time.sleep, clock=time.monotonic, require_landing=None):
     wait, words = "--wait" in argv, [word for word in argv if word != "--wait"]
+    if "--landing-paths" in words:
+        at = words.index("--landing-paths")
+        if at + 1 >= len(words):
+            print(__doc__, file=sys.stderr)
+            return 2
+        try:
+            with open(words[at + 1], "rb") as handle:
+                raw = handle.read()
+        except OSError as error:
+            print(f"red-runs: the landing paths could not be read, so it is not free: {error!r}")
+            return 2
+        require_landing = needs_landing(p.decode("utf-8", "surrogateescape") for p in raw.split(b"\0") if p)
+        words = words[:at] + words[at + 2:]
     if len(words) != 2:
         print(__doc__, file=sys.stderr)
         return 2

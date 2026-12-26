@@ -423,6 +423,12 @@ class Landing(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("the page goes out", out.stdout)
 
+    def test_a_stack_only_pr_ignores_a_dispatched_landing_run(self):
+        landing = ('[{"id": 9, "event": "workflow_dispatch", "path": ".github/workflows/landing.yml",'
+                   ' "status": "completed", "conclusion": "skipped", "run_started_at": "2026-12-24T08:00:00Z"}]')
+        out, merges = self.land(green="all", RUNS=landing)
+        self.assertEqual((out.returncode, len(merges)), (0, 1), out.stderr)
+
     def test_a_green_reviewed_commit_lands_without_a_new_push(self):
         self.move_main()
         out, merges = self.land(green=self.reviewed)

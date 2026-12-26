@@ -125,6 +125,11 @@ fi
 python3 -B .github/scripts/tree_checks.py --base origin/main --upstream refs/upstream/main
 [ ! -f antt/tools/american/american.py ] || python3 -B antt/tools/american/american.py --check >/dev/null
 
+# The landing hold follows the merge tree's files, not whether a landing run
+# merely exists. The merge branch is still checked out here.
+landing_paths="$aside/landing-paths"
+git diff -z --no-renames --name-only origin/main HEAD > "$landing_paths"
+
 head=$(git rev-parse HEAD)
 if [ "$head" != "$before" ]; then
   if [ -n "$clean" ] && [ -z "$nomerge" ] && python3 -B "$ci_ok" "$before"; then
@@ -141,7 +146,7 @@ gh api -X POST "repos/$repo/statuses/$head" -f state=success -f context=owner-ap
   -f "description=The owner lands this commit with land-pr.sh (#$pr)" >/dev/null
 # trusted-base may have run before the approval was there: start it once more.
 # It passes only when the other workflows have ended, so they are waited for before it.
-if ! python3 -B "$ci_ok" "$head" --wait || ! python3 -B "$red_runs" "$repo" "$head" --wait >&2 ||
+if ! python3 -B "$ci_ok" "$head" --wait || ! python3 -B "$red_runs" "$repo" "$head" --wait --landing-paths "$landing_paths" >&2 ||
    ! python3 -B "$ci_ok" "$head" --check trusted-base --rerun --wait; then
   git branch -D "land-$pr" >/dev/null
   echo "land-pr: #$pr is not merged, ${head:0:9} is not green: $(python3 -B "$aside/why_red.py" "$head" | tr '\n' ' ')" >&2; exit 1
