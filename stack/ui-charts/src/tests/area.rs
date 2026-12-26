@@ -28,7 +28,11 @@ fn an_empty_chart_says_so_and_one_point_is_drawn() {
 fn an_area_goes_down_below_zero() {
     let chart = months(&[[Some(4.0), Some(-2.0), None, Some(0.0)]]).area(&words()).unwrap();
     assert_eq!(texts(&chart, "number"), ["-2", "0", "2", "4"]);
-    assert!(attrs(&chart, "area", "d")[0].contains("L"));
+    // The area closes to the zero line, both above and below it.
+    assert_eq!(
+        attrs(&chart, "area", "d"),
+        ["M134 16L274 332L274 226.67L134 226.67ZM554 226.67L554 226.67L554 226.67Z"]
+    );
 }
 
 #[test]
