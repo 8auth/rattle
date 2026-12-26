@@ -383,9 +383,8 @@ impl Session {
     ) -> Result<(), (String, LoadError)>
         requires never_panics { (call : _) (it : _) (path : _) → F-Files.read-allows call it path panic → ⊥ }
     {
-        let Some(top) = top_of(self.source_folder.as_deref(), root) else {
-            return Err((String::from(root), LoadError::RootOutside));
-        };
+        let top = top_of(self.source_folder.as_deref(), root)
+            .ok_or((String::from(root), LoadError::RootOutside))?;
         let mut next = vec![Place {
             id: ItemId::root(self.name.as_str()),
             path: String::from(root),
