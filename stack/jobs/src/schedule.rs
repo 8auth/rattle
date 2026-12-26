@@ -29,19 +29,22 @@ struct Entry {
 pub struct Scheduler {
     zone: Zone,
     entries: Vec<Entry>,
+    /// The latest `now` given to `add` or `due`, to notice the clock being set back.
+    last_now: Option<i64>,
 }
 
 impl Scheduler {
     pub fn new(zone: Zone) -> Scheduler {
-        Scheduler { zone, entries: Vec::new() }
+        Scheduler { zone, entries: Vec::new(), last_now: None }
     }
 
     /// Adds a task that first runs at the first time of `cron` after `now`
     /// (seconds since the epoch).
     pub fn add(&mut self, cron: Cron, now: i64, make: impl Fn() -> Job + Send + 'static) {
         let reboot = cron.is_reboot();
-        let next = if reboot { None } else { cron.next_after(now, &self.zone) };
+        let next = cron.next_after(now, &self.zone);
         self.entries.push(Entry { cron, make: Box::new(make), next, reboot, reboot_ran: false });
+        self.last_now = Some(self.last_now.map_or(now, |last| last.max(now)));
     }
 
     /// The soonest time a task is due, if any task has one.
@@ -50,8 +53,6 @@ impl Scheduler {
             .iter()
             .filter_map(|entry| {
                 if entry.reboot && !entry.reboot_ran {
-                    // A reboot task is due on the next call of `due`, with
-                    // no wall-clock time of its own.
                     None
                 } else {
                     entry.next
@@ -62,8 +63,11 @@ impl Scheduler {
 
     /// The jobs of every task due at `now`, in the order the tasks were
     /// added. Each due task then waits for its first time after `now`.
-    /// A `@reboot` task runs on the first call and never again.
+    /// A `@reboot` task runs on the first call and never again. A clock
+    /// set back reschedules every task from `now`.
     pub fn due(&mut self, now: i64) -> Vec<Job> {
+        let backwards = self.last_now.is_some_and(|last| now < last);
+        self.last_now = Some(now);
         let mut jobs = Vec::new();
         for entry in &mut self.entries {
             let run = if entry.reboot {
@@ -79,6 +83,8 @@ impl Scheduler {
                 } else {
                     entry.next = entry.cron.next_after(now, &self.zone);
                 }
+            } else if backwards && !entry.reboot {
+                entry.next = entry.cron.next_after(now, &self.zone);
             }
         }
         jobs
@@ -87,7 +93,7 @@ impl Scheduler {
     /// Runs the scheduler on a thread that pushes due jobs to `queue`,
     /// reading the time from `clock` (seconds since the epoch;
     /// `system_clock` in production). It looks at the clock every second,
-    /// so a clock that jumps is followed.
+    /// so a clock that jumps forward or back is followed.
     pub fn spawn(mut self, queue: Arc<Queue>, clock: fn() -> i64) -> Running {
         let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let signal = Arc::clone(&stop);
