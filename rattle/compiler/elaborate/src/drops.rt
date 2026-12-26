@@ -108,7 +108,9 @@ impl Plan {
             self.write_tails(cx, draft, &structs);
         }
         know_balanced(draft);
-        linear::refuse_lost_structs(cx, draft, structs);
+        if !cx.unwinds {
+            linear::refuse_lost_structs(cx, draft, structs);
+        }
         if self.parts.is_empty() {
             return;
         }
@@ -384,7 +386,8 @@ impl Plan {
         if is_lone_variable(draft.places(), place) || cx.witness(LangItem::Drop, ty).is_some() {
             let part = self.number_of(draft, place);
             self.flow.add_released(to_u32(part), place);
-        } else {
+        } else if !cx.unwinds {
+            // A panic loses what can't be dropped.
             self.linear.push(place);
         }
         if draft.places().is(place, Use::Unpacked) {

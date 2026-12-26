@@ -18,3 +18,15 @@ files:
   - {"path": "rattle/compiler/syntax/expand/src/conditions.rt", "change": "edited", "why": "`cfg(panic = \"unwind\")` holds in a build that unwinds (#1162)"}
   - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Test `--panic unwind` (#1162)"}
   - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "Say what `--panic unwind` does (#1162)"}
+  - {"path": "rattle/compiler/driver/src/evaluate/program.rt", "change": "edited", "why": "A thread-local static that MIR reads is a dependency (#1162)"}
+  - {"path": "rattle/compiler/driver/src/modules/again.rt", "change": "edited", "why": "`NAME.unwind.rt` takes the place of `NAME.rt` (#1162)"}
+  - {"path": "rattle/compiler/elaborate/src/context.rt", "change": "edited", "why": "Know whether a crate unwinds (#1162)"}
+  - {"path": "rattle/compiler/elaborate/src/drops.rt", "change": "edited", "why": "A panic may lose a linear value in a build that unwinds (#1162)"}
+  - {"path": "rattle/compiler/elaborate/src/walk.rt", "change": "edited", "why": "What a panic drops on its way out (#1162)"}
+  - {"path": "rattle/compiler/elaborate/src/walk/calls.rt", "change": "edited", "why": "Test for a panic after a call (#1162)"}
+  - {"path": "rattle/compiler/elaborate/src/walk/functions.rt", "change": "edited", "why": "How a panic leaves each kind of function (#1162)"}
+  - {"path": "rattle/library/core/src/lib.rt", "change": "edited", "why": "The module `unwinding` (#1162)"}
+  - {"path": "rattle/library/std/src/panic.rt", "change": "edited", "why": "`catch_unwind` has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/panic/hook.rt", "change": "edited", "why": "A hook stays set if the program goes on (#1162)"}
+  - {"path": "rattle/library/std/src/rt.rt", "change": "edited", "why": "How a program ends has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/README.md", "change": "edited", "why": "Say when `catch_unwind` gives an `Err` (#1162)"}
