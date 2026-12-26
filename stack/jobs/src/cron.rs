@@ -61,7 +61,21 @@ const HORIZON: i64 = 9 * 366 * 86_400;
 
 impl Cron {
     pub fn parse(text: &str) -> Result<Cron, CronError> {
-        let text = match text.trim() {
+        let text = text.trim();
+        if text == "@reboot" {
+            return Ok(Cron {
+                seconds: 0,
+                minutes: 0,
+                hours: 0,
+                days: 0,
+                months: 0,
+                weekdays: 0,
+                any_day: false,
+                any_weekday: false,
+                reboot: true,
+            });
+        }
+        let text = match text {
             "@yearly" | "@annually" => "0 0 1 1 *",
             "@monthly" => "0 0 1 * *",
             "@weekly" => "0 0 * * 0",
@@ -78,19 +92,6 @@ impl Cron {
     }
 
     fn parse_fields(text: &str, with_seconds: bool) -> Result<Cron, CronError> {
-        if text.trim() == "@reboot" {
-            return Ok(Cron {
-                seconds: 0,
-                minutes: 0,
-                hours: 0,
-                days: 0,
-                months: 0,
-                weekdays: 0,
-                any_day: false,
-                any_weekday: false,
-                reboot: true,
-            });
-        }
         let mut fields = text.split_whitespace();
         let count = fields.clone().count();
         if count != 5 + usize::from(with_seconds) {
