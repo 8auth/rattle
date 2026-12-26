@@ -247,7 +247,7 @@ impl Walk<'_> {
 
     /// Calls a function of `core::unwinding` that takes nothing.
     fn call_unwinding(&mut self, span: Span, answer: Place, name: &str)
-        requires known { Has self.old answer }
+        requires answer { Has self.old answer }
         requires known { IsReady self.old }
         ensures { Keeps self.old self.new }
     {
