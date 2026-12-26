@@ -593,6 +593,7 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
     gates = listed("workflows/trusted-base.yml/runs?status=completed")
     others = listed("runs?event=pull_request&status=completed") + listed("runs?event=workflow_dispatch&status=completed", (1,))
     needed = {}
+    by_head = {pr["head"]["sha"]: pr["number"] for pr in prs}
 
     def holds(pr):
         if pr["number"] not in needed:
@@ -601,6 +602,11 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
                              require_landing=needed[pr["number"]])
 
     for run in ask_again(prs, gates, others, holds, limits):
+        number = by_head.get(run["head_sha"])
+        fresh = api(f"repos/{repo}/pulls/{number}", check=False) if number is not None else None
+        if number is None or ((fresh or {}).get("head") or {}).get("sha") != run["head_sha"]:
+            log(f"pump: not starting trusted-base again for {run['head_sha'][:9]}: the pull request moved")
+            continue
         log(f"pump: starting trusted-base again at {run['head_sha'][:9]}, run {run['id']}: the other runs there have ended")
         post(f"repos/{repo}/actions/runs/{run['id']}/rerun")
     main_runs = (api(f"repos/{repo}/actions/workflows/{TESTS}/runs?branch=main&per_page=30", check=False)

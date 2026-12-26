@@ -478,7 +478,7 @@ class Pump(unittest.TestCase):
             if "/pulls?" in path:
                 return [pr(1, "a")]
             if "/pulls/" in path:
-                return {"mergeable": True}
+                return {"mergeable": True, "head": {"sha": "a"}}
             if "trusted-base.yml" in path:
                 return {"workflow_runs": [gate] if path.endswith("&page=1") else []}
             return {"workflow_runs": [other] if "runs?event=pull_request" in path and path.endswith("&page=1")
@@ -487,6 +487,31 @@ class Pump(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(S, "load_budget", lambda text: (L, KINDS)):
             S.pump("o/r", False, now=NOW, api=api)
         self.assertEqual(asked, ["repos/o/r/actions/runs/1/rerun"])
+
+    def test_the_pump_does_not_rerun_trusted_base_for_a_superseded_head(self):
+        gate = dict(done(1, "failure", sha="a"), run_started_at="2026-12-20T00:00:00Z")
+        other = dict(done(2, "success", sha="a"), path=".github/workflows/x86-run.yml",
+                     updated_at="2026-12-20T01:00:00Z", event="pull_request")
+        asked = []
+
+        def api(path, *args, check=True):
+            if "-X" in args:
+                asked.append(path)
+                return {}
+            if "/pulls/1/files" in path:
+                return [{"filename": "docs/a.md"}]
+            if "/pulls?" in path:
+                return [pr(1, "a")]
+            if "/pulls/" in path:
+                return {"mergeable": True, "head": {"sha": "b"}}
+            if "trusted-base.yml" in path:
+                return {"workflow_runs": [gate] if path.endswith("&page=1") else []}
+            return {"workflow_runs": [other] if "runs?event=pull_request" in path and path.endswith("&page=1")
+                    or "head_sha=a&" in path else []}
+
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(S, "load_budget", lambda text: (L, KINDS)):
+            S.pump("o/r", False, now=NOW, api=api)
+        self.assertEqual(asked, [])
 
     def test_the_pump_rechecks_when_the_paths_no_longer_need_landing(self):
         gate = dict(done(1, "failure", sha="a"), run_started_at="2026-12-20T00:00:00Z")
@@ -505,7 +530,7 @@ class Pump(unittest.TestCase):
             if "/pulls?" in path:
                 return [pr(1, "a")]
             if "/pulls/" in path:
-                return {"mergeable": True}
+                return {"mergeable": True, "head": {"sha": "a"}}
             if "trusted-base.yml" in path:
                 return {"workflow_runs": [gate] if path.endswith("&page=1") else []}
             if "head_sha=a&" in path:
