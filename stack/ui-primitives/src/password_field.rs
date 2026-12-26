@@ -7,54 +7,23 @@ use crate::part::{bool_text, Part};
 use crate::Key;
 use ui::element::{BuildError, Element};
 
-/// Which value the browser may fill into the box.
+/// Which password the browser may fill into the box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Autocomplete {
     /// A password the person already has.
     Current,
     /// A password the person is choosing.
     New,
-    /// A password the person already has.
-    CurrentPassword,
-    /// A password the person is choosing.
-    NewPassword,
 }
 
 impl Autocomplete {
     fn as_str(self) -> &'static str {
         match self {
-            Autocomplete::Current | Autocomplete::CurrentPassword => "current-password",
-            Autocomplete::New | Autocomplete::NewPassword => "new-password",
+            Autocomplete::Current => "current-password",
+            Autocomplete::New => "new-password",
         }
     }
 }
-
-impl From<bool> for Autocomplete {
-    /// `true` means a new password, `false` a current one.
-    fn from(new_password: bool) -> Self {
-        if new_password { Autocomplete::New } else { Autocomplete::Current }
-    }
-}
-
-impl From<&str> for Autocomplete {
-    fn from(value: &str) -> Self {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "new" | "new-password" => Autocomplete::New,
-            _ => Autocomplete::Current,
-        }
-    }
-}
-
-impl From<String> for Autocomplete {
-    fn from(value: String) -> Self {
-        Autocomplete::from(value.as_str())
-    }
-}
-
-// Common aliases, in case a caller uses another name for the same choice.
-pub type PasswordAutocomplete = Autocomplete;
-pub type Mode = Autocomplete;
-pub type Kind = Autocomplete;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PasswordField {
@@ -68,12 +37,12 @@ pub struct PasswordField {
 impl PasswordField {
     /// An empty field. The caller says whether it holds a current or a
     /// new password, for the browser's autocomplete.
-    pub fn new<A: Into<Autocomplete>>(id: &str, autocomplete: A) -> PasswordField {
+    pub fn new(id: &str, autocomplete: Autocomplete) -> PasswordField {
         PasswordField {
             id: id.to_string(),
             text: String::new(),
             shown: false,
-            autocomplete: autocomplete.into(),
+            autocomplete,
             disabled: false,
         }
     }

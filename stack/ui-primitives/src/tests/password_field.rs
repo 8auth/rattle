@@ -9,7 +9,7 @@ fn view(field: &PasswordField) -> ui::element::Element {
 
 #[test]
 fn typing_keeps_the_text() {
-    let mut field = PasswordField::new("password", false);
+    let mut field = PasswordField::new("password", Autocomplete::Current);
     field.type_text("secret");
     assert_eq!(field.text(), "secret");
     assert!(!field.is_shown());
@@ -23,7 +23,7 @@ fn typing_keeps_the_text() {
 
 #[test]
 fn show_button_carries_aria_pressed_and_a_label() {
-    let mut field = PasswordField::new("password", false);
+    let mut field = PasswordField::new("password", Autocomplete::Current);
     field.type_text("secret");
     let hidden = view(&field);
     let buttons = with_role(&hidden, Role::Button);
@@ -36,14 +36,16 @@ fn show_button_carries_aria_pressed_and_a_label() {
     assert_eq!(attr(&shown, &buttons[0].path, "aria-pressed").as_deref(), Some("true"));
     let inputs = with_role(&shown, Role::TextBox);
     assert_eq!(attr(&shown, &inputs[0].path, "type").as_deref(), Some("text"));
-    let hidden = PasswordField::new("password", false).view("Password", "Show password").unwrap();
+    let hidden = PasswordField::new("password", Autocomplete::Current)
+        .view("Password", "Show password")
+        .unwrap();
     let inputs = with_role(&hidden, Role::TextBox);
     assert_eq!(attr(&hidden, &inputs[0].path, "type").as_deref(), Some("password"));
 }
 
 #[test]
 fn showing_keeps_the_caret_and_what_was_typed() {
-    let mut field = PasswordField::new("password", false);
+    let mut field = PasswordField::new("password", Autocomplete::Current);
     field.type_text("secret");
     field.show();
     assert_eq!(field.text(), "secret");
@@ -55,7 +57,7 @@ fn showing_keeps_the_caret_and_what_was_typed() {
 
 #[test]
 fn submitting_hides_it_again() {
-    let mut field = PasswordField::new("password", false);
+    let mut field = PasswordField::new("password", Autocomplete::Current);
     field.type_text("secret");
     field.show();
     assert!(field.is_shown());
@@ -68,20 +70,19 @@ fn submitting_hides_it_again() {
 
 #[test]
 fn autocomplete_is_current_or_new_as_the_caller_says() {
-    let current = PasswordField::new("password", false).view("Password", "Show").unwrap();
+    let current = PasswordField::new("password", Autocomplete::Current)
+        .view("Password", "Show")
+        .unwrap();
     let inputs = with_role(&current, Role::TextBox);
     assert_eq!(attr(&current, &inputs[0].path, "autocomplete").as_deref(), Some("current-password"));
     let new = PasswordField::new("password", Autocomplete::New).view("Password", "Show").unwrap();
     let inputs = with_role(&new, Role::TextBox);
     assert_eq!(attr(&new, &inputs[0].path, "autocomplete").as_deref(), Some("new-password"));
-    let new2 = PasswordField::new("password", "new-password").view("Password", "Show").unwrap();
-    let inputs = with_role(&new2, Role::TextBox);
-    assert_eq!(attr(&new2, &inputs[0].path, "autocomplete").as_deref(), Some("new-password"));
 }
 
 #[test]
 fn disabled_does_nothing() {
-    let mut field = PasswordField::new("password", false).disabled(true);
+    let mut field = PasswordField::new("password", Autocomplete::Current).disabled(true);
     field.type_text("rust");
     assert_eq!(field.text(), "");
     assert!(!field.toggle());
