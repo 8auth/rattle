@@ -78,7 +78,8 @@ class Runs(unittest.TestCase):
         # Running and cancelled-without-a-machine are not passes either.
         for landing_run, landing_job in (
                 (run(2, None, file="landing.yml", status="in_progress"), job(R.LANDING, None, "in_progress")),
-                (run(2, "cancelled", file="landing.yml"), job(R.LANDING, "cancelled", machine=False))):
+                (run(2, "cancelled", file="landing.yml"), job(R.LANDING, "cancelled", machine=False)),
+                (run(2, "neutral", file="landing.yml"), job(R.LANDING, "neutral"))):
             self.assertEqual(self.ask([landing_run], {2: [landing_job]})[0], 3, landing_job)
         # Only a completed success releases it.
         self.assertEqual(self.ask([run(2, "success", file="landing.yml")],

@@ -583,6 +583,10 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
     log(f"pump: {sum(map(is_active, tests))} test run(s) going, {sum(map(is_active, going))} of them in a slot, "
         f"{len(cands)} ended without a verdict or failed, started {len(starts)}")
     for c in lanes(prs, tests, long_runs, len(cands) > len(starts), limits):
+        fresh = api(f"repos/{repo}/pulls/{c['pr']}", check=False)
+        if ((fresh or {}).get("head") or {}).get("sha") != c["run"]["head_sha"]:
+            log(f"pump: not starting the long job of #{c['pr']}: the pull request moved")
+            continue
         log(f"pump: starting the long job of #{c['pr']} ({c['who']}), run {c['run']['id']}")
         post(f"repos/{repo}/actions/runs/{c['run']['id']}/rerun")
 

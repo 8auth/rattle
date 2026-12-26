@@ -1409,9 +1409,7 @@ CONTROLS = [
                        "test_the_landing_gate_is_required_for_antt_code")),
     # A run started by hand that skipped the red job, or found no machine for it, hides it.
     ("scripts/red_runs.py", 'if job["conclusion"] != "skipped" and not (says(job) == NO_MACHINE and job["name"] in last):', "if True:",
-     "test_red_runs", ("test_a_job_that_passed_in_a_run_started_by_hand_counts",
-                       "test_the_landing_gate_is_required_for_antt_code",
-                       "test_the_landing_gate_requires_its_named_job")),
+     "test_red_runs", "test_a_job_that_passed_in_a_run_started_by_hand_counts"),
     # Nobody starts the required check again, and a finished pull request stays red.
     ("scripts/ci_slots.py", "(1 if run[\"conclusion\"] == \"success\" else 0)", "None",
      "test_ci_slots", ("test_trusted_base_is_asked_again_when_the_other_runs_have_ended",

@@ -493,6 +493,26 @@ class Landing(unittest.TestCase):
         self.assertIn("main moved", out.stderr)
         self.assertEqual(self.git("branch", "--list", "land-*"), "")
 
+    def test_main_that_renames_a_path_into_scope_holds_the_merge(self):
+        self.git("switch", "-q", "main")
+        self.put("docs/x.rs", "base\n")
+        self.commit("docs file")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "topic")
+        self.git("merge", "-q", "main", "-m", "main")
+        self.put("docs/x.rs", "mine\n")
+        self.reviewed = self.commit("edit docs")
+        self.git("push", "-q", "origin", "topic")
+        self.git("switch", "-q", "main")
+        other = self.top / "other"
+        self.git("clone", "-q", "https://github.com/openrattleorg/rattle.git", str(other), cwd=self.top)
+        rename = ("cd '%s' && git pull -q && mkdir -p antt && git mv docs/x.rs antt/x.rs && "
+                  "git commit -qm rename && git push -q origin main") % other
+        out, merges = self.land(green="all", MEANWHILE=rename)
+        self.assertEqual((merges, out.returncode), ([], 1), out.stderr)
+        self.assertIn("landing hold is not satisfied", out.stderr)
+        self.assertEqual(self.git("branch", "--list", "land-*"), "")
+
     def test_no_landing_merges_with_administrator_rights(self):
         """22 of 60 merges passed a red or missing ci-ok this way (MISTAKES: admin-merge-skips-every-check)."""
         self.assertNotIn("--admin", re.sub(r"(?m)^\s*#.*$", "", LAND.read_text()))

@@ -419,7 +419,7 @@ class Pump(unittest.TestCase):
                 started.append(int(path.split("/")[-2]))
                 return {}
             if "/pulls/" in path:
-                return {"mergeable": True}
+                return {"mergeable": True, "head": {"sha": head}}
             if "/pulls?" in path:
                 return [pr(1, head)]
             if "/jobs?" in path:
@@ -435,6 +435,31 @@ class Pump(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(S, "load_budget", lambda text: (L, KINDS)):
             S.pump("o/r", False, now=NOW, api=api)
         self.assertEqual(started, [11])
+
+    def test_a_long_job_for_a_superseded_head_is_not_started(self):
+        head, started = "a", []
+
+        def api(path, *args, check=True):
+            if "-X" in args:
+                started.append(int(path.split("/")[-2]))
+                return {}
+            if "/pulls/" in path:
+                return {"mergeable": True, "head": {"sha": "b"}}
+            if "/pulls?" in path:
+                return [pr(1, head)]
+            if "/jobs?" in path:
+                return {"jobs": []}
+            if S.TESTS in path and "branch=main" not in path:
+                return {"workflow_runs": [done(5, "success", sha=head)] if path.endswith("&page=1") else []}
+            if S.LANE in path:
+                page = int(path.rsplit("page=", 1)[1])
+                return {"workflow_runs": ([done(100 + n, "skipped", sha=f"x{n}") for n in range(100)] if page == 1
+                                          else [done(11, "skipped", sha=head)] if page == 2 else [])}
+            return {}
+
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(S, "load_budget", lambda text: (L, KINDS)):
+            S.pump("o/r", False, now=NOW, api=api)
+        self.assertEqual(started, [])
 
     def again(self, said, now, ended=30, file="rattle-programs.yml", **more):
         """Whether the pump starts trusted-base again: it said `said` 60 minutes ago, and red_runs.py says `now`."""

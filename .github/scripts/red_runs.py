@@ -130,6 +130,9 @@ def at_commit(repo, head, ask=review_hold.pages, require_landing=None):
             found[GOING].append(f"going: {LANDING_FILE}, {LANDING}: the gate has not passed yet")
         for job in last:
             said = says(job)
+            if job.get("name") == LANDING and job.get("status") == "completed" \
+                    and job.get("conclusion") != "success":
+                said = said or GOING
             if said == NO_MACHINE:
                 said = GOING
             if said:

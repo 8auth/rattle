@@ -950,6 +950,12 @@ class Workflows(unittest.TestCase):
         branch = group_of(text, event("workflow_dispatch", ref="refs/heads/pr-7"))[0]
         self.assertNotEqual(pr, branch)
 
+    def test_landing_groups_a_pull_request_by_head(self):
+        text = self.texts["landing.yml"]
+        old = group_of(text, event("pull_request", ref="refs/pull/7/merge", number=7, sha="a" * 40))[0]
+        new = group_of(text, event("pull_request", ref="refs/pull/7/merge", number=7, sha="b" * 40))[0]
+        self.assertNotEqual(old, new)
+
     def test_trusted_base_groups_runs_by_head(self):
         text = self.texts["trusted-base.yml"]
         old = group_of(text, event("pull_request", ref="refs/pull/7/merge", number=7, sha="a" * 40))[0]

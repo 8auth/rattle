@@ -167,6 +167,20 @@ if [ "$(git rev-parse origin/main)" != "$main_before" ] &&
   git branch -D "land-$pr" >/dev/null
   echo "land-pr: #$pr is not merged: main moved, and the quick checks fail on the two together" >&2; exit 1
 fi
+# A rename on main can bring the pull request's change into the landing
+# requirement after the paths above were frozen. Recompute the requirement on
+# the tree this merge makes and hold if the gate is not satisfied there.
+if [ "$(git rev-parse origin/main)" != "$main_before" ]; then
+  merged_tree=$(git merge-tree --write-tree --no-messages origin/main "$head") || {
+    git branch -D "land-$pr" >/dev/null
+    echo "land-pr: #$pr is not merged: main moved, and it no longer merges cleanly" >&2; exit 1
+  }
+  git diff --name-only -z --no-renames origin/main "$merged_tree" > "$aside/landing-paths-new"
+  if ! python3 -B "$red_runs" "$repo" "$head" --landing-paths "$aside/landing-paths-new" >&2; then
+    git branch -D "land-$pr" >/dev/null
+    echo "land-pr: #$pr is not merged: main moved, and the landing hold is not satisfied on the new merge" >&2; exit 1
+  fi
+fi
 # Never with administrator rights: those pass over the required checks
 # (MISTAKES: admin-merge-skips-every-check). GitHub refuses when the head moved.
 gh api -X PUT "repos/$repo/pulls/$pr/merge" -f sha="$head" -f merge_method=merge >/dev/null
