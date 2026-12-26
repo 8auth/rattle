@@ -457,5 +457,32 @@ class StopsTestsThatRunAway(unittest.TestCase):
         self.assertEqual(said, "errored: the tests took more than 3 GB of memory")
 
 
+class Sources(unittest.TestCase):
+    """What only a build of stack/ would show otherwise, 20 minutes later."""
+
+    def missing_modules(self, root):
+        """Each `mod name;` at the start of a line under root whose file is not there."""
+        missing = []
+        for path in sorted(root.glob("**/src/**/*.rs")):
+            folder = path.parent if path.stem in ("lib", "main", "mod") else path.with_suffix("")
+            for name in re.findall(r"^mod (\w+);", re.sub(r'r(#+)".*?"\1', "", path.read_text(), flags=re.S), re.M):
+                # (beside the file as well: a file that is named by a #[path] looks there)
+                places = [near / (name + end) for near in (folder, path.parent) for end in (".rs", ".rt", "/mod.rs")]
+                if not any(place.is_file() for place in places):
+                    missing.append(f"{path.relative_to(root)}: mod {name}")
+        return missing
+
+    def test_every_module_that_is_named_has_its_file(self):
+        self.assertEqual(self.missing_modules(STACK), [])
+        with tempfile.TemporaryDirectory() as work:
+            Path(work, "src").mkdir()
+            Path(work, "src/tests.rs").write_text("use a;\n\nmod shop;\n")
+            self.assertEqual(self.missing_modules(Path(work)), ["src/tests.rs: mod shop"])
+
+    def test_notes_listens_below_the_ports_that_the_kernel_gives_out(self):
+        first, many = re.search(r"port=\$\(\((\d+) \+ RANDOM % (\d+)\)\)", (STACK / "rattle.sh").read_text()).groups()
+        self.assertLessEqual(int(first) + int(many), 32768)
+
+
 if __name__ == "__main__":
     unittest.main()

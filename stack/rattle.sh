@@ -374,7 +374,8 @@ for i in "${!asked_names[@]}"; do
   fi
 done
 if [ "$(cat "$out/log/notes.main" 2>/dev/null)" = ok ]; then
-  port=$((20000 + RANDOM % 20000))
+  # Below 32768, where the kernel's own choices begin: one that a test's connection just had can't be listened on.
+  port=$((20000 + RANDOM % 12000))
   NOTES_DB="$out/run/notes.db" "$out/programs/notes_main" "127.0.0.1:$port" > "$out/log/notes.run" 2>&1 &
   server=$!
   answer=
@@ -388,7 +389,7 @@ if [ "$(cat "$out/log/notes.main" 2>/dev/null)" = ok ]; then
   done
   kill "$server" 2> /dev/null; wait "$server" 2> /dev/null
   if [[ $answer == "HTTP/1.1 200 OK"* && $answer == *$'\r\n\r\nok' ]]; then echo "  notes: answers GET /health"; echo ok > "$out/log/notes.smoke"
-  else echo "  notes: FAILED to answer GET /health: ${answer:0:80}"; echo failed > "$out/log/notes.smoke"; fi
+  else echo "  notes: FAILED to answer GET /health: ${answer:0:80}"; echo failed > "$out/log/notes.smoke"; tail -n 5 "$out/log/notes.run"; fi
 fi
 
 # ---- the verdict ------------------------------------------------------------------------------------------
