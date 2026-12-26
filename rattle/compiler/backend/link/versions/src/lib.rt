@@ -132,11 +132,11 @@ impl Versions {
 
     pub fn into_bytes(self) -> Vec<u8> {
         let Versions { own, used, unwinds } = self;
-        encoding::to_bytes(&(own, used, unwinds))
+        encoding::to_bytes(&((own, used), unwinds))
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        let (own, used, unwinds) = encoding::from_bytes::<(List, List, bool)>(bytes).ok()?;
+        let ((own, used), unwinds) = encoding::from_bytes::<((List, List), bool)>(bytes).ok()?;
         Some(Versions { own, used, unwinds })
     }
 
