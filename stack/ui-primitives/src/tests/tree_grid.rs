@@ -293,3 +293,18 @@ fn random_walk_keeps_the_tab_stop_and_row_metadata() {
         }
     }
 }
+
+#[test]
+fn disclosure_cells_need_an_authored_summary_to_preserve_one_tab_stop() {
+    let cell = Element::node(Node::new("details").unwrap());
+    let rows = vec![Row::new("File", vec![cell], Vec::new())];
+    assert_eq!(TreeGrid::new(&["Name"], rows), Err(Error::CellContent { row: 0, column: 0 }));
+
+    let summary = Node::new("summary").unwrap().child(Element::text("File")).unwrap();
+    let details = Node::new("details").unwrap().child(Element::node(summary)).unwrap();
+    let rows = vec![Row::new("File", vec![Element::node(details)], Vec::new())];
+    let grid = TreeGrid::new(&["Name"], rows).unwrap();
+    check_stop(&grid);
+    let html = ui::render::render_to_string(&grid.view("Files").unwrap());
+    assert!(html.contains("<summary tabindex=\"-1\">File</summary>"));
+}

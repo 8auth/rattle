@@ -71,7 +71,9 @@ per column, even inside a closed folder. An empty grid takes Tab on the
 table itself. Links, controls and explicit Tab stops supplied in a cell
 are kept in its content and removed from the Tab sequence. Use a cell
 for a single keyboard target and put independently operated controls
-outside the grid.
+outside the grid. A cell containing `details` needs an authored
+`summary` child. The constructor returns `CellContent` with the row and
+column when the browser would generate its own disclosure control.
 
 Tab enters the last used row, or the first row on a new grid. Up/Down and
 Home/End move among visible rows. Right opens a closed parent or enters
@@ -86,8 +88,12 @@ If it returns a focus target, move focus there after applying the update.
 The stable, zero-based preorder row number is in `data-row`. Look up a
 cell below that row by its zero-based `data-column`. Cell columns start
 at the reading edge. On a right-to-left page pass keys through
-`Key::in_direction` before calling `key`. Let the platform handle Tab
-and Shift+Tab. Once focus moves outside the whole grid, call `leave` and
+`Key::in_direction` before calling `key`. When focus is on a managed
+row or cell, cancel the default action for unmodified arrows, Home, End,
+Enter and Space before dispatch. Dispatch typeahead letters on rows.
+Render after dispatch even when the reply is empty, since an open or
+close can keep focus on the same row. Let the platform handle Tab and
+Shift+Tab. Once focus moves outside the whole grid, call `leave` and
 render to put the next entry stop on a row. While focus stays inside,
 including moves between a row and its cells, keep the current stop.
 

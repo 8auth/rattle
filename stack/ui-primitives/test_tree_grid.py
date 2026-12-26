@@ -74,9 +74,18 @@ def run(directory):
                 raise AssertionError(f"{state} Letter should be exposed only when visible")
             if state == "cell":
                 expect(browser, "document.querySelector('[data-row=\"2\"]').getAttribute('aria-selected')", "true", "chosen Letter")
+        page = directory / "implicit-disclosure.html"
+        page.write_text("""<!doctype html><button id="before">Before</button>
+            <details id="implicit">File details</details><button id="after">After</button>""", encoding="utf-8")
+        browser.page("Page.navigate", {"url": page.as_uri()})
+        browser.wait("location.href", page.as_uri(), "implicit disclosure")
+        browser.wait("!!document.querySelector('#after')", True, "implicit disclosure")
+        browser.evaluate("document.querySelector('#before').focus()")
+        tab(browser)
+        browser.wait(ACTIVE, "implicit", "native disclosure adds its own stop")
     finally:
         browser.close()
-    print("Tree grid: six Chrome pages, LTR and RTL, native Tab in both directions, and accessibility roles checked")
+    print("Tree grid: six snapshots and one native disclosure page, Tab in both directions, LTR and RTL, and accessibility roles checked")
 
 
 if __name__ == "__main__":

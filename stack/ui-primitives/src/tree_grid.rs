@@ -88,7 +88,9 @@ impl TreeGrid {
             }
             for (column, cell) in row.cells.iter_mut().enumerate() {
                 let mut patches = Vec::new();
-                remove_tab_stops(cell, &mut Vec::new(), &mut patches);
+                if !remove_tab_stops(cell, &mut Vec::new(), &mut patches) {
+                    return Err(Error::CellContent { row: at, column });
+                }
                 apply(cell, &patches).map_err(|_| Error::CellContent { row: at, column })?;
             }
             let has_children = !row.inside.is_empty();
@@ -165,7 +167,10 @@ impl TreeGrid {
     }
 
     /// Pass directional keys through `Key::in_direction` for a right-to-left
-    /// renderer. Tab and Shift+Tab keep their native action.
+    /// renderer. On a managed row or cell, cancel native arrow, Home,
+    /// End, Enter and Space actions before dispatch. Dispatch typeahead
+    /// letters on rows. Render after dispatch even when the reply is empty.
+    /// Tab and Shift+Tab keep their native action.
     pub fn key(&mut self, key: Key) -> Reply {
         let Some(focus) = self.focus else { return Reply::default() };
         let row = focus.row();
@@ -269,8 +274,13 @@ fn tab_index(focused: bool) -> &'static str {
 // Cells represent one keyboard stop even if the supplied content includes
 // native controls or an explicit tabindex. Keep their markup and pointer
 // behavior. The renderer moves focus only to the cell wrapper.
-fn remove_tab_stops(element: &Element, path: &mut Path, patches: &mut Vec<Patch>) {
-    let Element::Node(node) = element else { return };
+fn remove_tab_stops(element: &Element, path: &mut Path, patches: &mut Vec<Patch>) -> bool {
+    let Element::Node(node) = element else { return true };
+    if node.tag() == "details" && !node.children().iter().any(|child: &Element| {
+        matches!(child, Element::Node(node) if node.tag() == "summary")
+    }) {
+        return false;
+    }
     let has = |name: &str| node.attrs().iter().any(|(key, _)| key == name);
     let native = match node.tag() {
         "a" | "area" => has("href") || has("xlink:href"),
@@ -289,7 +299,10 @@ fn remove_tab_stops(element: &Element, path: &mut Path, patches: &mut Vec<Patch>
     }
     for (position, child) in node.children().iter().enumerate() {
         path.push(position);
-        remove_tab_stops(child, path, patches);
+        if !remove_tab_stops(child, path, patches) {
+            return false;
+        }
         path.pop();
     }
+    true
 }

@@ -13,9 +13,11 @@ fn main() {
     let state = std::env::args().nth(1).unwrap();
     let folder = |name: &str, inside: Vec<Row>| file(name, "–", "2026-12-26", inside);
     let preview = Node::new("button").unwrap().child(Element::text("Preview")).unwrap();
+    let summary = Node::new("summary").unwrap().child(Element::text("Details for Letter")).unwrap();
+    let details = Node::new("details").unwrap().child(Element::node(summary)).unwrap();
     let mut letter = file("Letter", "1 KB", "2026-12-25", Vec::new());
     letter.cells[2] = Element::node(Node::new("span").unwrap().with_children(vec![
-        letter.cells[2].clone(), Element::text(" "), Element::node(preview),
+        letter.cells[2].clone(), Element::text(" "), Element::node(preview), Element::node(details),
     ]).unwrap());
     let rows = if state == "empty" { Vec::new() } else {
         vec![
