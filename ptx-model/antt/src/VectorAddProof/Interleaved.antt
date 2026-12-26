@@ -6,8 +6,8 @@
 
 from PTXModel.Interleaving use
     Access, AllHalted, Event, EveryScheduleCorrect, EveryScheduleRaceFree, Launch, Local,
-    SequentialFinishes, UniqueIndices, ValidSchedule, initial-local, log-access, run-schedule, tick,
-    turn
+    NoConflicts, SequentialFinishes, UniqueIndices, ValidSchedule, initial-local, log-access,
+    run-schedule, tick, turn, vector-run
 unfoldable from PTXModel.Interp use InterpComputes
 from PTXModel.Memory use Memory, storeCell
 unfoldable from PTXModel.Memory use MemoryComputes
@@ -18,19 +18,24 @@ from PTXModel.Syntax.Value use boolean, f32, u32
 from PTXModel.VectorAdd use vectorAddCode
 unfoldable from PTXModel.VectorAdd use VectorAddComputes
 from PTXModel.VectorAddProof use
-    KnownSum, cell-address, load-after, load-in, store-after, store-in, sum-at, vector-add-correct,
-    vector-memory, zip-sum-at
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌
+    FitsAddresses, KnownSum, ceiling-grid-covers, cell-address, grid-threads, load-after, load-in,
+    ordered-range-covers, store-after, store-in, sum-at, vector-add-correct, vector-memory,
+    vector-result, zip-sum-at
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
 from native.Bool use leb, leb-eq-false_iff, leb-eq-true_iff
+from native.Bridge use from_ℕ, from_ℕ-to_ℕ, to_ℕ
 from native.Decide use dec_lt, ℕ_discrete
 from native.List use
-    ext_get_or, get_elem?, get_or, get_or-set-ne, get_or-set_same, length, length-append,
-    length-set, length-zip_with, set
+    ext_get_or, get_elem?, get_elem?-from_ℕ, get_or, get_or-set-ne, get_or-set_same, length,
+    length-append, length-set, length-zip_with, set
 from native.Nat use min-eq_left, zero-add
 from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, Memᴰ, [], append_assoc, map, zip_with, ◌++◌, ◌∷◌
+use std.List as L
+from std.List use List, Memᴰ, [], append_assoc, map, range, zip_with, ◌++◌, ◌∷◌
 from std.List.Memᴰ use cases_cons, not-nil
 from std.Logic use inl, inr, ◌⊎◌
+use std.Nat as Unary
+use std.Option as O
 from std.Option use Option, none, some, some_inj
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -434,3 +439,45 @@ vector-add-sequential-finishes a b out pad ids b-size size fits covers =
     (r.0, r.1, r.2, r.3, r.4,
       vector-add-correct a b out pad ids b-size size fits covers
         ∙ ap some (sym sums ∙ ap (λ (s : Launch). s.memory) same))
+
+-- Successful lookup in the ordered range identifies its position.
+lookup-native-map : (xs : List Unary.ℕ) (j : Unary.ℕ)
+    → L.get_elem? (map from_ℕ xs) j ≡ O.map from_ℕ (L.get_elem? xs j)
+lookup-native-map [] j = refl
+lookup-native-map (x ∷ xs) Unary.zero = refl
+lookup-native-map (x ∷ xs) (Unary.suc j) = lookup-native-map xs j
+
+range-position : (count j i : ℕ) → get_elem? (map from_ℕ (range (to_ℕ count))) j ≡ some i → j ≡ i
+range-position count j i found =
+    let xs = range (to_ℕ count) in
+    let k = to_ℕ j in
+    let mapped = map from_ℕ xs in
+    let lookup = sym (get_elem?-from_ℕ mapped k) ∙ ap (get_elem? mapped) (from_ℕ-to_ℕ j) ∙ found in
+    let item =
+      (O.map-eq-some_iff from_ℕ (L.get_elem? xs k)).0 (sym (lookup-native-map xs k) ∙ lookup) in
+    let at = (L.get_elem?-eq-some_iff xs).0 item.1 in
+    sym (from_ℕ-to_ℕ j) ∙ ap from_ℕ (sym (L.get_elem-range (to_ℕ count) at.0) ∙ at.1) ∙ item.2
+
+pub vector-add-grid-every-order : (a b out pad order : List ℕ) (width : ℕ)
+    → length b ≡ length a
+    → length out ≡ length a
+    → FitsAddresses (length a)
+    → 0 < width
+    → let ids = grid-threads (length a) width in
+      ValidSchedule order (length ids)
+      → (final : Launch) × (vector-run ids order (length a) (vector-memory a b out pad)
+          ≡ some final)
+        × NoConflicts final.events
+        × (AllHalted final.locals → final.memory ≡ vector-result a b pad)
+vector-add-grid-every-order a b out pad order width b-size size fits positive valid =
+    let n = length a in
+    let ids = grid-threads n width in
+    let count = ((n + width - 1) / width) * width in
+    let covered = ceiling-grid-covers n width positive in
+    let run =
+      vector-add-every-order a b out pad ids order b-size size fits
+        (λ i live. ordered-range-covers count i (omega (live, covered))) valid in
+    let unique : UniqueIndices ids =
+      λ p q i hp hq. range-position count p i hp ∙ sym (range-position count q i hq) in
+    (run.0, run.1,
+      vector-add-no-conflicts a b out pad ids order b-size size unique valid run.0 run.1, run.2)

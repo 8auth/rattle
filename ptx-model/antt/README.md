@@ -18,6 +18,9 @@ require those files to be present.
 | `src/VectorAdd.antt` | `PTXModel/VectorAdd.lean` | The vector-add kernel and thread composition |
 | `src/Tests.antt` | `PTXModel/Tests.lean` | Checked examples |
 | `src/VectorAddProof.antt` | | Sequential vector-add correctness |
+| `src/Interleaving.antt` | | Shared memory, thread turns and access logs |
+| `src/InterleavingExamples.antt` | | Checked interleavings and a repeated-index conflict |
+| `src/VectorAddProof/Interleaved.antt` | | Correctness and conflict freedom under interleaved turns |
 
 ## Design notes
 
@@ -91,7 +94,7 @@ All five tests in `src/Tests.antt` are proved with `refl` and the public
   executions at fuel 32.
 
 With the standard-library links resolved, both `antt check src` and
-`antt check --no-cache src` pass with 81 declarations admitted, 0 rejected,
+`antt check --no-cache src` pass with 150 declarations admitted, 0 rejected,
 and 0 holes.
 
 ## Vector-add correctness
@@ -116,6 +119,20 @@ The expected memory contains the original inputs, their pointwise `fadd`
 sums, and the original padding. The claim uses the model's nonnegative,
 whole-number floats and its natural-number arithmetic. It concerns the
 included vector-add program and the sequential interpreter.
+
+## Vector add under interleaved turns
+
+`vector-add-grid-every-order` uses the ordered grid with a ceiling-rounded
+block count. It proves that every valid schedule runs without a failed turn
+or conflicting memory accesses. When all threads halt, the output holds the
+pointwise sums and the inputs and padding are unchanged. The thread-by-thread
+schedule supplies a finishing example and agrees with the sequential run.
+
+Each instruction is indivisible, and all threads see each write at once.
+PTX's weaker memory ordering needs a separate proof. The AnTT theorems apply
+to the vector-add program in this model. The proof for the saved
+`emit_ptx` text under every sufficiently long order of turns is in
+[EmittedVectorAddProof.lean](../PTXModel/EmittedVectorAddProof.lean).
 
 ## Native computation and semantic limits
 
