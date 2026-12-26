@@ -192,8 +192,10 @@ A browser counts `scrollLeft` down from zero there: pass its absolute value to `
 
 ## Tests
 
-`stack/test.sh ui-primitives` runs them. Each component's tests read its view through `ui::a11y::tree` and `focus_order`, the tree and Tab order a screen reader and keyboard get. The dialog test checks that Tab and Shift+Tab go round inside it, that focus outside is pulled in, and that Escape returns focus to the opener and takes the dialog out of the tree. `stack/controls.py ui-primitives` breaks each behaviour on purpose and checks that exactly its test fails.
+`stack/test.sh ui-primitives` runs them. Each component's tests read its view through `ui::a11y::tree` and `focus_order`, the tree and Tab order a screen reader and keyboard get. The dialog test checks that Tab and Shift+Tab go round inside it, that focus outside is pulled in, and that Escape returns focus to the opener and takes the dialog out of the tree. `stack/controls.py ui-primitives` runs the existing fault controls and checks that their named tests fail.
 
 `python3 -B stack/ui-primitives/test_touch.py` builds [the touch example](examples/touch.rs) for the browser and touches it in a phone-sized Chrome or Chromium: a long press opens the menu and its lift chooses nothing, the scroll area follows the finger and flings while the page stays still, and a pull from the top loads again. Set `CHROME` to pick the browser. The example also shows how an app puts its listeners on the parts of a component.
 
 `python3 -B stack/ui-primitives/test_rtl.py` does the same with [the page in English and Arabic](examples/rtl.rs): with real keys and a mouse, tabs, a divider and a scroll bar must go the way the arrow or the mouse goes, in both directions.
+
+`python3 -B stack/ui-primitives/test_tree_grid.py` opens [the file example](examples/tree_grid.rs) as six views in Chrome or Chromium. It checks the exposed roles, visible rows, column order and real Tab and Shift+Tab traversal. The Rust tests cover the state changes between those views.

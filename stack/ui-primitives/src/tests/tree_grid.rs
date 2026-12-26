@@ -115,6 +115,7 @@ fn cell_navigation_keeps_column_and_tab_returns_to_row() {
 fn closing_repairs_focus_and_keeps_selection() {
     let mut grid = files();
     assert_eq!(grid.key(Key::Space).chose, Some(0));
+    assert_eq!(grid.key(Key::Enter).chose, Some(0));
     assert_eq!(grid.click(cell(2, 1)), Reply::default(), "hidden cells cannot take focus");
     assert_eq!(grid.toggle(1), Reply::default(), "hidden parents cannot be toggled by a pointer");
     assert!(!grid.is_open(1));
@@ -122,6 +123,7 @@ fn closing_repairs_focus_and_keeps_selection() {
     grid.toggle(1);
     grid.click(cell(2, 1));
     assert_eq!(grid.key(Key::Enter).chose, Some(2));
+    assert_eq!(grid.key(Key::Space).chose, Some(2));
     assert_eq!(grid.toggle(0), go(Focus::Row(0)), "focus was two levels inside");
     assert_eq!(grid.chosen(), Some(2));
     check_stop(&grid);
@@ -196,6 +198,15 @@ fn empty_and_mismatched_grids() {
         empty.leave();
         check_stop(&empty);
     }
+    let mut one = TreeGrid::new(&["Name"], vec![
+        Row::new("File", vec![Element::text("File")], Vec::new()),
+    ]).unwrap();
+    assert_eq!(one.key(Key::Right), go(cell(0, 0)));
+    assert_eq!(one.key(Key::Right), Reply::default());
+    assert_eq!(one.key(Key::End), go(cell(0, 0)));
+    check_stop(&one);
+    assert_eq!(one.key(Key::Left), go(Focus::Row(0)));
+    check_stop(&one);
     let empty_row = || Row::new("Broken", Vec::new(), Vec::new());
     assert_eq!(TreeGrid::new(&[], vec![empty_row()]), Err(Error::NoColumns));
     assert_eq!(TreeGrid::new(&["Name"], vec![empty_row()]), Err(Error::CellCount { row: 0, expected: 1, actual: 0 }));
