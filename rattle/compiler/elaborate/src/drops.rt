@@ -386,8 +386,7 @@ impl Plan {
         if is_lone_variable(draft.places(), place) || cx.witness(LangItem::Drop, ty).is_some() {
             let part = self.number_of(draft, place);
             self.flow.add_released(to_u32(part), place);
-        } else if !cx.unwinds {
-            // A panic loses what can't be dropped.
+        } else {
             self.linear.push(place);
         }
         if draft.places().is(place, Use::Unpacked) {
