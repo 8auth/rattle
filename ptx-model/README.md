@@ -26,6 +26,29 @@ shared-memory races (uniform barriers with a phase-0 race), CTA-scoped
 isolation, `shr.u32` shifts `>= 32`, `-0.0` preservation, and binary32
 tree-reduction order (`2^24 + 1`).
 
+## Warp votes and shuffles
+
+The CTA interpreter groups consecutive threads into 32-lane warps. A final
+partial warp participates with just its launched lanes. Each operation uses
+the full member mask and requires all non-exited lanes of that warp to meet
+at the same instruction. A vote or shuffle does not end a memory race-check
+phase. Only `bar.sync` does.
+
+- `.vote .all dst src` and `.vote .any dst src` model
+  [vote.sync](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#parallel-synchronization-and-communication-instructions-vote-sync).
+  They write the same Boolean to every live lane. A lane that returned
+  earlier contributes nothing and receives no result.
+- `.shfl mode dst src b c` models
+  [shfl.sync.b32](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-shfl-sync)
+  with immediate offset/index `b` and packed segment mask and clamp `c`.
+  Modes are `.up`, `.down`, `.bfly`, and `.idx`. A clamped lane reads its
+  own original register. Reading an absent or exited lane is undefined in
+  PTX, so the model traps. Exiting never renumbers the remaining lanes.
+
+See `PTXModel/BarrierTests.lean` for executable examples. Partial member
+masks, predicated execution, and the optional shuffle predicate output are
+outside this subset.
+
 ## Build and check
 
 From this directory, with Lean 4.33.1 installed through elan:
@@ -79,6 +102,86 @@ V13.3.33):
   - `vector_add` matrix (8 cases): `count=0` (`1x4`, sentinel-only), `count=1` (`1x32`), `count=3` (`1x4`, PR #888), `count=5` (`2x4` with sentinels), `count=7` (`2x4`), `count=33` (`2x32`), `count=300` (`2x256`, matching PR #883), and 15 IEEE-754 binary32 edge pairs (`2^24 + 1`, ties-to-even `2^24 + 2` / `+ 3`, negatives, cancellation to `+0.0`, `-0.0 + -0.0`, `-0.0 + +0.0`, `0.1f + 0.2f`, subnormal preservation/carry, and `±inf + 1`).
   - `reduce_sum` matrix (9 cases): `blockX=4` integers (`0x41200000`), negatives (`0xc0300000`), all `-0.0` (`0x80000000`), fractional `0.1f + 0.2f` (`0x3e99999a`), tree-order `2^24 + 1` (`0x4b800001`), `blockX=8` mixed rounding (`0x4b800001`), `blockX=8` `-0.0` + subnormal preservation (`0x00000004`), `blockX=32` integers 1..32 (`0x44040000`), and `blockX=32` edge mix (`0x4b800001`).
 
+## The PTX that `emit_ptx` writes
+
+The models above are of kernels written by hand. `emitted/vector_add.ptx` is what `emit_ptx` (#297) wrote for the
+`vector_add` of `rattle/tests/ptx/device/lib.rt`, and the theorem `vector_add` of `PTXModel/EmittedVectorAddProof.lean`
+is about that text:
+
+> For every memory and every launch whose three arrays start at multiples of 4 and whose result is apart from its
+> inputs, and for every order of the threads' instructions that gives each thread 45 turns or more: nothing but the
+> three arrays is touched, every thread returns, the result has `a[i] + b[i]` at each `i` below `n` that the grid
+> covers, and no cell outside the result changes.
+
+- `PTXModel/Emitted.lean` has the instructions of that file, what each does to one thread, and a reader of the text.
+- `PTXModel/EmittedVectorAdd.lean` has the kernel's instructions, the size of its `values` and the types of its
+  parameters, each with a `#guard` that it is what the reader gets from the file.
+- `PTXModel/EmittedVectorAddTests.lean` runs a small launch in the model.
+
+`emitted/saxpy.ptx` is what it wrote for `saxpy`, which reads the number it then writes, so doing an item twice would
+give another result. The theorem `saxpy` of `PTXModel/EmittedSaxpyProof.lean`:
+
+> For every memory and every launch of at most 2³² threads, on arrays `x` and `y` that start at multiples of 4 and are
+> the same or share no cell, and for every order of the threads' instructions that gives each thread 50 turns or more:
+> nothing but the two arrays is touched, every thread returns, `y[i]` becomes `a * x[i] + y[i]` at each `i` below `n`
+> that the grid covers, and no other cell changes.
+
+`PTXModel/Elementwise.lean` has what does not depend on the kernel: a kernel whose thread `i` reads at `i` and writes
+one number at `i` only has to show what one thread does alone, and `Elementwise.runs` says what the launch does under
+every interleaving. `EmittedSaxpy.lean` and `EmittedSaxpyTests.lean` are as for `vector_add`.
+
+`lake` doesn't watch the `.ptx` file, so build from clean after changing it. Nothing yet checks that the files are still
+what `emit_ptx` writes: those kernels are not on `main`.
+
+What the theorems do not say:
+
+- Each is about its file, not about `emit_ptx`: another kernel, or another output for this one, needs its own proof.
+- What each instruction does is written by hand. `add.rn.f32` and `mul.rn.f32` are taken to be Lean's addition and
+  multiplication of `Float32`.
+- Memory is one cell of 4 bytes after another, and one instruction happens at a time. PTX's weaker order of memory is
+  not modeled, though no thread reads a cell that another writes.
+- The addresses of a thread's own memory are taken to be apart from every global address.
+- `ptxas`, the driver, the firmware and the GPU are trusted, as above.
+
+### Run a saved entry on the CPU
+
+```sh
+lake exe ptx-cosim --emitted emitted/vector_add.ptx vector_add 2 2 500 \
+  u64:256,u64:512,u64:768,u32:3 \
+  256:3f800000,40000000,40400000 512:41200000,41a00000,41f00000 768:0,0,0,bf800000
+```
+
+After the file and entry name, give the 1D block count, threads per block,
+total instruction budget and ordered comma-separated ABI arguments. Unsigned
+arguments and buffer bases use decimal byte addresses or scalar values.
+`f32` arguments and buffer cells use hexadecimal binary32 words. Use `-` for
+an empty argument list or an empty buffer's cells. Each buffer is a view of
+one global memory. Overlapping views must supply identical initial bits for
+their shared cells and both show any writes to those cells.
+
+The reader accepts a single `emit_ptx`-formatted PTX 8.0 entry for
+`sm_70` with 64-bit addresses and the instruction subset in
+`PTXModel/Emitted.lean`. Global accesses are ordinary aligned four-byte
+loads and stores. The limits are 1024 threads per block, 4096 threads
+total and 100000 instructions per launch. Each refusal exits nonzero.
+A race refusal names the byte address, both `(block,thread)` pairs and their
+operations. Success prints “this launch of this kernel showed no race in the
+model”, the number of recorded global accesses and the final buffer words
+in argument order. The example's final output buffer contains 11, 22, 33
+and the untouched sentinel −1.
+
+The model runs the threads one after another, each to its `ret`, and records
+every global access. One such run is enough: in this subset a loaded float
+reaches neither an address nor a branch condition, so another order of the
+threads makes the same accesses. A race is two threads at one cell with at
+least one write. The reader refuses every other instruction, barriers and
+atomics among them.
+
+The verdict is about this launch, with these arguments, in this model. It says
+nothing about other sizes or addresses. The model starts every register at
+zero, which a GPU does not promise: a kernel that reads a register before
+writing it can behave differently there.
+
 ## Limits
 
 The companion AnTT abstraction is in `antt/` (#915). It uses natural numbers,
@@ -88,10 +191,12 @@ is not a general semantic twin.
 `PTXModel/Barrier.lean` is a lockstep, phase-locked CTA model rather than the
 full axiomatic PTX weak memory-consistency model (Lustig et al.):
 
-- Within each phase, threads execute sequentially in `tid` order rather than enumerating all concurrent interleavings, weak reorderings, or fence/acquire-release visibility edges.
+- In each round, threads run in `tid` order up to the next collective or return. The model does not enumerate all concurrent interleavings, weak reorderings, or fence/acquire-release visibility edges.
 - `ctaConflicts` treats any two atomic accesses to the same `(phase, space, address)` as race-free; full PTX memory consistency additionally requires compatible scopes (`cta` / `gpu` / `sys`) for inter-CTA or host-visible synchronization.
 - `atomMem` (`List UInt32`) is stored separately from `globalMem`/`sharedMem` (`List Float32`) so integer atomic counters and exact binary32 cells do not alias silently; non-atomic vs atomic conflicts are still caught when `space` and `address` match in the same phase.
-- Warp-level intrinsics (shuffles, ballots, independent thread scheduling beyond barrier divergence) and inter-CTA barriers are not modeled.
+- Warp ballots, independent thread scheduling and inter-CTA barriers are not modeled.
 - NaN payload bits are intentionally omitted from the cross-hardware bit-exact matrix.
 - `cosim/run_cosim.py` tests self-contained `vector_add` and `reduce_sum` PTX kernels through the CUDA driver API; it does not prove the vendor compiler, driver, firmware, or GPU.
-- `fuel`, `phaseFuel`, and `maxPhases` are recursion budgets, not instruction counts. They are interpretability devices for this executable model, not assumptions from Rattle's threat model or hardware guarantees.
+- `phaseFuel` bounds each thread's run to a collective or return. Each round
+  of warp operations also consumes a `maxPhases` iteration without advancing
+  the CTA phase counter. These budgets bound the interpreter only.
