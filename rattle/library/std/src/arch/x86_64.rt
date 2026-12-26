@@ -5,9 +5,19 @@
 //!
 //! They let a program that has a path for such instructions be built. They are slower than the instructions,
 //! so [`is_x86_feature_detected`](super::is_x86_feature_detected) says that there are none. An `imm8` is an
-//! ordinary argument here, so `::<IMM8>` is refused. Only the functions that somebody needed are here.
+//! ordinary argument here, so `::<IMM8>` is refused, except by [`_mm_prefetch`]. Only the functions that somebody needed are here.
 
 #![dialect(Rust)]
+
+/// The hint that asks for every level of the cache.
+pub const _MM_HINT_T0: i32 = 3;
+
+/// A hint that `p` is read soon. It does nothing here, which a hint may.
+///
+/// # Safety
+///
+/// None is needed: nothing is read. It is unsafe as Rust's is.
+pub unsafe fn _mm_prefetch<const STRATEGY: i32>(_p: *const i8) {}
 
 /// 128 bits: two, four or sixteen integers. The first of them is in the lowest bits.
 #[derive(Clone, Copy)]

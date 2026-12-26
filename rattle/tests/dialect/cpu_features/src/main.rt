@@ -73,6 +73,10 @@ fn digest(message: &[u8]) -> [u32; 8] {
 fn main() {
     assert!(!has!("sha") && !has!("sse2",) && !std::is_x86_feature_detected!("avx512f"));
 
+    let ahead = 7u64;
+    // SAFETY: a hint, which reads nothing.
+    unsafe { _mm_prefetch::<_MM_HINT_T0>(std::ptr::from_ref(&ahead).cast()) };
+
     let (low, high) = (vector([0, 1, 2, 3]), vector([4, 5, 6, 7]));
     assert_eq!(words(_mm_shuffle_epi32(high, 0b01_10_00_11)), [7, 4, 6, 5]);
     assert_eq!(words(_mm_alignr_epi8(high, low, 0)), [0, 1, 2, 3]);
