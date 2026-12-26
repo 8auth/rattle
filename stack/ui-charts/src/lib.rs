@@ -26,7 +26,7 @@ use ui::element::{BuildError, Element};
 const LARGEST: f64 = 1e300;
 
 /// Hidden from the eye but not from a screen reader.
-const UNSEEN: &str =
+pub(crate) const UNSEEN: &str =
     "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,7 +105,8 @@ impl Chart {
         legend: Vec<Element>,
         table: Element,
     ) -> Result<Element, BuildError> {
-        let view_box = format!("0 0 {} {}", self.width, self.height);
+        let (width, height) = (self.width.max(160), self.height.max(120));
+        let view_box = format!("0 0 {width} {height}");
         let svg = el("svg", &[("data-part", "drawing"), ("viewBox", &view_box), ("aria-hidden", "true")], drawing)?;
         let title = el("figcaption", &[("data-part", "title")], vec![Element::text(&self.title)])?;
         let mut parts = vec![title, svg];

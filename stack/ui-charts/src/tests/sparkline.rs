@@ -50,6 +50,21 @@ fn a_sparkline_uses_only_the_first_series() {
 }
 
 #[test]
+fn the_sparkline_label_is_outside_the_drawing() {
+    let chart = months(&[[Some(1.0), Some(3.0), None, Some(4.0)]]).sparkline(&words()).unwrap();
+    assert_eq!(texts(&chart, "label"), ["1 4 1 4"]);
+    let drawing = &super::parts(&chart, "drawing")[0];
+    fn has_label(node: &ui::element::Node) -> bool {
+        node.attrs().iter().any(|(name, value)| name == "data-part" && value == "label")
+            || node.children().iter().any(|child| match child {
+                ui::element::Element::Node(node) => has_label(node),
+                ui::element::Element::Text(_) => false,
+            })
+    }
+    assert!(!has_label(drawing), "the label must not be inside the aria-hidden drawing");
+}
+
+#[test]
 fn a_sparkline_can_be_small_without_axis_margins() {
     let chart = Chart::new("small", "Small", &["Jan", "Feb", "Mar", "Apr"])
         .size(80, 20)

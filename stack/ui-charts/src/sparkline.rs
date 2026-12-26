@@ -2,7 +2,7 @@
 //! shows how it got there. The scale goes from about the lowest number to
 //! the highest, not from zero, as in a line chart.
 
-use crate::draw::{line, mark, num, series, words_at, Plot};
+use crate::draw::{el, line, mark, num, series, words_at, Plot};
 use crate::scale::Scale;
 use crate::{Chart, Words};
 use ui::element::{BuildError, Element};
@@ -15,24 +15,27 @@ impl Chart {
         let data = self.series.first();
         let values = data.map_or(&[][..], |series| series.values.as_slice());
         let known: Vec<f64> = values.iter().flatten().copied().collect();
+        let (width, height) = (self.width.max(16), self.height.max(8));
         let plot = Plot::tight(self, Scale::of(known.iter().copied(), false));
         let mut drawing = Vec::new();
+        let mut summary = None;
         if known.is_empty() {
-            drawing.push(words_at("missing", self.width as f64 / 2.0, self.height as f64 / 2.0, "middle", words.missing)?);
+            drawing.push(words_at("missing", width as f64 / 2.0, height as f64 / 2.0, "middle", words.missing)?);
         } else {
             // The label says the first, last, lowest and highest number.
             let (first, last) = (known[0], *known.last().unwrap());
             let (lowest, highest) = known.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
                 (low.min(*value), high.max(*value))
             });
-            let text = [
-                (words.number)(first),
-                (words.number)(last),
-                (words.number)(lowest),
-                (words.number)(highest),
-            ]
-            .join(" ");
-            drawing.push(words_at("label", self.width as f64 / 2.0, self.height as f64 - 4.0, "middle", &text)?);
+            summary = Some(
+                [
+                    (words.number)(first),
+                    (words.number)(last),
+                    (words.number)(lowest),
+                    (words.number)(highest),
+                ]
+                .join(" "),
+            );
         }
         if let Some(data) = data {
             let mut path = String::new();
@@ -49,6 +52,15 @@ impl Chart {
             marks.insert(0, line(&path, 0)?);
             drawing.push(series(0, marks)?);
         }
-        self.figure("sparkline", drawing, Vec::new(), self.table(words)?)
+
+        let view_box = format!("0 0 {width} {height}");
+        let svg = el("svg", &[("data-part", "drawing"), ("viewBox", &view_box), ("aria-hidden", "true")], drawing)?;
+        let title = el("figcaption", &[("data-part", "title")], vec![Element::text(&self.title)])?;
+        let mut parts = vec![title, svg];
+        if let Some(text) = summary {
+            parts.push(el("p", &[("data-part", "label"), ("style", crate::UNSEEN)], vec![Element::text(&text)])?);
+        }
+        parts.push(el("div", &[("data-part", "numbers"), ("style", crate::UNSEEN)], vec![self.table(words)?])?);
+        el("figure", &[("data-part", "root"), ("data-chart", "sparkline")], parts)
     }
 }

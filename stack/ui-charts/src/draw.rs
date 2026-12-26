@@ -132,16 +132,24 @@ pub(crate) struct Plot {
 
 impl Plot {
     pub(crate) fn new(chart: &Chart, scale: Scale) -> Plot {
-        Self::with_margins(chart, scale, LEFT, BELOW, EDGE)
+        Self::with_margins(chart, scale, LEFT, BELOW, EDGE, 160, 120)
     }
 
     /// A plot with no axis margins, for a sparkline.
     pub(crate) fn tight(chart: &Chart, scale: Scale) -> Plot {
-        Self::with_margins(chart, scale, 2.0, 2.0, 2.0)
+        Self::with_margins(chart, scale, 2.0, 2.0, 2.0, 16, 8)
     }
 
-    fn with_margins(chart: &Chart, scale: Scale, left: f64, below: f64, edge: f64) -> Plot {
-        let (width, height) = (f64::from(chart.width), f64::from(chart.height));
+    fn with_margins(
+        chart: &Chart,
+        scale: Scale,
+        left: f64,
+        below: f64,
+        edge: f64,
+        min_width: u32,
+        min_height: u32,
+    ) -> Plot {
+        let (width, height) = (f64::from(chart.width.max(min_width)), f64::from(chart.height.max(min_height)));
         let band = (width - left - edge) / chart.labels.len().max(1) as f64;
         Plot { scale, band, left, below, edge, width, height }
     }

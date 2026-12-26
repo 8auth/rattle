@@ -48,5 +48,5 @@ fn labels_are_left_out_when_there_is_no_room() {
     let chart = Chart::new("days", "Days", &days).size(400, 10);
     let drawn = chart.line(&words()).unwrap();
     assert_eq!(texts(&drawn, "label"), ["1", "8", "15", "22", "29"]);
-    assert_eq!(attrs(&drawn, "drawing", "viewBox"), ["0 0 400 10"]);
+    assert_eq!(attrs(&drawn, "drawing", "viewBox"), ["0 0 400 120"], "at least so high that something shows");
 }
