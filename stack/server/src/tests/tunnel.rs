@@ -863,6 +863,8 @@ fn a_stop_says_goaway_and_gives_open_websockets_the_timeout() {
     let resets: Vec<&Frame> = frames.iter().filter(|f| matches!(f, Frame::RstStream { .. })).collect();
     assert_eq!(resets, [&reset(1, ErrorCode::CANCEL), &reset(3, ErrorCode::CANCEL)]);
     assert!(!frames.iter().any(|f| matches!(f, Frame::Headers { .. })), "{frames:?}");
+    // The one that waits still has its place. (The other may have returned.)
+    assert!(served.places.load(Ordering::SeqCst) >= 1);
     // The connection ends when the handlers have: the one that waits is told to go only now.
     assert!(served.over.recv_timeout(Duration::from_millis(100)).is_err());
     served.seen.go.store(true, Ordering::SeqCst);
