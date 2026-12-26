@@ -1,12 +1,9 @@
 # ptx-model/antt — The AnTT abstraction
 
 This directory contains an AnTT abstraction of the minimal Lean PTX model
-proposed in [#888](https://github.com/openrattleorg/rattle/pull/888). Each
-`.antt` file has a Lean counterpart of the same name when that companion model
-is present. It is not a general semantic twin: Lean uses `UInt32` and `Float32`,
-while this model uses natural numbers. The Lean counterparts are in #888 and
-are not yet on `main`; this AnTT project is checked independently and does not
-require those files to be present.
+proposed in [#888](https://github.com/openrattleorg/rattle/pull/888). The Lean
+model in [`PTXModel/`](../PTXModel) uses `UInt32` and `Float32`. This AnTT
+project uses natural numbers and is checked independently.
 
 ## Layout
 
