@@ -91,6 +91,7 @@ class Order(unittest.TestCase):
                         rel2 = f".github/scripts/{cand}"
                         if rel2 not in required:
                             pending.add(cand)
+        self.assertTrue(required, "no page-build scripts found in build_site.sh")
         text = LAND.read_text(encoding="utf-8")
         found = re.search(r"^page_paths='([^']+)'$", text, re.M)
         self.assertIsNotNone(found, "land-pr.sh has no page_paths pattern")
