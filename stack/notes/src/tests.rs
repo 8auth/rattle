@@ -1020,7 +1020,10 @@ fn the_command_line_is_an_address_and_optionally_tls_with_two_files() {
     }
 }
 
+// The next tests start `openssl` and `curl`, and Rattle's std starts no program yet: they are built where a panic unwinds.
+
 /// A self-signed certificate for `localhost` and its key, made with `openssl` in `dir` (`chain.pem`, `key.pem`).
+#[cfg(panic = "unwind")]
 fn certificate(dir: &std::path::Path) -> https::Tls {
     std::fs::create_dir_all(dir).unwrap();
     let made = std::process::Command::new("openssl")
@@ -1033,6 +1036,7 @@ fn certificate(dir: &std::path::Path) -> https::Tls {
     https::Tls::from_pem_files(&dir.join("chain.pem"), &dir.join("key.pem")).unwrap()
 }
 
+#[cfg(panic = "unwind")]
 #[test]
 fn with_tls_the_same_routes_are_served_over_https_and_without_it_over_http() {
     let present = |tool: &str, flag: &str| std::process::Command::new(tool).arg(flag).output().is_ok();
@@ -1094,6 +1098,7 @@ fn with_tls_the_same_routes_are_served_over_https_and_without_it_over_http() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(panic = "unwind")]
 #[test]
 fn over_tls_the_limits_on_sign_in_attempts_hold_as_they_do_over_http() {
     let present = |tool: &str, flag: &str| std::process::Command::new(tool).arg(flag).output().is_ok();

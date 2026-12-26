@@ -479,6 +479,27 @@ class Sources(unittest.TestCase):
             Path(work, "src/tests.rs").write_text("use a;\n\nmod shop;\n")
             self.assertEqual(self.missing_modules(Path(work)), ["src/tests.rs: mod shop"])
 
+    def skipping(self, stack):
+        """The tests that pass without a word to the run where a program doesn't start, as no program does with Rattle yet."""
+        waiting, found = load_controls().Waiting(str(STACK)), []
+        for path in sorted(stack.glob("*/src/**/*.rs")):
+            folder = path.relative_to(stack).parts[0]
+            for name, body in re.findall(r"^ *#\[test\]\n(?: *#\[[^\n]*\n)*( *fn \w+)([^\n]*\{\n.*?^ *\}\n)", path.read_text(), re.M | re.S):
+                indent, name = name.split("fn ")
+                body = body.split("\n" + indent + "}\n")[0]
+                if "Command::new(" in body and '"skipped' in body and not waiting.waits(folder, name):
+                    found.append(f"{folder}: {name}")
+        return found
+
+    def test_no_test_skips_itself_because_rattle_starts_no_program(self):
+        self.assertEqual(self.skipping(STACK), [])
+        with tempfile.TemporaryDirectory() as work:
+            Path(work, "notes/src").mkdir(parents=True)
+            Path(work, "notes/src/tests.rs").write_text(
+                '#[test]\nfn a_page() {\n    if Command::new("curl").output().is_err() {\n'
+                '        eprintln!("skipped: no curl");\n        return;\n    }\n}\n')
+            self.assertEqual(self.skipping(Path(work)), ["notes: a_page"])
+
     def test_notes_listens_below_the_ports_that_the_kernel_gives_out(self):
         first, many = re.search(r"port=\$\(\((\d+) \+ RANDOM % (\d+)\)\)", (STACK / "rattle.sh").read_text()).groups()
         self.assertLessEqual(int(first) + int(many), 32768)

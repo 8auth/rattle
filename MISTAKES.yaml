@@ -442,6 +442,8 @@ enforcement:
   - test:.github/scripts/test_free_ports.py::test_a_port_from_a_dropped_listener_is_refused
   - test:.github/scripts/test_free_ports.py::test_the_tree_has_none
   - workflow:.github/workflows/antt.yml::The quick checks of the whole tree (tree_checks.py)
+  test-skipped-itself-under-the-new-compiler:
+  - test:.github/scripts/test_stack_controls.py::test_no_test_skips_itself_because_rattle_starts_no_program
   test-writes-down-what-the-code-did:
   - test:stack/db/src/tests.rs::select_orders_limits_offsets_and_counts
   - test:stack/db/src/having_tests.rs::count_star_picked_alone_makes_having_legal_without_group_by
@@ -954,6 +956,10 @@ lessons:
     cause: stack/tls's two OpenSSL tests each bound port 0, read the number, dropped the listener and handed it to openssl s_server; run at once, both could end on one port, one server took both clients and reset one (Connection reset by peer), so main's antt run failed and the automerge bot held every PR as main-red
     prevention: Never pass a port from a dropped listener; keep the listener, or let the server bind port 0 itself and read back the port it prints (s_server prints ACCEPT host:port without -quiet); a test that wants a closed port holds one (closed-port-by-dropping-a-listener)
     guards: [.github/scripts/free_ports.py in the repo checks job, test_free_ports.py]
+  test-skipped-itself-under-the-new-compiler:
+    cause: 'Two tests of stack/notes pass at once when openssl or curl does not start, and Rattle''s std starts no program, so with rustc gone they checked nothing and said nothing; two planted bugs of the pull request''s CI showed it (26 Dec 2026)'
+    prevention: 'When what runs the tests changes, look for tests that pass where a program does not start, and leave them out of the build by a condition that the planted bugs read, so what is untested is counted'
+    guards: [.github/scripts/test_stack_controls.py in the repo checks job]
   test-writes-down-what-the-code-did:
     cause: stack/db applied LIMIT and OFFSET to the rows count(*) counted, so SELECT count(*) ... LIMIT 2 over three rows gave 2; two tests asserted that 2, taken from what the code returned, and so held the fault in place (24 Dec 2026)
     prevention: Take the value a test expects from the rule (here SQL, where LIMIT applies to the rows a query returns), never from a run of the code under test; write the rule beside the assertion and add the edge that tells the two readings apart (LIMIT 0 returns no row)
