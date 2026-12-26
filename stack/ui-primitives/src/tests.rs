@@ -40,6 +40,7 @@ mod toast;
 mod toggle_group;
 mod toolbar;
 mod tooltip;
+mod tree_grid;
 mod tree_view;
 mod virtual_list;
 mod week;

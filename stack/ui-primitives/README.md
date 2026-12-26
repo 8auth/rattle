@@ -36,6 +36,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/resizable_panels.rs`](src/resizable_panels.rs) | Panels with dividers moved by dragging or the arrow keys, never below each panel's smallest size; another window size shares the room as before |
 | [`src/carousel.rs`](src/carousel.rs) | Slides that move on by themselves, but not under the pointer or focus, nor for people who ask for less motion; a slide the user goes to stays |
 | [`src/data_table.rs`](src/data_table.rs) | A table whose column names sort up, down and not at all, with a filter under each; equal rows keep their order, empty cells come last |
+| [`src/tree_grid.rs`](src/tree_grid.rs) | A tree with app-defined columns, row-first keyboard focus and one Tab stop |
 | [`src/tree_view.rs`](src/tree_view.rs) | Names inside names: Right opens or goes in, Left closes or goes out, a letter finds a visible name |
 | [`src/rich_text.rs`](src/rich_text.rs) and [`src/rich_text/`](src/rich_text/) | The document of a rich text editor: paragraphs, headings and lists with bold, italic and links, a selection, undo by the word, compositions, and pasted HTML read down to those. [Browser editing](#rich-text) |
 | [`src/toast.rs`](src/toast.rs) | Toasts in a polite region, errors in an assertive one, closing on time, by button or by Escape |
@@ -59,6 +60,36 @@ let mut wifi = Switch::new(false);
 wifi.key(Key::Space);               // on
 let view = wifi.view("Wi-Fi")?;     // <button role="switch" aria-checked="true" data-state="on">Wi-Fi</button>
 ```
+
+## Tree grids
+
+Give `TreeGrid::new` column names in reading order and a tree of `Row` values.
+Use `Element::text` for text and `Element::node` for markup in a cell. The
+first cell displays the row name supplied to `Row::new`, which also names
+that row for speech and typeahead. Every row must have exactly one cell
+per column, even inside a closed folder. An empty grid takes Tab on the
+table itself. Links, controls and explicit Tab stops supplied in a cell
+are kept in its content and removed from the Tab sequence. Use a cell
+for a single keyboard target and put independently operated controls
+outside the grid.
+
+Tab enters the last used row, or the first row on a new grid. Up/Down and
+Home/End move among visible rows. Right opens a closed parent or enters
+its first cell. Left closes an open parent or goes to the parent row.
+A letter finds the next visible matching row. In a cell, Left/Right and
+Home/End move along its row, Up/Down stay in the column, and Left from
+the first cell returns to its row. Enter and Space choose the row from
+either location. A click uses `click` with the row or cell target.
+To open or close a parent from a pointer, call `toggle` and render again.
+If it returns a focus target, move focus there after applying the update.
+
+The stable, zero-based preorder row number is in `data-row`. Look up a
+cell below that row by its zero-based `data-column`. Cell columns start
+at the reading edge. On a right-to-left page pass keys through
+`Key::in_direction` before calling `key`. Let the platform handle Tab
+and Shift+Tab. Once focus moves outside the whole grid, call `leave` and
+render to put the next entry stop on a row. While focus stays inside,
+including moves between a row and its cells, keep the current stop.
 
 ## Star ratings
 
@@ -91,6 +122,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Colour picker | The text of the box, and `drag` with the value under the pointer |
 | Navigation menu | `leave` when focus or a click goes outside it, or a link is followed |
 | Sidebar | The same, and the width of the window when it changes, with whether focus is in the sidebar |
+| Tree grid | Pass keys and clicked rows or cells to the grid, render again, and move focus to the target in its reply. Call `leave` when focus exits the whole table |
 | Data table | A click on a column name (`press`), and the text of a filter after each edit (`filter`); `shown` says which of its rows are shown |
 | Virtual list | How far it is scrolled (`scroll`), the height of the visible part (`set_view`) and of each row built (`measured`); after each change, scroll to `top` |
 | Scroll area | The lengths of the content and the view (`resize`), the position when it scrolls (`scroll`), and the pointer on the bar: `press`, `drag`, `release`; after each change, scroll to `position` |

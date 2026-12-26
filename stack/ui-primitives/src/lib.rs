@@ -1,7 +1,7 @@
 //! Accessible primitive components: dialog, alert dialog, popover, hover
 //! card, menu, context menu, tabs, accordion, slider, switch, tooltip,
 //! select, combobox, number field, calendar, date picker, colour picker,
-//! toggle group, toolbar, navigation menu, sidebar, data table, tree view,
+//! toggle group, toolbar, navigation menu, sidebar, data table, tree grid, tree view,
 //! virtual list, scroll area, pull to refresh, resizable panels, carousel,
 //! toast, progress, loading, avatar, badge, separator, breadcrumb,
 //! pagination, and the document of a rich text editor. Each
@@ -59,6 +59,7 @@ pub mod toast;
 pub mod toggle_group;
 pub mod toolbar;
 pub mod tooltip;
+pub mod tree_grid;
 pub mod tree_view;
 pub mod virtual_list;
 pub mod week;
