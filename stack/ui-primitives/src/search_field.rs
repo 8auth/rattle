@@ -93,7 +93,6 @@ impl SearchField {
                     .attr("type", "button")
                     .attr("aria-label", clear)
                     .attr("aria-controls", &self.id)
-                    .attr("tabindex", "-1")
                     .attr_if(self.disabled, "disabled", "")
                     .build(),
             );

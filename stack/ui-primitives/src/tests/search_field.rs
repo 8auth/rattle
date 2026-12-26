@@ -1,4 +1,4 @@
-use super::{role_attr, with_role};
+use super::{nodes, role_attr, with_role};
 use crate::search_field::SearchField;
 use crate::Key;
 use crate::{Reply, Target};
@@ -32,6 +32,7 @@ fn the_clear_button_is_only_there_with_text() {
     let mut field = SearchField::new("search");
     let empty = view(&field);
     assert!(with_role(&empty, Role::Button).is_empty(), "no clear button when empty");
+    assert_eq!(focus_order(&empty).len(), 1, "empty: only the search box is a Tab stop");
     field.type_text("rust");
     let shown = view(&field);
     let buttons: Vec<_> = with_role(&shown, Role::Button).into_iter().map(|b| b.name).collect();
@@ -39,7 +40,13 @@ fn the_clear_button_is_only_there_with_text() {
     let search = with_role(&shown, Role::SearchBox);
     assert_eq!(search.len(), 1);
     assert_eq!(search[0].name, "Search");
-    assert_eq!(focus_order(&shown).len(), 1, "one Tab stop");
+    let stops = focus_order(&shown);
+    let names: Vec<String> = nodes(&shown)
+        .into_iter()
+        .filter(|node| stops.contains(&node.path))
+        .map(|node| node.name)
+        .collect();
+    assert_eq!(names, vec!["Search".to_string(), "Clear".to_string()], "search box and clear button are Tab stops");
     let aria = role_attr(&shown, Role::Button, "aria-controls");
     assert_eq!(aria.as_deref(), Some("search"));
 }
