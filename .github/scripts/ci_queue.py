@@ -96,7 +96,8 @@ QUEUE_BRANCH = "gh-readonly-queue/"
 QUEUE_ENTRIES = """query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { mergeQueue(branch: "main") { entries(first: 100) { nodes {
     enqueuer { login } headCommit { oid } pullRequest { number } } } } } }"""
-BRANCH_GATES = (".github/workflows/antt.yml", ".github/workflows/trusted-base.yml")
+BRANCH_GATES = (".github/workflows/antt.yml", ".github/workflows/trusted-base.yml",
+                ".github/workflows/landing.yml")
 
 
 def when(stamp: str) -> dt.datetime:
