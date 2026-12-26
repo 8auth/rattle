@@ -182,6 +182,29 @@ nothing about other sizes or addresses. The model starts every register at
 zero, which a GPU does not promise: a kernel that reads a register before
 writing it can behave differently there.
 
+### Run freshly compiled entries on the CPU
+
+Build `ptx-cosim` with `lake build ptx-cosim` and have matching `rattle` and
+`emit_ptx` executables ready. From this directory, run:
+
+```sh
+python3 -B cosim/fresh_emitted.py --rattle /path/to/rattle --emit-ptx /path/to/emit_ptx
+```
+
+The driver compiles two Rattle sources in a temporary directory and submits
+each generated PTX module to the model. The command passes when the correct
+kernel returns 11, 22 and 33 with the sentinel intact and the racy kernel is
+refused with both writers identified. The planted store uses the lane's index
+within its block, so threads `(0,0)` and `(1,0)` both write the first output
+cell. Run with `clean` or `race` to get the model's exit status for just that
+launch. `--core` and `--model` can point to a different copy of the core source
+or the built model.
+
+Each run covers two blocks of two threads, a count of three and the buffers
+supplied by the driver. An instruction outside the model's subset is a
+refusal. These runs check the modeled launches with their particular values,
+sizes and memory and do not establish a claim about other launches.
+
 ## Limits
 
 The companion AnTT abstraction is in `antt/` (#915). It uses natural numbers,
