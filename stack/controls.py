@@ -14488,7 +14488,8 @@ CONTROLS = [
      "with_tls_the_same_routes_are_served_over_https_and_without_it_over_http"),
     # uuid (#1180): the variant bits of a version 4, and the end of one millisecond's counter
     ("uuid", "uuid/src/lib.rs",
-     "bytes[8] = (bytes[8] & 0x3F) | 0x80;", "bytes[8] = bytes[8] & 0x3F;",
+     "bytes[6] = (bytes[6] & 0x0F) | 0x40;\n        bytes[8] = (bytes[8] & 0x3F) | 0x80;",
+     "bytes[6] = (bytes[6] & 0x0F) | 0x40;\n        bytes[8] = bytes[8] & 0x3F;",
      ("version4_from_known_random_bytes", "version4_from_the_os_random_source")),
     ("uuid", "uuid/src/lib.rs",
      "if next_rand >= (1u128 << 74) {", "if next_rand >= (1u128 << 75) {",
