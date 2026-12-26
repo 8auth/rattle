@@ -174,8 +174,8 @@ class RichText extends HTMLElement {
         this.#send(action, action === "undo" || action === "redo" ? null : selection, null, argument);
     }
 
-    #send(action, selection, target, argument = "") {
-        const header = [action, ...(selection ?? []), ...(target ?? [])].join(" ");
+    #send(action, selection, extra, argument = "") {
+        const header = [action, ...(selection ?? []), ...(extra ?? [])].join(" ");
         const detail = argument ? header + "\n" + argument : header;
         this.dispatchEvent(new CustomEvent("rich-text", {detail}));
     }
@@ -489,10 +489,10 @@ class RichText extends HTMLElement {
         event.stopPropagation();
         event.preventDefault();
         const data = event.clipboardData ?? event.dataTransfer;
-        const html = data?.getData("text/html");
-        const useHtml = html && html.length <= MAX_HTML && new TextEncoder().encode(html).length <= MAX_HTML;
-        const text = useHtml ? html : data?.getData("text/plain");
-        if (!text) return;
+        const html = data?.getData("text/html") ?? "", text = data?.getData("text/plain") ?? "";
+        const bytes = html.length <= MAX_HTML ? new TextEncoder().encode(html).length : MAX_HTML + 1;
+        const useHtml = bytes > 0 && bytes <= MAX_HTML;
+        if (!useHtml && !text) return;
         const coordinates = event.type === "drop" ? [event.clientX, event.clientY] : null;
         const queued = !!this.#composing;
         const edit = () => {
@@ -503,7 +503,9 @@ class RichText extends HTMLElement {
                 selection = [...point, ...point];
                 this.#surface.focus({preventScroll: true});
             }
-            if (selection) this.#send(useHtml ? "paste-html" : "paste-text", selection, null, text);
+            if (!selection) return;
+            if (useHtml) this.#send("paste-html", selection, [bytes], html + text);
+            else this.#send("paste-text", selection, null, text);
         };
         if (this.#composing) this.#composing.queued.push(edit);
         else edit();

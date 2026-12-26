@@ -269,6 +269,18 @@ def transfers(chrome, url):
     }; pasteHtml('', 'Fallback')""", "FallbackOther editor")
     key(chrome, "z", "KeyZ", modifiers=2, command="Undo")
 
+    check(chrome, "pasteHtml('<svg><text>drawing</text></svg>', 'Drawing')", "DrawingOther editor")
+    key(chrome, "z", "KeyZ", modifiers=2, command="Undo")
+    check(chrome, "pasteHtml('<svg><text>drawing</text></svg>', '')", "Other editor")
+    check(chrome, """(() => {
+        const text = target.firstChild.firstChild;
+        getSelection().setBaseAndExtent(text, 0, text, text.length);
+        pasteHtml('<ol><li></li></ol>', 'Unused');
+        return [target.firstElementChild.localName, target.querySelector('li')?.textContent];
+    })()""", ["ol", ""])
+    key(chrome, "z", "KeyZ", modifiers=2, command="Undo")
+    check(chrome, "getSelection().collapse(target.firstChild.firstChild, 0); target.textContent", "Other editor")
+
     # Use the actual Rust limit and a multibyte comment to check UTF-8 bytes.
     check(chrome, """(() => {
         const prefix = '<strong>Bound</strong><!--', suffix = '-->';

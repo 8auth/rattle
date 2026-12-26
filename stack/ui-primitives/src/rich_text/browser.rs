@@ -1,8 +1,10 @@
 //! The wire format used by ui-web/rich-text.js. An ASCII header names the
 //! action, directed selection, and optional target range in Unicode scalars.
 //! A newline separates the header from the verbatim argument.
+//! For `paste-html`, a byte count follows the selection instead of a target.
+//! The argument contains that many bytes of HTML, then the plain text.
 
-use super::{block_view, Act, Block, Kind, Level, Link, List, Mark, Position, Refused, RichText, Run, Selection};
+use super::{block_view, fitting, html, Act, Block, Kind, Level, Link, List, Mark, Position, Refused, RichText, Run, Selection};
 use super::{MAX_ADDRESS, MAX_CHARACTERS, MAX_HTML};
 use ui::render::render_to_string;
 
@@ -32,7 +34,7 @@ enum Action<'a> {
     Select,
     Type(&'a str),
     Replace(&'a str),
-    PasteHtml(&'a str),
+    PasteHtml(Vec<Block>),
     PasteText(&'a str),
     ComposeStart,
     Enter,
@@ -71,7 +73,7 @@ fn position(words: &mut std::str::Split<'_, char>, editor: &RichText) -> Option<
 /// names before changing the selection or document. Selection echoes and
 /// the end of an undo group send no block data.
 pub fn receive(editor: &mut RichText, message: &str) -> Result<Option<Patch>, Rejected> {
-    if message.len() > MAX_HTML + 128 {
+    if message.len() > MAX_HTML + 128 && !message.starts_with("paste-html ") {
         if message.starts_with("compose-end\n") && editor.draft.is_some() {
             // As with a final candidate that does not fit, keep the last
             // accepted draft and finish the step without taking this text.
@@ -80,10 +82,12 @@ pub fn receive(editor: &mut RichText, message: &str) -> Result<Option<Patch>, Re
         }
         return Err(Rejected::Message);
     }
-    let (header, argument) = message.split_once('\n').unwrap_or((message, ""));
-    if header.len() > 128 {
+    let end = message.bytes().take(129).position(|byte| byte == b'\n').unwrap_or(message.len());
+    if end > 128 {
         return Err(Rejected::Message);
     }
+    let header = &message[..end];
+    let argument = message.get(end + 1..).unwrap_or("");
     let mut words = header.split(' ');
     let name = words.next().ok_or(Rejected::Message)?;
     let count = editor.document().blocks().len();
@@ -130,6 +134,13 @@ pub fn receive(editor: &mut RichText, message: &str) -> Result<Option<Patch>, Re
         position(&mut words, editor).ok_or(Rejected::Message)?,
         position(&mut words, editor).ok_or(Rejected::Message)?,
     );
+    let html_length = if name == "paste-html" {
+        Some(words.next().filter(|length| !length.is_empty() && length.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|length| length.parse::<usize>().ok()).filter(|&length| length <= MAX_HTML)
+            .ok_or(Rejected::Message)?)
+    } else {
+        None
+    };
     let target = if words.clone().next().is_some() {
         let start = position(&mut words, editor).ok_or(Rejected::Message)?;
         let end = position(&mut words, editor).ok_or(Rejected::Message)?;
@@ -145,7 +156,12 @@ pub fn receive(editor: &mut RichText, message: &str) -> Result<Option<Patch>, Re
     let action = match name {
         "type" if !argument.is_empty() && argument.chars().count() <= MAX_CHARACTERS => Action::Type(argument),
         "replace" if target.is_some() && argument.chars().count() <= MAX_CHARACTERS => Action::Replace(argument),
-        "paste-html" if argument.len() <= MAX_HTML => Action::PasteHtml(argument),
+        "paste-html" => {
+            let length = html_length.ok_or(Rejected::Message)?;
+            let html = argument.get(..length).ok_or(Rejected::Message)?;
+            let blocks = fitting(html::read_clipboard(html).map_err(Rejected::Edit)?).map_err(Rejected::Edit)?;
+            if blocks.is_empty() { Action::PasteText(&argument[length..]) } else { Action::PasteHtml(blocks) }
+        }
         "paste-text" => Action::PasteText(argument),
         "kind" => Action::Kind(kind(argument).ok_or(Rejected::Message)?),
         "link" if argument.is_empty() => Action::Link(None),
@@ -178,7 +194,7 @@ pub fn receive(editor: &mut RichText, message: &str) -> Result<Option<Patch>, Re
         Action::Replace(text) => replace(editor, range, text),
         Action::Type(text) if start != selection.start() || end != selection.end() => replace(editor, range, text),
         Action::Type(text) => editor.insert_text(text),
-        Action::PasteHtml(html) => editor.paste_html(html),
+        Action::PasteHtml(blocks) => editor.paste(blocks),
         Action::PasteText(text) => editor.paste_text(text),
         Action::Enter | Action::Soft => {
             if start != selection.start() || end != selection.end() {

@@ -119,7 +119,8 @@ fn browser_rejects_bad_messages_before_editing() {
 #[test]
 fn browser_paste_uses_the_requested_format_and_one_history_step() {
     let mut edit = paragraph("abc");
-    patch(&mut edit, "paste-html 0 2 0 1\n<strong>X</strong>", 0, 1, 1);
+    let html = "<strong>X</strong>";
+    patch(&mut edit, &format!("paste-html 0 2 0 1 {}\n{html}plain", html.len()), 0, 1, 1);
     assert_eq!(short(edit.document()), "a*X*c");
     patch(&mut edit, "undo", 0, 1, 1);
     assert_eq!(short(edit.document()), "abc");
@@ -134,13 +135,52 @@ fn browser_paste_uses_the_requested_format_and_one_history_step() {
 fn browser_paste_rejects_bad_coordinates_and_excess_html() {
     let mut edit = paragraph("abc");
     let before = edit.clone();
-    for bad in ["paste-html 0 0 0 4\nhello", "paste-text 0 0 0 0 0 0 0 0\nhello"] {
+    for bad in ["paste-html 0 0 0 4 5\nhello", "paste-text 0 0 0 0 0 0 0 0\nhello",
+                "paste-html 0 0 0 0\nhello", "paste-html 0 0 0 0 +1\nhello",
+                "paste-html 0 0 0 0 6\nhello", "paste-html 0 0 0 0 1\néplain",
+                "paste-html 0 0 0 0 1 0\nxplain"] {
         assert!(receive(&mut edit, bad).is_err(), "accepted {bad:?}");
         assert_eq!(edit, before);
     }
     let oversized = "a".repeat(crate::rich_text::MAX_HTML + 1);
-    assert!(receive(&mut edit, &format!("paste-html 0 3 0 3\n{oversized}")).is_err());
+    assert!(receive(&mut edit, &format!("paste-html 0 3 0 3 {}\n{oversized}", oversized.len())).is_err());
     assert_eq!(edit, before);
+}
+
+#[test]
+fn browser_paste_falls_back_only_when_the_html_has_no_supported_blocks() {
+    let html = "<svg><text>drawing</text></svg>";
+    for (text, expected) in [("", "abc"), ("fallback", "afallbackc")] {
+        let mut edit = paragraph("abc");
+        patch(&mut edit, &format!("paste-html 0 2 0 1 {}\n{html}{text}", html.len()), 0, 1, 1);
+        assert_eq!(shown(&edit), expected);
+        assert_eq!(edit.can_undo(), !text.is_empty());
+    }
+
+    let mut edit = paragraph("abc");
+    let oversized = "x".repeat(MAX_CHARACTERS + 1);
+    let overflow = format!("paste-html 0 0 0 0 {}\n{html}{oversized}", html.len());
+    assert!(receive(&mut edit, &overflow).is_err());
+    assert_eq!(shown(&edit), "abc");
+}
+
+#[test]
+fn browser_paste_keeps_explicit_empty_blocks() {
+    for (html, kind) in [("<p></p>", Kind::Paragraph), ("<ol><li></li></ol>", NUMBER), ("<h2></h2>", heading(2))] {
+        let mut edit = paragraph("abc");
+        patch(&mut edit, &format!("paste-html 0 3 0 0 {}\n{html}plain", html.len()), 0, 1, 1);
+        assert_eq!(edit.kind(), kind);
+        assert!(edit.document().blocks()[0].is_empty());
+    }
+}
+
+#[test]
+fn browser_paste_uses_good_html_even_when_its_plain_text_is_too_long() {
+    let html = "<strong>é</strong>";
+    let oversized = "x".repeat(crate::rich_text::MAX_HTML + 1);
+    let mut edit = paragraph("abc");
+    patch(&mut edit, &format!("paste-html 0 2 0 1 {}\n{html}{oversized}", html.len()), 0, 1, 1);
+    assert_eq!(short(edit.document()), "a*é*c");
 }
 
 #[test]

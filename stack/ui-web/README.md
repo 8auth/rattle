@@ -193,10 +193,11 @@ editor. [The example](examples/rich_text.rs) connects two documents to
 The editor supports typing, native caret motion and selection, Enter and
 Shift+Enter, deletion, copy, cut, and model undo and redo. It accepts a
 native correction when it can read it as a plain replacement of one text
-node. Paste and text dropped from outside the editor use HTML up to 4 MiB
-and fall back to plain text when the HTML is empty or larger. Rust reads the
-HTML into the document's blocks and marks. Dragging text to move it within
-the editor stays disabled.
+node. The browser sends HTML up to 4 MiB together with the plain text when
+pasting or dropping text. Rust reads the HTML into blocks and marks, using
+plain text when the HTML has no supported blocks. An explicit empty paragraph
+or list item counts as a block. The browser sends just the plain text when
+the HTML is missing or too large. Dragging text within the editor stays disabled.
 
 Dead keys and input methods use the browser's native composition UI.
 The model tracks the draft and commits it as one undo step after the
