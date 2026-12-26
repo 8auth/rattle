@@ -106,7 +106,8 @@ fn main() -> u8 {
         }
     };
     unsafe {
-        if libc::signal(libc::SIGABRT, handler as libc::sighandler_t) != libc::SIG_DFL {
+        let handler = std::mem::transmute::<extern "C" fn(libc::c_int), libc::sighandler_t>(handler);
+        if libc::signal(libc::SIGABRT, handler) != libc::SIG_DFL {
             return 14;
         }
         libc::raise(libc::SIGABRT);
