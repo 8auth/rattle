@@ -13,14 +13,14 @@ class TestList(unittest.TestCase):
     def test_final_failure_with_and_without_newline(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
-            harness = folder / "harness.sh"
+            harness = folder / "harness"
             harness.write_bytes(b'#!/bin/bash\nif [ "$1" = 1 ]; then exit 50; fi\nexit 51\n')
             harness.chmod(0o755)
             for ending in [b"", b"\n"]:
                 with self.subTest(ending=ending):
                     (folder / "cases").write_bytes(b"1 first\n2 last" + ending)
                     run = subprocess.run(
-                        ["bash", RUNNER.as_posix(), "./harness.sh", "./harness.sh", "cases"],
+                        ["bash", RUNNER.as_posix(), "./harness", "./harness", "cases"],
                         cwd=work, capture_output=True, text=True, timeout=30,
                     )
                     self.assertEqual(run.returncode, 1, run.stderr)
