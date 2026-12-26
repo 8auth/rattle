@@ -115,12 +115,13 @@ fn main() -> u8 {
 }
 END
 
-"$rattle" build --unproved --baseline --library-crates core,os,access,heap,global,alloc,std,libc \
+"$rattle" build --unproved --baseline --library-crates core,os,access,heap,global,alloc,std,linux_calls \
     --crate-name app --output app \
     core="$library/core/src/lib.rt" os="$library/os/src/lib.rt,core" access="$library/access/src/lib.rt,core,os" \
     heap="$library/heap/src/lib.rt,core,access,os" global="$library/global/src/lib.rt,core" \
     alloc="$library/alloc/src/lib.rt,core,global" std="$library/std/src/lib.rt,core,access,alloc,global,heap,os" \
-    libc="$library/unproved/libc/src/lib.rt,core,std" app=app.rt,core,std,libc
+    linux_calls="$library/unproved/linux_calls/src/lib.rt,core" \
+    libc="$library/unproved/libc/src/lib.rt,core,linux_calls,std" app=app.rt,core,std,libc
 
 # gives STATUS [ARGUMENT]
 gives() {

@@ -9,6 +9,7 @@
 
 #![allow(non_camel_case_types)]
 
+use linux_calls as kernel;
 use std::os::linux::error::note_os_error;
 
 pub use core::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
@@ -75,58 +76,6 @@ const SA_RESTART: u64 = 0x1000_0000;
 const SA_NODEFER: u64 = 0x4000_0000;
 /// The bytes of a set of signals.
 const SIGNAL_SET: usize = 8;
-
-mod kernel {
-    use super::c_void;
-
-    #[system_call = "write"]
-    pub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize;
-
-    #[system_call = "mmap"]
-    pub unsafe fn mmap(at: *mut c_void, size: usize, access: u32, flags: u32, file: u32, offset: usize) -> isize;
-
-    #[system_call = "mprotect"]
-    pub unsafe fn mprotect(at: *mut c_void, size: usize, access: u32) -> isize;
-
-    #[system_call = "munmap"]
-    pub unsafe fn munmap(at: *mut c_void, size: usize) -> isize;
-
-    #[system_call = "madvise"]
-    pub unsafe fn madvise(at: *mut c_void, size: usize, advice: u32) -> isize;
-
-    #[system_call = "rt_sigaction"]
-    pub unsafe fn rt_sigaction(signal: u32, new: *const u64, old: *mut u64, size: usize) -> isize;
-
-    #[system_call = "ioctl_tiocgpgrp"]
-    pub unsafe fn ioctl_tiocgpgrp(file: u32, command: u32, group: *mut u64) -> isize;
-
-    #[system_call = "getpid"]
-    pub unsafe fn getpid() -> isize;
-
-    #[system_call = "gettid"]
-    pub unsafe fn gettid() -> isize;
-
-    #[system_call = "getpgrp"]
-    pub unsafe fn getpgrp() -> isize;
-
-    #[system_call = "kill"]
-    pub unsafe fn kill(process: u32, signal: u32) -> isize;
-
-    #[system_call = "tgkill"]
-    pub unsafe fn tgkill(process: u32, thread: u32, signal: u32) -> isize;
-
-    #[system_call = "sysinfo"]
-    pub unsafe fn sysinfo(to: *mut u64) -> isize;
-
-    #[system_call = "prctl"]
-    pub unsafe fn prctl(option: u32, a: usize, b: usize, c: usize, d: usize) -> isize;
-
-    #[system_call = "prlimit64"]
-    pub unsafe fn prlimit64(process: u32, resource: u32, new: usize, old: *mut u8) -> isize;
-
-    #[system_call = "exit_group"]
-    pub unsafe fn exit_group(status: u8) -> isize;
-}
 
 /// The kernel's answer as C gives it: an error becomes -1, and its number is noted.
 fn answered(answer: isize) -> isize {

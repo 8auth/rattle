@@ -1,0 +1,9 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# It can't be proved, so it is no rattle_library. libc's test builds it from its sources.
+filegroup(
+    name = "linux_calls_files",
+    srcs = glob(["src/**"]),
+    visibility = ["//visibility:public"],
+)

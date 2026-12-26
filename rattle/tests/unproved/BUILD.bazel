@@ -168,6 +168,7 @@ logic_test(
         "//library/os:os_files",
         "//library/std:std_files",
         "//library/unproved/libc:libc_files",
+        "//library/unproved/linux_calls:linux_calls_files",
     ],
     program = "libc.sh",
     tags = [
