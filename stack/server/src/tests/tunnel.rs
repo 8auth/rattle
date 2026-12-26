@@ -254,6 +254,17 @@ fn places_are_free(served: &Served) {
     }
 }
 
+/// The same, and `handlers` have returned. For a test whose stream is reset while its handler still runs, and that
+/// goes on to end the connection: what it says then doesn't depend on which of the two is faster.
+fn handlers_are_done(served: &Served, handlers: usize) {
+    let since = Instant::now();
+    while served.seen.returned.load(Ordering::SeqCst) < handlers {
+        assert!(since.elapsed() < LONG, "{} handlers have returned", served.seen.returned.load(Ordering::SeqCst));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    places_are_free(served);
+}
+
 /// A `GET /hi` on `stream` is answered: the connection's thread is not held up. The frames that came up to there.
 fn get_is_answered(wire: &mut Wire, stream: u32) -> Vec<Frame> {
     wire.client.get(stream, "/hi");
@@ -532,7 +543,7 @@ fn a_second_head_on_a_websockets_stream_resets_it_and_the_handler_is_told() {
     let frames = until(&mut wire, |f| matches!(f, Frame::RstStream { .. }));
     assert_eq!(frames.last(), Some(&reset(1, ErrorCode::PROTOCOL_ERROR)));
     // The handler's read fails, it returns, and its place is free.
-    places_are_free(&served);
+    handlers_are_done(&served, 1);
     get_is_answered(&mut wire, 3);
     drop(wire);
     served.is_over(1);
@@ -554,7 +565,7 @@ fn a_client_that_never_opens_its_window_has_its_websocket_reset_with_cancel() {
     // the WebSocket's bytes used up, has room again).
     wire.client.frame(update(0, 1000));
     get_is_answered(&mut wire, 3);
-    places_are_free(&served);
+    handlers_are_done(&served, 1);
     assert!(matches!(*served.seen.error.lock().unwrap(), Some(ErrorKind::TimedOut | ErrorKind::BrokenPipe)));
     drop(wire);
     served.is_over(1);
@@ -897,6 +908,8 @@ fn a_stop_reaches_the_websockets_while_an_answer_waits_for_the_clients_window() 
     assert_eq!(got + sizes.sum::<usize>(), 200_000);
     served.seen.go.store(true, Ordering::SeqCst);
     served.is_over(1);
+    // Its handler was told that the stream is over: its read did not just run out of time.
+    assert_ne!(*served.seen.error.lock().unwrap(), Some(ErrorKind::TimedOut));
 }
 
 #[test]
