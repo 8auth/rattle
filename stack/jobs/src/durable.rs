@@ -163,11 +163,28 @@ impl Durable {
             Err(TryLockError::WouldBlock) => return Err(Error::Locked),
             Err(TryLockError::Error(e)) => return Err(Error::Io(e)),
         }
-        Self::open_locked(path, lock)
+        match Self::open_locked(path) {
+            Ok((file, entries, next_id)) => Ok(Durable {
+                path: path.to_path_buf(),
+                lock,
+                file,
+                entries,
+                next_id,
+                broken: false,
+            }),
+            Err(e) => {
+                // As in `drop`: a child process started at this moment holds
+                // a copy of the handle until its program runs, and with it
+                // the lock.
+                let _ = lock.unlock();
+                Err(e)
+            }
+        }
     }
 
-    /// Opens the file and replays it; `lock` is already held.
-    fn open_locked(path: &Path, lock: File) -> Result<Durable, Error> {
+    /// Opens the file and replays it, with the lock already held. Returns
+    /// the file, its entries and the next id.
+    fn open_locked(path: &Path) -> Result<(File, Vec<Entry>, u64), Error> {
         let mut reader = OpenOptions::new().read(true).write(true).create(true).open(path)?;
         let (entries, next_id, kept) = replay(&mut reader)?;
         // A torn record left in place would sit in front of the next one.
@@ -178,14 +195,7 @@ impl Durable {
         drop(reader);
         sync_directory(path)?;
         let file = OpenOptions::new().append(true).open(path)?;
-        Ok(Durable {
-            path: path.to_path_buf(),
-            lock,
-            file,
-            entries,
-            next_id,
-            broken: false,
-        })
+        Ok((file, entries, next_id))
     }
 
     /// Adds a job and fsyncs it before returning its id. `max_attempts` is
@@ -317,8 +327,8 @@ impl Durable {
             return Err(broken_error());
         }
         let tmp = with_suffix(&self.path, ".compact");
-        {
-            let mut out = OpenOptions::new().write(true).create(true).truncate(true).open(&tmp)?;
+        let (mut out, created) = open_compact(&tmp)?;
+        let write_res = (|| -> std::io::Result<()> {
             for entry in &self.entries {
                 if entry.state == State::Done {
                     continue;
@@ -329,7 +339,14 @@ impl Durable {
                 }
             }
             out.write_all(&record(&mark_body(4, self.next_id)))?;
-            out.sync_all()?;
+            out.sync_all()
+        })();
+        drop(out);
+        if let Err(e) = write_res {
+            if created {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            return Err(Error::Io(e));
         }
         std::fs::rename(&tmp, &self.path)?;
         if let Err(e) = sync_directory(&self.path) {
@@ -388,6 +405,69 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(suffix);
     PathBuf::from(name)
+}
+
+#[cfg(unix)]
+fn no_follow_flag() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "arm", target_arch = "powerpc", target_arch = "powerpc64")
+    ))]
+    {
+        0x8000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm", target_arch = "powerpc", target_arch = "powerpc64"))
+    ))]
+    {
+        0x20000
+    }
+}
+
+/// Opens `path` for writing a compacted journal without following symlinks
+/// and without removing any pre-existing file. Returns `(file, created)` so
+/// callers only unlink `path` on a write failure if this call created it.
+fn open_compact(path: &Path) -> std::io::Result<(File, bool)> {
+    let mut create = OpenOptions::new();
+    create.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        create.custom_flags(no_follow_flag());
+    }
+    match create.open(path) {
+        Ok(file) => Ok((file, true)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let meta = std::fs::symlink_metadata(path)?;
+            if !meta.file_type().is_file() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    "compact path is not a regular file",
+                ));
+            }
+            let mut reuse = OpenOptions::new();
+            reuse.write(true).truncate(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                reuse.custom_flags(no_follow_flag());
+            }
+            Ok((reuse.open(path)?, false))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Makes the creation or renaming of `path` durable. Only Unix can open a

@@ -5,8 +5,8 @@
 //! Owns: the authorization URL with its percent-encoding, the PKCE
 //! verifier and its S256 challenge (the plain method is never offered),
 //! the state value, the OpenID Connect nonce, the check of the redirect back, the token request
-//! body for a code and for a refresh token, and the reading of the token
-//! and error responses.
+//! body for a code and for a refresh token, the request that gives a token back,
+//! and the reading of the token and error responses.
 //! Never absorbs: the check of an ID token, the network, the storage of the verifier and the state
 //! between the two requests, and the HTTP client.
 //!
@@ -50,6 +50,8 @@ pub enum Refused {
     Endpoint,
     /// A value is longer than its limit.
     TooLong,
+    /// An extra parameter that the request writes itself, or that is there twice.
+    Parameter,
 }
 
 /// Why the redirect back was refused.
@@ -191,6 +193,9 @@ pub struct AuthorizationRequest<'a> {
     /// The nonce of an OpenID Connect sign-in, whose `scope` holds `openid`.
     /// `None` for plain OAuth.
     pub nonce: Option<&'a Nonce>,
+    /// More parameters, for what one server wants: `&[("response_mode", "form_post")]`. One of the names above
+    /// is refused, whether or not it is used.
+    pub extra: &'a [(&'a str, &'a str)],
 }
 
 /// `text` with every byte but a letter, a digit, `-`, `.`, `_` and `~`
@@ -338,7 +343,15 @@ pub fn authorization_url(endpoint: &str, request: &AuthorizationRequest) -> Resu
     if let Some(nonce) = request.nonce {
         params.push(("nonce", percent_encode(nonce.as_str())));
     }
-    let query = params.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
+    for &(name, value) in request.extra {
+        check_value(name)?;
+        check_value(value)?;
+        if ["scope", "resource", "nonce"].contains(&name) || params.iter().any(|(taken, _)| *taken == name) {
+            return Err(Refused::Parameter);
+        }
+        params.push((name, percent_encode(value)));
+    }
+    let query = params.iter().map(|(k, v)| format!("{}={v}", percent_encode(k))).collect::<Vec<_>>().join("&");
     Ok(format!("{endpoint}?{query}"))
 }
 
@@ -377,12 +390,8 @@ pub fn check_redirect(
     expected_issuer: Option<&str>,
 ) -> Result<RedirectResult, RedirectRefused> {
     let pairs = parse_query(query).map_err(|_| RedirectRefused::Query)?;
-    let get = |name: &str| pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
-    // The state is checked first, in constant time, on every response.
-    let state = get("state").ok_or(RedirectRefused::State)?;
-    if !ct::eq(state.as_bytes(), expected_state.as_str().as_bytes()) {
-        return Err(RedirectRefused::State);
-    }
+    check_state(&pairs, expected_state)?;
+    let get = |name: &str| value(&pairs, name);
     // RFC 9207 section 2.4: an expected issuer has to be there and match.
     if let Some(expected) = expected_issuer {
         if !get("iss").is_some_and(|iss| ct::eq(iss.as_bytes(), expected.as_bytes())) {
@@ -400,6 +409,75 @@ pub fn check_redirect(
         Some(code) => Ok(RedirectResult::Code(code.to_string())),
         None => Err(RedirectRefused::Missing),
     }
+}
+
+/// A checked authorization code. Debug output keeps the code hidden.
+pub struct AuthorizationCode(String);
+
+impl AuthorizationCode {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for AuthorizationCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AuthorizationCode(hidden)")
+    }
+}
+
+/// A public client's checked answer, with provider error text discarded.
+#[derive(Debug)]
+pub enum PublicRedirect {
+    Code(AuthorizationCode),
+    /// The provider returned access_denied.
+    Denied,
+    /// The provider returned a different OAuth error.
+    Provider,
+}
+
+/// Checks a public client's query response. An advertised issuer is required
+/// and an issuer that is present must always match.
+pub fn check_public_redirect(
+    query: &str,
+    expected_state: &State,
+    issuer: &str,
+    require_issuer: bool,
+) -> Result<PublicRedirect, RedirectRefused> {
+    let pairs = parse_query(query).map_err(|_| RedirectRefused::Query)?;
+    check_state(&pairs, expected_state)?;
+    match value(&pairs, "iss") {
+        Some(got) if ct::eq(got.as_bytes(), issuer.as_bytes()) => {}
+        None if !require_issuer => {}
+        _ => return Err(RedirectRefused::Issuer),
+    }
+    match (value(&pairs, "code"), value(&pairs, "error")) {
+        (Some(code), None) if !code.is_empty() => Ok(PublicRedirect::Code(AuthorizationCode(code.to_string()))),
+        (None, Some("access_denied")) => Ok(PublicRedirect::Denied),
+        (None, Some(error)) if !error.is_empty() => Ok(PublicRedirect::Provider),
+        (None, None) => Err(RedirectRefused::Missing),
+        _ => Err(RedirectRefused::Query),
+    }
+}
+
+fn value<'a>(pairs: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    pairs.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
+}
+
+fn check_state(pairs: &[(String, String)], expected: &State) -> Result<(), RedirectRefused> {
+    // Every response checks state first, including a provider denial.
+    let state = value(pairs, "state").ok_or(RedirectRefused::State)?;
+    if !ct::eq(state.as_bytes(), expected.as_str().as_bytes()) {
+        return Err(RedirectRefused::State);
+    }
+    Ok(())
+}
+
+/// Another parameter of the redirect back, such as Apple's `user`. Ask only
+/// after `check_redirect` took the same text. No signature covers it: whoever
+/// holds the browser can write anything there.
+pub fn redirect_parameter(query: &str, name: &str) -> Option<String> {
+    parse_query(query).ok()?.into_iter().find(|(key, _)| key == name).map(|(_, value)| value)
 }
 
 /// The body of the token request for a code (RFC 6749 section 4.1.3,
@@ -453,6 +531,37 @@ pub fn refresh_request_body(
         params.push(("client_secret", percent_encode(secret)));
     }
     Ok(encode_form(&params))
+}
+
+/// The body of the request that gives a token back (RFC 7009 section 2.1), as
+/// `application/x-www-form-urlencoded`. It takes a refresh token or an access
+/// token and does not say which: that would be a hint, and the server has to
+/// find the token without one.
+pub fn revocation_request_body(token: &str, client_id: &str, client_secret: Option<&str>) -> Result<String, Refused> {
+    check_value(token)?;
+    check_value(client_id)?;
+    let mut params: Vec<(&str, String)> = vec![("token", percent_encode(token)), ("client_id", percent_encode(client_id))];
+    if let Some(secret) = client_secret {
+        check_value(secret)?;
+        params.push(("client_secret", percent_encode(secret)));
+    }
+    Ok(encode_form(&params))
+}
+
+/// The `Authorization` value of a client that names itself with HTTP Basic
+/// (RFC 6749 section 2.3.1): both parts are percent-encoded first, so a `:`
+/// in the id cannot move the border between the two. Pass `None` as the
+/// secret of the request body then.
+pub fn basic_authorization(client_id: &str, client_secret: &str) -> Result<String, Refused> {
+    check_value(client_id)?;
+    check_value(client_secret)?;
+    let pair = format!("{}:{}", percent_encode(client_id), percent_encode(client_secret));
+    // The same letters as base64url, but for two of them and the padding.
+    let mut text = base64url::encode(pair.as_bytes()).replace('-', "+").replace('_', "/");
+    while text.len() % 4 != 0 {
+        text.push('=');
+    }
+    Ok(format!("Basic {text}"))
 }
 
 fn encode_form(params: &[(&str, String)]) -> String {

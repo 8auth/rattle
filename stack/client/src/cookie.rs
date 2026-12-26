@@ -6,9 +6,10 @@
 //! dropped. The jar is off unless the caller creates one: nothing here
 //! runs on its own, and `send` and `open` never touch it.
 //! Never absorbs: the clock (every method takes `now`, seconds since
-//! 1970), the network, or a public suffix list (there is none: a `Domain`
-//! attribute that is a single label such as `com`, or that ends in a
-//! dot, is refused).
+//! 1970), the network, or the public suffix list, which the caller gives
+//! (`Jar::set_public_suffixes`, read by `public_suffix`). A jar without one
+//! refuses a `Domain` that is a single label such as `com`, and accepts
+//! `Domain=co.uk` from any host under `co.uk`.
 //!
 //! The name and value grammar is the one `session::cookie` uses (a token
 //! name, cookie octets as the value, quotes kept); `client` does not depend
@@ -19,7 +20,12 @@
 //! `Domain` must domain-match the request host (RFC 6265bis 5.1.3) or the
 //! cookie is refused; an IP address cannot have one, nor can a single
 //! label such as `com` or a name that ends in a dot; the path matches
-//! as 5.1.4 says, with the default path taken from the request path; a
+//! as 5.1.4 says, with the default path taken from the request path; with a
+//! public suffix list, a `Domain` that is the public suffix of the request
+//! host (RFC 6265bis 5.7 step 9) or above it is refused, so a host sets no
+//! cookie for all the names under its public suffix, and a host of several
+//! labels that is a public suffix itself and names itself gets a cookie for
+//! that host only; a
 //! `Secure` cookie is stored only from an `https` request and sent only
 //! over `https`, and an `http` answer cannot replace or delete it; the
 //! `__Secure-` and `__Host-` name prefixes are enforced; `Max-Age` wins over `Expires`, and a non-positive
@@ -28,7 +34,9 @@
 //! evicting the oldest cookies; a field that is not well formed is
 //! ignored and the rest are still stored.
 
+use crate::public_suffix::PublicSuffixList;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::Arc;
 
 /// The limits of a jar: how many cookies it holds per host and in total.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,9 +64,13 @@ pub struct Cookie {
     /// The domain the cookie belongs to. For a host-only cookie this is
     /// the exact host that set it, lowercased.
     pub domain: String,
-    /// True when set without a `Domain` attribute: only the exact host
-    /// gets it, never its subdomains.
+    /// True when set without a `Domain` attribute, or by a host that is a
+    /// public suffix and named itself: only the exact host gets it, never
+    /// its subdomains.
     pub host_only: bool,
+    /// The host that set the cookie, lowercased: `domain` itself or a host
+    /// below it. A new public suffix list judges the cookie by it.
+    pub set_by: String,
     pub path: String,
     /// True when the `Secure` attribute was present: the cookie is sent
     /// only over `https`.
@@ -76,12 +88,23 @@ pub struct Cookie {
 pub struct Jar {
     cookies: Vec<Cookie>,
     limits: Limits,
+    public_suffixes: Option<Arc<PublicSuffixList>>,
 }
 
 impl Jar {
-    /// A jar with no cookies and the given limits.
+    /// A jar with no cookies and the given limits, and no public suffix list.
     pub fn new(limits: Limits) -> Jar {
-        Jar { cookies: Vec::new(), limits }
+        Jar { cookies: Vec::new(), limits, public_suffixes: None }
+    }
+
+    /// Refuses from now on a cookie for a whole public suffix, such as
+    /// `co.uk` or `github.io`, or for a domain above the public suffix of
+    /// the host that sets it. Cookies that the jar holds already are judged
+    /// by the same rule, and those that `list` refuses are dropped. So a
+    /// newer list can take the place of this one at any time.
+    pub fn set_public_suffixes(&mut self, list: Arc<PublicSuffixList>) {
+        self.cookies.retain(|c| c.host_only || !covers_a_suffix(&list, &c.set_by, &c.domain));
+        self.public_suffixes = Some(list);
     }
 
     /// Stores the `Set-Cookie` fields of an answer to a request for `host`
@@ -91,13 +114,14 @@ impl Jar {
     ///
     /// Each field is parsed as RFC 6265bis section 5.2 says. A field that
     /// is not well formed, whose `Domain` does not domain-match `host`,
-    /// whose `Domain` is a single label or ends in a dot, or whose
-    /// `Secure` attribute came over plain `http` is ignored; the rest are
-    /// still stored.
+    /// whose `Domain` is a single label or ends in a dot, whose `Domain` is
+    /// the public suffix of `host` or above it (with `set_public_suffixes`,
+    /// and unless it is `host` itself), or whose `Secure` attribute came
+    /// over plain `http` is ignored; the rest are still stored.
     pub fn store(&mut self, host: &str, target: &str, secure: bool, now: u64, fields: &[&str]) {
         let path = target.split('?').next().unwrap_or(target);
         for field in fields {
-            if let Some(cookie) = parse(field, host, path, secure, now) {
+            if let Some(cookie) = parse(field, host, path, secure, now, self.public_suffixes.as_deref()) {
                 self.put(cookie, secure, now);
             }
         }
@@ -203,7 +227,7 @@ impl Jar {
 /// Parses one `Set-Cookie` field for a request to `host` and `path`,
 /// received over `secure` (`https`) at `now`. Returns the cookie to store,
 /// or `None` when the field is refused.
-fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64) -> Option<Cookie> {
+fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64, public_suffixes: Option<&PublicSuffixList>) -> Option<Cookie> {
     let host = host.to_ascii_lowercase();
     let mut parts = field.split(';');
     let pair = parts.next()?;
@@ -250,7 +274,7 @@ fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64) ->
             }
         } else if attr_name.eq_ignore_ascii_case("expires") {
             if let Some(v) = attr_value {
-                if let Some(t) = parse_http_date(v, now) {
+                if let Some(t) = parse_cookie_date(v) {
                     expires = Some(t);
                 }
             }
@@ -263,6 +287,7 @@ fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64) ->
         return None;
     }
     // The domain and the host-only flag.
+    let names_a_domain = domain_attr.is_some();
     let (domain, host_only) = match domain_attr {
         Some(d) => {
             // A leading dot is ignored (RFC 6265bis section 5.2.3).
@@ -278,8 +303,8 @@ fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64) ->
             if d.starts_with('.') || d.contains("..") {
                 return None;
             }
-            // A single-label domain is refused: there is no public suffix
-            // list to tell a public suffix from a private one.
+            // A single-label domain is refused, with a public suffix list or
+            // without one, and also from the host of that name.
             if !d.contains('.') {
                 return None;
             }
@@ -291,17 +316,25 @@ fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64) ->
             if is_ip(&host) {
                 return None;
             }
-            (d, false)
+            // No cookie for a whole public suffix, but a host that is one
+            // may name itself: the cookie is then for that host only (RFC
+            // 6265bis section 5.7, step 9).
+            let covers = public_suffixes.is_some_and(|list| covers_a_suffix(list, &host, &d));
+            if covers && d != host {
+                return None;
+            }
+            (d, covers)
         }
         None => (host.clone(), true),
     };
     // The name prefixes (RFC 6265bis section 4.1.3), in any case: both ask
-    // for `Secure`, and `__Host-` also for no `Domain` and `Path=/`.
+    // for `Secure`, and `__Host-` also for no `Domain` and `Path=/`. A host
+    // that is a public suffix and names itself has given a `Domain` too.
     let has_prefix = |prefix: &str| name.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix));
     if has_prefix("__Secure-") && !secure_attr {
         return None;
     }
-    if has_prefix("__Host-") && !(secure_attr && host_only && path_attr.as_deref() == Some("/")) {
+    if has_prefix("__Host-") && !(secure_attr && !names_a_domain && path_attr.as_deref() == Some("/")) {
         return None;
     }
     // The path: an attribute that is empty or does not start with `/` is
@@ -317,7 +350,18 @@ fn parse(field: &str, host: &str, request_path: &str, secure: bool, now: u64) ->
         Some(n) => Some(now.saturating_add(n as u64)),
         None => expires,
     };
-    Some(Cookie { name: name.to_string(), value: value.to_string(), domain, host_only, path, secure: secure_attr, expires, creation: now })
+    Some(Cookie { name: name.to_string(), value: value.to_string(), domain, host_only, set_by: host, path, secure: secure_attr, expires, creation: now })
+}
+
+/// Whether a cookie that `host` sets for `domain`, itself or a name above
+/// it, would reach every name under a public suffix: `domain` is the public
+/// suffix of `host` or above that. RFC 6265bis asks only for the first, but
+/// `amazonaws.com` from a host under the suffix `s3.amazonaws.com` covers
+/// all of that suffix too, and browsers refuse both. True also when the
+/// suffix of `host` cannot be told.
+fn covers_a_suffix(list: &PublicSuffixList, host: &str, domain: &str) -> bool {
+    // Both are ends of `host`, so the longer one has more labels.
+    list.public_suffix(host).is_none_or(|suffix| domain.len() <= suffix.len())
 }
 
 /// RFC 6265bis section 5.2.2: the `Max-Age` value, a DIGIT or `-`
@@ -430,94 +474,98 @@ fn trim(s: &str) -> &str {
     s.trim_matches(|c| c == ' ' || c == '\t')
 }
 
-/// The day and month names of an HTTP-date (RFC 9110 section 5.6.7).
-const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/// The month names whose first three bytes a cookie-date recognizes.
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// Parses an HTTP-date (RFC 9110 section 5.6.7) into seconds since 1970:
-/// IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`), obs-date (`Sun, 06 Nov
-/// 94 08:49:37 GMT`, its two-digit year read with the 50-year rule
-/// against the caller's clock) or asctime-date (`Sun Nov  6 08:49:37
-/// 1994`). A date before 1970 is already past: it is clamped to 0, which
-/// every clock reads as expired, so such a cookie deletes the one it
-/// replaces instead of being kept as a session cookie. `None` when the
-/// format is not recognized.
-fn parse_http_date(s: &str, now: u64) -> Option<u64> {
-    fixdate(s, now).or_else(|| asctime(s)).map(|total| total.max(0) as u64)
+/// Parses a cookie-date (RFC 6265bis section 5.1.1) into seconds since
+/// 1970. The fields may appear in any order; the day name and time zone
+/// text are not read, and the result is UTC. A date before 1970 is already
+/// past: it is clamped to 0, which every clock reads as expired, so such a
+/// cookie deletes the one it replaces instead of being kept as a session
+/// cookie. `None` when a field is missing or outside the RFC's limits.
+fn parse_cookie_date(s: &str) -> Option<u64> {
+    let mut time: Option<(i64, i64, i64)> = None;
+    let mut day: Option<u32> = None;
+    let mut month: Option<u32> = None;
+    let mut year: Option<i64> = None;
+    for token in s.as_bytes().split(|b| is_date_delimiter(*b)) {
+        if time.is_none() {
+            if let Some(t) = time_of_day(token) {
+                time = Some(t);
+                continue;
+            }
+        }
+        if day.is_none() {
+            if let Some((n, _)) = number(token, 2) {
+                day = Some(n);
+                continue;
+            }
+        }
+        if month.is_none() {
+            if let Some(n) = month_number(token) {
+                month = Some(n);
+                continue;
+            }
+        }
+        if year.is_none() {
+            if let Some((n, digits)) = number(token, 4) {
+                if digits >= 2 {
+                    year = Some(match n {
+                        0..=69 => n as i64 + 2000,
+                        70..=99 => n as i64 + 1900,
+                        _ => n as i64,
+                    });
+                }
+            }
+        }
+    }
+    let (h, m, sec) = time?;
+    let day = day?;
+    let month = month?;
+    let year = year?;
+    if year < 1601 || h > 23 || m > 59 || sec > 59 || day < 1 || day > days_in_month(year, month) {
+        return None;
+    }
+    Some(total_seconds(year, month, day, h, m, sec).max(0) as u64)
 }
 
-/// RFC 9110 section 5.6.7 `IMF-fixdate` and `obs-date`, which share a
-/// shape: `Sun, 06 Nov 1994 08:49:37 GMT`, the year four digits or two
-/// (obs-date). Seconds since 1970, negative for a date before 1970.
-fn fixdate(s: &str, now: u64) -> Option<i64> {
-    let parts: Vec<&str> = s.split(' ').collect();
-    let [day_name, day, month, year, time, zone] = parts.as_slice() else { return None };
-    let day_name = day_name.strip_suffix(',')?;
-    if !DAYS.contains(&day_name) || *zone != "GMT" {
+/// The time of day, three fields of one or two digits joined by `:`.
+/// Anything may follow a non-digit after the seconds.
+fn time_of_day(token: &[u8]) -> Option<(i64, i64, i64)> {
+    let mut fields = token.splitn(3, |b| *b == b':');
+    let hour = fields.next()?;
+    let minute = fields.next()?;
+    let second = fields.next()?;
+    let (h, h_len) = number(hour, 2)?;
+    let (m, m_len) = number(minute, 2)?;
+    let (sec, _) = number(second, 2)?;
+    if h_len != hour.len() || m_len != minute.len() {
         return None;
     }
-    let day = day_number(day)?;
-    let month = month_number(month)?;
-    let year: i64 = match year.len() {
-        4 if year.bytes().all(|b| b.is_ascii_digit()) => year.parse().ok()?,
-        2 if year.bytes().all(|b| b.is_ascii_digit()) => obs_year(year.parse().ok()?, now),
-        _ => return None,
-    };
-    let (h, m, sec) = time_of_day(time)?;
-    if h > 23 || m > 59 || sec > 59 || day < 1 || day > days_in_month(year, month) {
-        return None;
-    }
-    Some(total_seconds(year, month, day, h, m, sec))
+    Some((h as i64, m as i64, sec as i64))
 }
 
-/// RFC 9110 section 5.6.7 `asctime-date`: `Sun Nov  6 08:49:37 1994`, the
-/// day of the month padded with a space when it is one digit, so the
-/// field is split on whitespace. Seconds since 1970, negative for a date
-/// before 1970.
-fn asctime(s: &str) -> Option<i64> {
-    let parts: Vec<&str> = s.split_whitespace().collect();
-    let [day_name, month, day, time, year] = parts.as_slice() else { return None };
-    if !DAYS.contains(day_name) {
-        return None;
-    }
-    let month = month_number(month)?;
-    let day = day_number(day)?;
-    if year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let year: i64 = year.parse().ok()?;
-    let (h, m, sec) = time_of_day(time)?;
-    if h > 23 || m > 59 || sec > 59 || day < 1 || day > days_in_month(year, month) {
-        return None;
-    }
-    Some(total_seconds(year, month, day, h, m, sec))
+/// The number of a month name in any letter case. Anything may follow the
+/// first three bytes.
+fn month_number(token: &[u8]) -> Option<u32> {
+    let name = token.get(..3)?;
+    MONTHS.iter().position(|m| m.as_bytes().eq_ignore_ascii_case(name)).map(|i| i as u32 + 1)
 }
 
-/// The day of the month, one or two digits.
-fn day_number(s: &str) -> Option<u32> {
-    if s.is_empty() || s.len() > 2 || !s.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    s.parse().ok()
+/// A date-token delimiter (RFC 6265bis section 5.1.1).
+fn is_date_delimiter(b: u8) -> bool {
+    matches!(b, 0x09 | 0x20..=0x2f | 0x3b..=0x40 | 0x5b..=0x60 | 0x7b..=0x7e)
 }
 
-/// The number of a three-letter month name, 1 to 12.
-fn month_number(name: &str) -> Option<u32> {
-    MONTHS.iter().position(|m| *m == name).map(|i| i as u32 + 1)
-}
-
-/// The time of day `hh:mm:ss`.
-fn time_of_day(s: &str) -> Option<(i64, i64, i64)> {
-    let parts: Vec<&str> = s.split(':').collect();
-    let [h, m, sec] = parts.as_slice() else { return None };
-    if h.len() != 2 || m.len() != 2 || sec.len() != 2
-        || !h.bytes().all(|b| b.is_ascii_digit())
-        || !m.bytes().all(|b| b.is_ascii_digit())
-        || !sec.bytes().all(|b| b.is_ascii_digit())
-    {
+/// One to `max` leading digits, followed by the end or a non-digit. The
+/// second return value is the number of digits read.
+fn number(token: &[u8], max: usize) -> Option<(u32, usize)> {
+    let digits = token.iter().take_while(|b| b.is_ascii_digit()).count();
+    if digits == 0 || digits > max {
         return None;
     }
-    Some((h.parse().ok()?, m.parse().ok()?, sec.parse().ok()?))
+    let n = token[..digits].iter().fold(0, |n, b| n * 10 + u32::from(b - b'0'));
+    Some((n, digits))
 }
 
 /// Seconds since 1970 of a validated date and time, saturating instead of
@@ -528,30 +576,6 @@ fn total_seconds(year: i64, month: u32, day: u32, h: i64, m: i64, sec: i64) -> i
         .saturating_add(h * 3600)
         .saturating_add(m * 60)
         .saturating_add(sec)
-}
-
-/// The four-digit year of an obs-date two-digit year, by the 50-year rule
-/// of RFC 9110 section 5.6.7: a year that appears to be more than 50
-/// years in the future against the caller's clock is the most recent past
-/// year with the same last two digits.
-fn obs_year(two_digits: i64, now: u64) -> i64 {
-    let year = civil_year((now / 86_400) as i64);
-    let candidate = year / 100 * 100 + two_digits;
-    if candidate > year + 50 { candidate - 100 } else { candidate }
-}
-
-/// The year of a number of days since 1970-01-01: the inverse of
-/// `days_from_civil`, after Howard Hinnant's `civil_from_days`.
-fn civil_year(days: i64) -> i64 {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097; // [0, 146096]
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
-    let mp = (5 * doy + 2) / 153; // [0, 11]
-    let m = if mp < 10 { mp + 3 } else { mp - 9 }; // [1, 12]
-    if m <= 2 { y + 1 } else { y }
 }
 
 /// Days from 1970-01-01 to `year`-`month`-`day`, by the Gregorian

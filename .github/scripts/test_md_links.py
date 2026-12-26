@@ -14,11 +14,21 @@ def bad(text, rel="ROADMAP.yaml", tracked=None):
 
 class Links(unittest.TestCase):
     def test_existing_files_and_anchors_pass(self):
-        tracked = {"CONTRIBUTING.yaml", "rattle/docs/THREAT_MODEL.md", "README.md"}
-        self.assertEqual(
-            bad("[a](CONTRIBUTING.yaml) [b](rattle/docs/THREAT_MODEL.md#scope) [c](/README.md)", tracked=tracked),
-            [],
-        )
+        self.assertEqual(bad("[a](CONTRIBUTING.yaml) [b](rattle/docs/THREAT_MODEL.md#the-machine) [c](/README.md)"), [])
+
+    def test_an_anchor_that_is_no_heading_is_broken(self):
+        self.assertEqual(bad("[a](rattle/docs/THREAT_MODEL.md#no-such-heading) [b](README.md#open-questions)"),
+                         ["rattle/docs/THREAT_MODEL.md#no-such-heading"])
+
+    def test_anchors_are_named_as_github_names_them(self):
+        text = "# One, two: `three`\n## [Linked](x.md) title\n## Twice\n## Twice\n```\n# not a heading\n```\n<a id=\"by-hand\"></a>\n"
+        self.assertEqual(M.anchors(text), {"one-two-three", "linked-title", "twice", "twice-1", "by-hand"})
+
+    def test_the_root_yaml_documents_are_checked(self):
+        files = M.tracked_markdown()
+        self.assertIn("CONTRIBUTING.yaml", files)
+        self.assertIn("ROADMAP.yaml", files)
+        self.assertNotIn(".github/automerge.yaml", files)
 
     def test_relative_to_the_file(self):
         tracked = {"rattle/docs/THREAT_MODEL.md"}
@@ -49,6 +59,18 @@ class Links(unittest.TestCase):
 
     def test_titles_and_angle_brackets(self):
         self.assertEqual(bad('[a](nope.md "title") [b](<gone.md>)', tracked=set()), ["nope.md", "gone.md"])
+
+    def test_single_quoted_titles(self):
+        self.assertEqual(bad("[a](nope.md 'title') [b](<gone.md> 't')", tracked=set()), ["nope.md", "gone.md"])
+
+    def test_images_empty_labels_and_escaped_brackets(self):
+        # Review table: report image targets, empty labels, and labels with an
+        # escaped bracket; ignore an escaped opening bracket (not a link).
+        self.assertEqual(bad("![logo](gone.png)", tracked=set()), ["gone.png"])
+        self.assertEqual(bad("[](gone.md)", tracked=set()), ["gone.md"])
+        self.assertEqual(bad(r"[a \] b](gone.md)", tracked=set()), ["gone.md"])
+        self.assertEqual(bad(r"\[not a link](gone.md)", tracked=set()), [])
+        self.assertEqual(bad(r"\[text](missing.md)", tracked=set()), [])
 
     def test_the_tree_has_no_broken_links(self):
         self.assertEqual(M.main([]), 0)
@@ -104,12 +126,15 @@ class TrackedTargets(unittest.TestCase):
     def test_spaces_in_target(self):
         self.assertEqual(bad("[s](<docs/with space.md>)", tracked=M.tracked_files()), [])
         self.assertEqual(bad("[s](<docs/no space.md>)", tracked=M.tracked_files()), ["docs/no space.md"])
+        self.assertEqual(bad("[s](<docs/with space.md> 'title')", tracked=M.tracked_files()), [])
 
     def test_path_outside_repository_fails(self):
         self.assertEqual(bad("[o](../../outside.md)", tracked=M.tracked_files()), ["../../outside.md"])
 
     def test_anchor_and_query_are_stripped_before_lookup(self):
-        self.assertEqual(bad("[g](docs/guide.md#top) [q](docs/guide.md?raw=1)", tracked=M.tracked_files()), [])
+        # Anchor is stripped for the path lookup and then validated (main's
+        # anchor check); query is stripped before lookup.
+        self.assertEqual(bad("[g](docs/guide.md#guide) [q](docs/guide.md?raw=1)", tracked=M.tracked_files()), [])
         self.assertEqual(bad("[u](docs/untracked.md#top)", tracked=M.tracked_files()), ["docs/untracked.md#top"])
 
     def test_main_reports_untracked_target(self):
@@ -150,11 +175,12 @@ class TrackedTargets(unittest.TestCase):
 
 
     def test_percent_encoded_targets(self):
-        self.assertEqual(bad("[s](docs/with%20space.md#section)", tracked=M.tracked_files()), [])
+        # Percent-decoding applies to the path; anchor/query are stripped first.
+        self.assertEqual(bad("[s](docs/with%20space.md#spaced)", tracked=M.tracked_files()), [])
         self.assertEqual(bad("[s](docs/no%20space.md)", tracked=M.tracked_files()), ["docs/no%20space.md"])
         self.write("docs/hash#q?.md", "# special\n")
         self.commit()
-        self.assertEqual(bad("[s](docs/hash%23q%3F.md?raw=1#part)", tracked=M.tracked_files()), [])
+        self.assertEqual(bad("[s](docs/hash%23q%3F.md?raw=1#special)", tracked=M.tracked_files()), [])
 
     def test_encoded_traversal_and_nul_fail(self):
         self.assertEqual(bad("[x](%2e%2e/%2e%2e/outside.md)", tracked=M.tracked_files()), ["%2e%2e/%2e%2e/outside.md"])

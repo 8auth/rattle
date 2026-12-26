@@ -1,12 +1,14 @@
-"""Fail when a Markdown file links to a file in the repo that isn't there.
+"""Fail when a document links to a file or a heading in the repo that isn't there.
 
 Checks relative links ([text](path) and [text](path#anchor)) in every
-tracked .md file outside third_party/. Web links, mailto: and in-page
-#anchors are not checked. A relative target must be tracked by git, not
-merely present on disk; a directory target is satisfied by any tracked
-descendant. Prints a GitHub error per broken link.
+tracked .md file outside third_party/ and in the YAML documents at the root
+(CONTRIBUTING.yaml, ROADMAP.yaml and the rest hold Markdown links too). The
+file or directory target must exist and be tracked by git (a directory is
+satisfied by any tracked descendant), and an #anchor into a .md file must be
+one of its headings, as GitHub names them. Web links, mailto: and in-page
+#anchors are not checked. Prints a GitHub error per broken link.
 
-Usage: md_links.py [FILE ...]   (no files: every tracked .md file)
+Usage: md_links.py [FILE ...]   (no files: every tracked document)
 """
 import os
 import re
@@ -17,8 +19,8 @@ from urllib.parse import unquote
 
 
 ROOT = Path(__file__).resolve().parents[2]
-# [text](target) or [text](target "title"); not images of web URLs, not code.
-LINK = re.compile(r"""(?<!!)\[[^\]]+\]\(\s*(?:<(?P<angle>[^>\n]+)>|(?P<plain>[^\s)>]+))(?:\s+['"].*?['"])?\s*\)""")
+# [text](target) or [text](target "title"); images too. Not code, not escaped links.
+LINK = re.compile(r"""(?<!\\)\[(?:[^\]\\]|\\.)*\]\(\s*(?:<(?P<angle>[^>\n]+)>|(?P<plain>[^\s)>]+))(?:\s+['"][^'"]*['"])?\s*\)""")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 SKIP = ("http://", "https://", "mailto:", "#", "ftp://")
 
@@ -28,7 +30,8 @@ def _git(*args):
 
 
 def tracked_markdown():
-    out = _git("ls-files", "-z", "*.md")
+    """Every tracked .md file outside third_party/, and the root's YAML documents."""
+    out = _git("ls-files", "-z", "*.md", ":(glob)*.yaml")
     return [p for p in out.decode().split("\0") if p and "third_party/" not in p]
 
 
@@ -60,8 +63,28 @@ def _is_tracked(where, tracked):
     return covered(lexical) and covered(resolved)
 
 
+def anchors(text):
+    """The anchors GitHub gives a Markdown file: one per heading, and each id="..." written by hand."""
+    out, seen, opener = set(re.findall(r"""\b(?:id|name)=["']([^"']+)["']""", text)), {}, ""
+    for line in text.splitlines():
+        fence = FENCE.match(line)
+        if fence and (not opener or (fence[1][0] == opener[0] and len(fence[1]) >= len(opener))):
+            opener = "" if opener else fence[1]
+            continue
+        heading = None if opener else re.match(r" {0,3}#{1,6}[ \t]+(.*?)[ \t]*#*[ \t]*$", line)
+        if not heading:
+            continue
+        words = re.sub(r"\[((?:[^\]\\]|\\.)*)\]\([^)]*\)", r"\1", heading[1])  # a link counts by its text
+        words = re.sub(r"<[^>]+>", "", words).strip().lower()
+        slug = "".join(c for c in words if c.isalnum() or c in " -_").replace(" ", "-")
+        n = seen.get(slug, 0)
+        seen[slug] = n + 1
+        out.add(slug if n == 0 else f"{slug}-{n}")
+    return out
+
+
 def broken(rel, text, tracked=None):
-    """Yield (line number, target) for each relative link that is not tracked."""
+    """Yield (line number, target) for each relative link whose target is not tracked or whose anchor is missing."""
     if tracked is None:
         tracked = tracked_files()
     base = (ROOT / rel).parent
@@ -84,12 +107,16 @@ def broken(rel, text, tracked=None):
             target = match.group("angle") or match.group("plain")
             if target.startswith(SKIP):
                 continue
-            path = unquote(target.split("#", 1)[0].split("?", 1)[0])
+            path, _, anchor = target.partition("#")
+            path = unquote(path.split("?", 1)[0])
             if not path:
                 continue
             where = ROOT / path.lstrip("/") if path.startswith("/") else base / path
             if not _is_tracked(where, tracked):
                 yield n, target
+            elif anchor and where.suffix == ".md" and where.is_file():
+                if anchor.lower() not in anchors(where.read_text(encoding="utf-8", errors="replace")):
+                    yield n, target
 
 
 def main(argv):

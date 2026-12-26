@@ -2,6 +2,9 @@
 //! RFC 6265bis, on a jar with a clock the test moves.
 
 use crate::cookie::{Cookie, Jar, Limits};
+use crate::public_suffix::PublicSuffixList;
+use super::public_suffix::whole;
+use std::sync::Arc;
 
 const NOW: u64 = 1_000_000;
 
@@ -67,9 +70,8 @@ fn a_domain_attribute_must_cover_the_request_host() {
 
 #[test]
 fn a_single_label_domain_is_refused_no_public_suffix_list() {
-    // There is no public suffix list in this crate, so a Domain that is a
-    // single label such as `com` cannot be told from a public suffix and
-    // is refused.
+    // Without a public suffix list, a Domain that is a single label such as
+    // `com` cannot be told from a public suffix and is refused.
     let mut jar = new_jar();
     jar.store("www.example.com", "/", false, NOW, &["sid=abc; Domain=com"]);
     assert_eq!(jar.cookies().len(), 0);
@@ -131,6 +133,184 @@ fn an_ip_address_cannot_have_a_domain_attribute() {
     jar.store("127.0.0.1", "/", false, NOW, &["sid=abc"]);
     assert_eq!(jar.cookie_header("127.0.0.1", "/", false, NOW), Some("sid=abc".to_string()));
     assert_eq!(jar.cookie_header("127.0.0.2", "/", false, NOW), None);
+}
+
+// The public suffix list.
+
+/// Rules in the format of the published list; `cloud.example.com` stands for
+/// a service that gives each customer a name (`s3.amazonaws.com`).
+const SUFFIXES: &str = "com\nuk\nco.uk\ncloud.example.com\n*.ck\n!www.ck\n";
+
+fn suffixes(rules: &str) -> Arc<PublicSuffixList> {
+    Arc::new(PublicSuffixList::parse(&whole(rules)).unwrap())
+}
+
+fn jar_with_suffixes() -> Jar {
+    let mut jar = new_jar();
+    jar.set_public_suffixes(suffixes(SUFFIXES));
+    jar
+}
+
+/// What `jar` keeps of a cookie that `host` sets over https with `Domain=domain`:
+/// nothing, or the domain and whether it is for the exact host only.
+fn kept(mut jar: Jar, host: &str, domain: &str) -> Option<(String, bool)> {
+    jar.store(host, "/", true, NOW, &[&format!("sid=abc; Domain={domain}")]);
+    jar.cookies().first().map(|c| (c.domain.clone(), c.host_only))
+}
+
+#[test]
+fn without_a_public_suffix_list_a_domain_with_a_dot_is_accepted() {
+    let mut jar = new_jar();
+    jar.store("evil.co.uk", "/", true, NOW, &["sid=evil; Domain=co.uk"]);
+    assert_eq!(jar.cookie_header("bank.co.uk", "/", true, NOW), Some("sid=evil".to_string()));
+    // The host itself too: the cookie is for all that is under it.
+    assert_eq!(kept(new_jar(), "co.uk", "co.uk"), Some(("co.uk".to_string(), false)));
+}
+
+#[test]
+fn a_public_suffix_is_refused_as_the_domain_of_a_cookie() {
+    let refused = [
+        ("evil.co.uk", "co.uk"),
+        ("a.evil.co.uk", "co.uk"),
+        ("evil.co.uk", ".co.uk"),
+        ("Evil.CO.uk", "Co.Uk"),
+        ("evil.any.ck", "any.ck"),
+        ("evil.cloud.example.com", "cloud.example.com"),
+    ];
+    for (host, domain) in refused {
+        assert!(kept(new_jar(), host, domain).is_some(), "Domain={domain} from {host}, no list");
+        assert_eq!(kept(jar_with_suffixes(), host, domain), None, "Domain={domain} from {host}");
+    }
+    let shared = [
+        ("www.shop.co.uk", "shop.co.uk"),
+        ("shop.co.uk", "shop.co.uk"),
+        ("WWW.Shop.co.UK", ".SHOP.co.uk"),
+        ("a.shop.any.ck", "shop.any.ck"),
+        ("a.www.ck", "www.ck"),
+        ("a.my.cloud.example.com", "my.cloud.example.com"),
+        // No host name by the rules, but one that a URL here may have.
+        ("a_b.shop.co.uk", "shop.co.uk"),
+        // A name that the list does not have: its last label is the suffix.
+        ("a.api.internal", "api.internal"),
+    ];
+    for (host, domain) in shared {
+        let name = domain.trim_start_matches('.').to_lowercase();
+        assert_eq!(kept(jar_with_suffixes(), host, domain), Some((name, false)), "Domain={domain} from {host}");
+    }
+}
+
+#[test]
+fn a_domain_above_the_public_suffix_of_the_host_is_refused() {
+    // `example.com` and `jobs.example.com` are no public suffixes, and a
+    // cookie for them would still reach every customer of the service.
+    let list = "com\ncloud.example.com\n*.jobs.example.com\n";
+    for (host, domain) in [
+        ("evil.cloud.example.com", "example.com"),
+        ("evil.any.jobs.example.com", "jobs.example.com"),
+        ("evil.any.jobs.example.com", "example.com"),
+        // The suffix itself is not under `example.com` either.
+        ("cloud.example.com", "example.com"),
+    ] {
+        let mut jar = new_jar();
+        jar.set_public_suffixes(suffixes(list));
+        assert_eq!(kept(jar, host, domain), None, "Domain={domain} from {host}");
+    }
+    // `example.com` may share its own cookies, as RFC 6265bis has it.
+    let mut jar = new_jar();
+    jar.set_public_suffixes(suffixes(list));
+    jar.store("www.example.com", "/", true, NOW, &["sid=abc; Domain=example.com"]);
+    assert_eq!(jar.cookie_header("my.cloud.example.com", "/", true, NOW), Some("sid=abc".to_string()));
+}
+
+#[test]
+fn a_host_that_is_a_public_suffix_gets_a_cookie_for_itself_only() {
+    for (host, domain) in [("co.uk", "co.uk"), ("CO.uk", ".co.UK"), ("any.ck", "any.ck"), ("cloud.example.com", "cloud.example.com")] {
+        let mut jar = jar_with_suffixes();
+        jar.store(host, "/", true, NOW, &[&format!("sid=abc; Domain={domain}")]);
+        assert_eq!(jar.cookie_header(host, "/", true, NOW), Some("sid=abc".to_string()), "{host}");
+        assert_eq!(jar.cookie_header(&format!("evil.{host}"), "/", true, NOW), None, "{host}");
+    }
+}
+
+#[test]
+fn a_public_suffix_list_allows_nothing_that_was_refused_without_it() {
+    let long = format!("a.{}com", "b.".repeat(200));
+    for (host, domain) in [
+        // One label, and the host of that name is no exception.
+        ("evil.com", "com"),
+        ("evil.co.uk", "uk"),
+        ("com", "com"),
+        ("localhost", "localhost"),
+        // An address, a dot at the end, an empty label, another host.
+        ("127.0.0.1", "127.0.0.1"),
+        ("127.0.0.1", "0.0.1"),
+        ("::1", "::1"),
+        ("example.com.", "example.com."),
+        ("co.uk.", "co.uk."),
+        ("evil.co.uk.", "co.uk."),
+        ("evil.co.uk.", "co.uk"),
+        ("a..com", "..com"),
+        ("a.example.com", "b.example.com"),
+    ] {
+        assert_eq!(kept(new_jar(), host, domain), None, "Domain={domain} from {host}, no list");
+        assert_eq!(kept(jar_with_suffixes(), host, domain), None, "Domain={domain} from {host}");
+    }
+    // A host whose public suffix cannot be told shares nothing.
+    assert_eq!(kept(jar_with_suffixes(), &long, "b.com"), None);
+    assert_eq!(kept(jar_with_suffixes(), &long, &long), Some((long.clone(), true)));
+    // The cookie of a public suffix is for that host only, and it still
+    // came with a `Domain`, which `__Host-` forbids.
+    let field = "__Host-sid=abc; Secure; Path=/";
+    let mut jar = jar_with_suffixes();
+    jar.store("co.uk", "/", true, NOW, &[&format!("{field}; Domain=co.uk")]);
+    assert!(jar.cookies().is_empty());
+    jar.store("co.uk", "/", true, NOW, &[field]);
+    assert_eq!(jar.cookies().len(), 1);
+}
+
+#[test]
+fn a_cookie_without_domain_does_not_ask_the_public_suffix_list() {
+    for host in ["co.uk", "localhost", "127.0.0.1", "::1", "shop.co.uk", "shop.co.uk."] {
+        let mut jar = jar_with_suffixes();
+        jar.store(host, "/", true, NOW, &["sid=abc", "other=1; Domain="]);
+        assert_eq!(jar.cookie_header(host, "/", true, NOW), Some("sid=abc; other=1".to_string()), "{host}");
+    }
+}
+
+fn names(jar: &Jar) -> Vec<&str> {
+    jar.cookies().iter().map(|c| c.name.as_str()).collect()
+}
+
+#[test]
+fn a_public_suffix_list_drops_the_cookies_that_it_refuses() {
+    let mut jar = new_jar();
+    jar.store("evil.co.uk", "/", true, NOW, &["a=1; Domain=co.uk"]);
+    jar.store("co.uk", "/", true, NOW, &["b=1; Domain=co.uk", "c=1"]);
+    jar.store("www.shop.co.uk", "/", true, NOW, &["d=1; Domain=shop.co.uk", "e=1"]);
+    // Two cookies for one domain: what counts is who set each, and that is
+    // the last one who did.
+    jar.store("evil.cloud.example.com", "/", true, NOW, &["f=1; Domain=example.com", "g=1; Domain=example.com"]);
+    jar.store("www.example.com", "/", true, NOW, &["g=2; Domain=example.com", "h=1; Domain=example.com"]);
+    jar.store("evil.cloud.example.com", "/", true, NOW, &["h=2; Domain=example.com"]);
+    jar.set_public_suffixes(suffixes(SUFFIXES));
+    assert_eq!(names(&jar), ["c", "d", "e", "g"]);
+}
+
+#[test]
+fn a_newer_public_suffix_list_takes_the_place_of_the_old_one() {
+    let mut jar = new_jar();
+    jar.set_public_suffixes(suffixes("com\n"));
+    jar.store("a.pages.com", "/", true, NOW, &["a=1; Domain=pages.com", "b=1"]);
+    jar.store("evil.any.jobs.example.com", "/", true, NOW, &["c=1; Domain=jobs.example.com", "d=1; Domain=example.com"]);
+    jar.store("www.example.com", "/", true, NOW, &["e=1; Domain=example.com"]);
+    jar.set_public_suffixes(suffixes("com\npages.com\n*.jobs.example.com\n"));
+    assert_eq!(names(&jar), ["b", "e"]);
+    // From here on the newer list counts, in a copy of the jar too.
+    let mut copy = jar.clone();
+    for jar in [&mut jar, &mut copy] {
+        jar.store("a.pages.com", "/", true, NOW, &["a=1; Domain=pages.com"]);
+        assert_eq!(names(jar), ["b", "e"]);
+    }
 }
 
 // The Path attribute and path matching.
@@ -238,7 +418,7 @@ fn max_age_expires_the_cookie_at_the_callers_clock() {
 }
 
 #[test]
-fn expires_is_read_as_an_http_date() {
+fn expires_is_read_as_a_cookie_date() {
     // Sun, 06 Nov 1994 08:49:37 GMT is 784111777 seconds after 1970.
     let mut jar = new_jar();
     jar.store("example.com", "/", false, NOW, &["sid=abc; Expires=Sun, 06 Nov 1994 08:49:37 GMT"]);
@@ -255,10 +435,10 @@ fn expires_is_read_as_an_http_date() {
 }
 
 #[test]
-fn expires_accepts_all_three_http_date_formats() {
-    // RFC 9110 section 5.6.7: a recipient of an HTTP-date accepts
-    // IMF-fixdate, obs-date and asctime-date. The three fields below name
-    // the same instant, 784111777 seconds after 1970.
+fn expires_accepts_the_common_cookie_date_formats() {
+    // The cookie-date algorithm finds the fields in each of these orders,
+    // regardless of the day name and zone. All three name the same instant,
+    // 784111777 seconds after 1970.
     let mut jar = new_jar();
     jar.store("example.com", "/", false, NOW, &["fix=1; Expires=Sun, 06 Nov 1994 08:49:37 GMT"]);
     jar.store("example.com", "/", false, NOW, &["obs=1; Expires=Sun, 06 Nov 94 08:49:37 GMT"]);
@@ -270,26 +450,104 @@ fn expires_accepts_all_three_http_date_formats() {
 }
 
 #[test]
-fn an_obs_date_year_follows_the_fifty_year_rule() {
-    // RFC 9110 section 5.6.7: an obs-date two-digit year that appears to
-    // be more than 50 years in the future is the most recent past year
-    // with the same last two digits. With a clock in November 2023, `94`
-    // reads as 1994, already past, so the cookie deletes the one it
-    // replaces instead of being kept until 2094.
+fn a_two_digit_cookie_date_year_follows_the_rfc_rule() {
+    // RFC 6265 section 5.1.1: 70 to 99 mean 1970 to 1999, and 0 to 69 mean
+    // 2000 to 2069. With a clock in November 2023, `94` reads as 1994,
+    // already past, so the cookie deletes the one it replaces.
     let later = 1_700_000_000; // November 2023
     let mut jar = new_jar();
     jar.store("example.com", "/", false, later, &["sid=abc"]);
     jar.store("example.com", "/", false, later, &["sid=x; Expires=Sun, 06 Nov 94 08:49:37 GMT"]);
     assert_eq!(jar.cookies().len(), 0);
-    // A year within 50 years ahead of the clock stays in the future.
+    // `50` is 2050 and stays in the future.
     jar.store("example.com", "/", false, later, &["keep=1; Expires=Sun, 06 Nov 50 08:49:37 GMT"]);
     let keep = jar.cookies().iter().find(|c| c.name == "keep").unwrap();
     assert!(keep.expires.is_some_and(|e| e > later));
 }
 
 #[test]
+fn the_cookie_date_spellings_servers_use_for_deletion_delete_a_cookie() {
+    for date in [
+        "Thu, 01-Jan-1970 00:00:01 GMT",
+        "Thu, 01-Jan-70 00:00:01 GMT",
+        "Thursday, 01-Jan-70 00:00:01 GMT",
+        "thu, 01 jan 1970 00:00:01 gmt",
+        "00:00:01 GMT 1970 Jan Thu 01",
+        // The first year that is a date.
+        "Mon, 01-Jan-1601 00:00:00 GMT",
+    ] {
+        let mut jar = new_jar();
+        jar.store("example.com", "/", false, NOW, &["sid=abc"]);
+        jar.store("example.com", "/", false, NOW, &[&format!("sid=deleted; Expires={date}")]);
+        assert_eq!(jar.cookies().len(), 0, "{date}");
+    }
+}
+
+#[test]
+fn a_cookie_date_is_seconds_since_1970() {
+    for date in [
+        "Wed, 20-Jan-2027 08:00:00 GMT",
+        // Each range of delimiters separates the fields.
+        "Wed~20@Jan_2027\t08:00:00",
+        // The first match of each field wins.
+        "Wed, 20-Jan-2027 08:00:00 GMT 09:30:00 Feb 2030",
+    ] {
+        let mut jar = new_jar();
+        jar.store("example.com", "/", false, NOW, &[&format!("sid=abc; Expires={date}")]);
+        assert_eq!(jar.cookies()[0].expires, Some(1_800_432_000), "{date}");
+    }
+}
+
+#[test]
+fn a_cookie_date_ignores_non_ascii_text_and_time_suffixes() {
+    for (name, date) in [
+        ("emoji", "Wed, 20-Jan-2027 08:00:00 GMT 🍪"),
+        ("adjacent", "Wed, 20-Jan-2027 08:00:00é GMT"),
+        ("suffix", "Wed, 20-Jan-2027 08:00:00x:1 GMT"),
+    ] {
+        let mut jar = new_jar();
+        jar.store("example.com", "/", false, NOW, &[&format!("{name}=1; Expires={date}")]);
+        assert_eq!(jar.cookies()[0].expires, Some(1_800_432_000), "{date}");
+    }
+}
+
+#[test]
+fn the_cookie_date_two_digit_year_boundary_is_69_and_70() {
+    let mut jar = new_jar();
+    jar.store("example.com", "/", false, NOW, &["future=1; Expires=Wed, 01-Jan-69 00:00:00 GMT"]);
+    assert_eq!(jar.cookies()[0].expires, Some(3_124_224_000));
+    let mut jar = new_jar();
+    jar.store("example.com", "/", false, 0, &["past=1; Expires=Thu, 01-Jan-70 00:00:01 GMT"]);
+    assert_eq!(jar.cookies()[0].expires, Some(1));
+}
+
+#[test]
+fn an_invalid_cookie_date_is_ignored() {
+    for date in [
+        "Thu, 01-Jan-1970 GMT",
+        "Thu, 01-Jan 00:00:01 GMT",
+        "Thu, 30-Feb-2027 00:00:01 GMT",
+        "Thu, 01-Jan-2027 24:00:00 GMT",
+        "Thu, 01-Jan-2027 00:60:00 GMT",
+        "Thu, 01-Jan-2027 00:00:60 GMT",
+        "Thu, 01-Jan-2027 01x:00:00 GMT",
+        "Thu, 01-Jan-2027 01:00x:00 GMT",
+        "Thu, 01-Jan-1600 00:00:01 GMT",
+        "Thu, 01-Jan-7 00:00:01 GMT",
+        "Thu, 001-Jan-2027 00:00:01 GMT",
+        "Thu, 00-Jan-2027 00:00:01 GMT",
+    ] {
+        let mut jar = new_jar();
+        jar.store("example.com", "/", false, NOW, &[&format!("sid=abc; Expires={date}")]);
+        assert_eq!(jar.cookies().len(), 1, "{date}");
+        assert_eq!(jar.cookies()[0].expires, None, "{date}");
+        assert_eq!(jar.cookie_header("example.com", "/", false, NOW), Some("sid=abc".to_string()), "{date}");
+    }
+}
+
+#[test]
 fn a_pre_1970_expires_date_deletes_instead_of_becoming_a_session_cookie() {
-    // Wed, 01 Jan 1969 00:00:00 GMT is a valid IMF-fixdate, but before
+    // Wed, 01 Jan 1969 00:00:00 GMT is a valid cookie-date, but before
     // 1970: the cookie is already expired, so it deletes the one it
     // replaces (RFC 6265bis section 5.3) instead of being kept forever
     // as a session cookie.
@@ -487,6 +745,7 @@ fn a_cookie_records_its_domain_path_and_expiry() {
     assert_eq!(cookie.value, "abc");
     assert_eq!(cookie.domain, "example.com");
     assert!(!cookie.host_only);
+    assert_eq!(cookie.set_by, "www.example.com");
     assert_eq!(cookie.path, "/x");
     assert!(cookie.secure);
     assert_eq!(cookie.expires, Some(NOW + 60));

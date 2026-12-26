@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const LONG: Duration = Duration::from_secs(30);
+pub(super) const LONG: Duration = Duration::from_secs(30);
 
 fn pieces(parts: Vec<std::io::Result<Vec<u8>>>) -> impl Iterator<Item = std::io::Result<Vec<u8>>> + Send + 'static {
     parts.into_iter()
@@ -90,24 +90,24 @@ fn router(calls: Arc<AtomicUsize>) -> Router<Handler> {
 
 /// What the client sends: the preface, its SETTINGS, then whatever frames
 /// the test adds.
-struct Client {
+pub(super) struct Client {
     enc: Encoder,
-    sent: Vec<u8>,
+    pub(super) sent: Vec<u8>,
 }
 
 impl Client {
-    fn new() -> Client {
+    pub(super) fn new() -> Client {
         let mut client = Client { enc: Encoder::new(true), sent: frame::PREFACE.to_vec() };
         client.frame(Frame::Settings { ack: false, params: vec![] });
         client
     }
 
-    fn frame(&mut self, f: Frame) -> &mut Client {
+    pub(super) fn frame(&mut self, f: Frame) -> &mut Client {
         frame::encode(&f, &mut self.sent);
         self
     }
 
-    fn headers(&mut self, stream: u32, fields: &[(&str, &str)], end_stream: bool) -> &mut Client {
+    pub(super) fn headers(&mut self, stream: u32, fields: &[(&str, &str)], end_stream: bool) -> &mut Client {
         let list: Vec<Header> = fields.iter().map(|(n, v)| Header::new(n.as_bytes(), v.as_bytes())).collect();
         let mut block = Vec::new();
         self.enc.encode(&list, &mut block);
@@ -115,18 +115,18 @@ impl Client {
     }
 
     /// A request with no body.
-    fn get(&mut self, stream: u32, path: &str) -> &mut Client {
+    pub(super) fn get(&mut self, stream: u32, path: &str) -> &mut Client {
         self.headers(stream, &[(":method", "GET"), (":scheme", "http"), (":path", path), (":authority", "a")], true)
     }
 
     /// The head of a request whose body follows.
-    fn post(&mut self, stream: u32, path: &str, extra: &[(&str, &str)]) -> &mut Client {
+    pub(super) fn post(&mut self, stream: u32, path: &str, extra: &[(&str, &str)]) -> &mut Client {
         let mut fields = vec![(":method", "POST"), (":scheme", "http"), (":path", path), (":authority", "a")];
         fields.extend_from_slice(extra);
         self.headers(stream, &fields, false)
     }
 
-    fn data(&mut self, stream: u32, data: &[u8], end_stream: bool) -> &mut Client {
+    pub(super) fn data(&mut self, stream: u32, data: &[u8], end_stream: bool) -> &mut Client {
         self.frame(Frame::Data { stream, end_stream, data: data.to_vec() })
     }
 
@@ -349,7 +349,7 @@ fn streams_past_the_limit_are_refused() {
 }
 
 /// Each case is a header list that RFC 9113 sections 8.2 and 8.3 call
-/// malformed.
+/// malformed, with one thing wrong: all have a host unless the case is about it.
 fn malformed() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
     let ok = [(":method", "GET"), (":scheme", "http"), (":path", "/hi"), (":authority", "a")];
     let with = |extra: &[(&'static str, &'static str)]| {
@@ -366,7 +366,7 @@ fn malformed() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
         ("transfer-encoding", with(&[("transfer-encoding", "chunked")])),
         ("upgrade", with(&[("upgrade", "h2c")])),
         ("te other than trailers", with(&[("te", "gzip")])),
-        ("a pseudo-field after a regular one", vec![(":method", "GET"), (":scheme", "http"), ("x", "1"), (":path", "/hi")]),
+        ("a pseudo-field after a regular one", vec![(":method", "GET"), (":scheme", "http"), (":authority", "a"), ("x", "1"), (":path", "/hi")]),
         ("a pseudo-field twice", {
             let mut l = ok.to_vec();
             l.push((":path", "/hi"));
@@ -385,9 +385,9 @@ fn malformed() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
         ("no :method", without(":method")),
         ("no :scheme", without(":scheme")),
         ("no :path", without(":path")),
-        ("a :path that is not absolute", vec![(":method", "GET"), (":scheme", "http"), (":path", "hi")]),
-        ("a :path with a blank", vec![(":method", "GET"), (":scheme", "http"), (":path", "/a b")]),
-        ("a method that is not a token", vec![(":method", "GE T"), (":scheme", "http"), (":path", "/hi")]),
+        ("a :path that is not absolute", vec![(":method", "GET"), (":scheme", "http"), (":path", "hi"), (":authority", "a")]),
+        ("a :path with a blank", vec![(":method", "GET"), (":scheme", "http"), (":path", "/a b"), (":authority", "a")]),
+        ("a method that is not a token", vec![(":method", "GE T"), (":scheme", "http"), (":path", "/hi"), (":authority", "a")]),
         ("an empty name", with(&[("", "x")])),
         ("a name with a space", with(&[("a b", "x")])),
         ("a value that ends in a blank", with(&[("x", "a ")])),
@@ -401,6 +401,12 @@ fn malformed() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
         ("an empty content-length", with(&[("content-length", "")])),
         ("two content-lengths that differ", with(&[("content-length", "0"), ("content-length", "1")])),
         ("a content-length that the body does not fill", with(&[("content-length", "3")])),
+        // CONNECT has an :authority and no :scheme or :path (section 8.5).
+        ("a CONNECT with :scheme", vec![(":method", "CONNECT"), (":scheme", "http"), (":authority", "a:1")]),
+        ("a CONNECT with :path", vec![(":method", "CONNECT"), (":authority", "a:1"), (":path", "/hi")]),
+        ("a CONNECT with no :authority", vec![(":method", "CONNECT")]),
+        ("a CONNECT with no :authority but a host", vec![(":method", "CONNECT"), ("host", "a:1")]),
+        ("a CONNECT whose :authority is not a host", vec![(":method", "CONNECT"), (":authority", "u@a:1")]),
     ]
 }
 
@@ -486,6 +492,35 @@ fn a_request_with_too_many_fields_is_answered_431_and_connect_501() {
     assert_eq!(out.on(1).status, 431);
     let out = Client::new().headers(1, &[(":method", "CONNECT"), (":authority", "a:1")], true).answer(&router);
     assert_eq!(out.on(1).status, 501);
+}
+
+#[test]
+fn an_early_answer_to_head_has_no_body() {
+    let (calls, router) = counted();
+    let names: Vec<String> = (0..120).map(|i| format!("x-{i}")).collect();
+    let length = (MAX_BODY + 1).to_string();
+    for method in ["GET", "HEAD"] {
+        let fields = [(":method", method), (":scheme", "http"), (":path", "/hi"), (":authority", "a")];
+        let mut many = fields.to_vec();
+        many.extend(names.iter().map(|n| (n.as_str(), "v")));
+        let mut client = Client::new();
+        client.headers(1, &many, true);
+        client.headers(3, &[&fields[..], &[("content-length", &length)]].concat(), false);
+        // Not promised: the answer comes as the body passes the limit.
+        client.headers(5, &fields, false);
+        for _ in 0..=MAX_BODY / 16_384 {
+            client.data(5, &[b'x'; 16_384], false);
+        }
+        let out = client.run(&router, usize::MAX);
+        for (stream, status, text) in [(1, 431, "too many header fields"), (3, 413, "body too large"), (5, 413, "body too large")] {
+            let reply = out.on(stream);
+            assert_eq!((reply.status, reply.ended), (status, true), "{method} {stream}");
+            assert_eq!(reply.text(), if method == "HEAD" { "" } else { text }, "{method} {stream}");
+            // The fields are the same for both.
+            assert_eq!(reply.field("content-length"), Some(text.len().to_string().as_str()), "{method} {stream}");
+        }
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
 #[test]
@@ -594,6 +629,17 @@ fn a_streamed_body_is_sent_as_it_comes_and_a_failing_one_is_cut() {
 }
 
 #[test]
+fn an_interim_status_from_a_handler_is_answered_501() {
+    let router = Router::new()
+        .route("GET", "/101", Box::new(|_: &Call| Response::new(101)) as Handler)
+        .route("GET", "/103", Box::new(|_: &Call| Response::new(103)) as Handler);
+    let out = Client::new().get(1, "/101").get(3, "/103").answer(&router);
+    for stream in [1, 3] {
+        assert_eq!((out.on(stream).status, out.on(stream).ended), (501, true), "{stream}");
+    }
+}
+
+#[test]
 fn a_stream_that_the_client_resets_before_it_is_answered_is_dropped() {
     let (calls, router) = counted();
     // Both arrive in one read, so the reset is seen before the request is begun.
@@ -607,7 +653,7 @@ fn a_stream_that_the_client_resets_before_it_is_answered_is_dropped() {
 fn a_stop_ends_the_connection_after_what_is_in_hand() {
     let (_, router) = counted();
     let stopping = AtomicBool::new(true);
-    let life = Life { stopping: &stopping, set_timeout: None, set_write_timeout: None, timeout: Duration::from_secs(10), peer: None, can_switch: false, prior_knowledge: true, reserve: None };
+    let life = Life { stopping: &stopping, set_timeout: None, set_write_timeout: None, timeout: Duration::from_secs(10), peer: None, can_switch: false, prior_knowledge: true, reserve: None, reserve_tunnel: None, release_tunnel: None };
     // The client stays, so a server that did not look at the stop would wait for it.
     let mut stalled = Stalled::new(&Client::new().get(1, "/hi").sent, Duration::from_secs(3));
     run(&mut stalled, &router, &life).map(drop).unwrap();
@@ -658,7 +704,7 @@ impl Write for Stalled {
 /// What `run` makes of `client`, with `timeout` for a request, a wait and idling.
 fn serve_stalled(client: &mut Stalled, router: &Router<Handler>, timeout: Duration) -> std::io::Result<()> {
     let never = AtomicBool::new(false);
-    run(client, router, &Life { stopping: &never, set_timeout: None, set_write_timeout: None, timeout, peer: None, can_switch: false, prior_knowledge: true, reserve: None }).map(drop)
+    run(client, router, &Life { stopping: &never, set_timeout: None, set_write_timeout: None, timeout, peer: None, can_switch: false, prior_knowledge: true, reserve: None, reserve_tunnel: None, release_tunnel: None }).map(drop)
 }
 
 const SHORT: Duration = Duration::from_millis(300);
@@ -740,14 +786,14 @@ fn a_short_http_1_request_is_not_held_back_by_the_look_for_a_preface() {
 // ---------------------------------------------------------------------------
 
 /// A client over a socket: frames in, frames out.
-struct Wire {
-    stream: TcpStream,
-    client: Client,
-    dec: Decoder,
+pub(super) struct Wire {
+    pub(super) stream: TcpStream,
+    pub(super) client: Client,
+    pub(super) dec: Decoder,
 }
 
 impl Wire {
-    fn open(address: std::net::SocketAddr) -> Wire {
+    pub(super) fn open(address: std::net::SocketAddr) -> Wire {
         let stream = TcpStream::connect(address).unwrap();
         stream.set_read_timeout(Some(LONG)).unwrap();
         let mut wire = Wire { stream, client: Client::new(), dec: Decoder::new(4096, 1 << 20) };
@@ -756,19 +802,19 @@ impl Wire {
     }
 
     /// Sends what the client has built since the last time.
-    fn send(&mut self) {
+    pub(super) fn send(&mut self) {
         let bytes = std::mem::take(&mut self.client.sent);
         self.stream.write_all(&bytes).unwrap();
     }
 
-    fn frame(&mut self) -> Frame {
+    pub(super) fn frame(&mut self) -> Frame {
         let mut first = [0u8; 1];
         self.stream.read_exact(&mut first).unwrap();
         self.rest_of_frame(first[0])
     }
 
     /// The frame whose first byte is `first`.
-    fn rest_of_frame(&mut self, first: u8) -> Frame {
+    pub(super) fn rest_of_frame(&mut self, first: u8) -> Frame {
         let mut head = [first, 0, 0, 0, 0, 0, 0, 0, 0];
         self.stream.read_exact(&mut head[1..]).unwrap();
         let length = u32::from_be_bytes([0, head[0], head[1], head[2]]) as usize;
@@ -779,7 +825,7 @@ impl Wire {
     }
 
     /// The next frame, or none if nothing comes for a moment.
-    fn quiet_frame(&mut self) -> Option<Frame> {
+    pub(super) fn quiet_frame(&mut self) -> Option<Frame> {
         self.stream.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
         let mut first = [0u8; 1];
         let read = self.stream.read(&mut first);
@@ -792,7 +838,7 @@ impl Wire {
     }
 
     /// The response head of the next HEADERS frame, skipping what is not one.
-    fn status(&mut self, stream: u32) -> u16 {
+    pub(super) fn status(&mut self, stream: u32) -> u16 {
         loop {
             if let Frame::Headers { stream: s, block, .. } = self.frame() {
                 assert_eq!(s, stream);
@@ -909,6 +955,10 @@ impl Transport for Agreed {
     fn speaks_http2(&self, _stream: &crate::PlainStream) -> bool {
         self.0
     }
+
+    fn abandon(&self, stream: crate::PlainStream) {
+        crate::Plain.abandon(stream);
+    }
 }
 
 fn start_agreed(agreed: bool, router: Router<Handler>) -> std::net::SocketAddr {
@@ -975,4 +1025,166 @@ fn a_connection_that_agreed_on_http2_and_is_given_up_reads_the_last_frames_and_a
     let mut out = Vec::new();
     let end = stream.read_to_end(&mut out);
     assert!(end.is_ok() && !out.is_empty(), "{end:?} after {} bytes", out.len());
+}
+
+// ---------------------------------------------------------------------------
+// What one connection can make the server hold.
+// ---------------------------------------------------------------------------
+
+/// Counts what each thread holds, so that a test can ask for the most that a call held at once.
+#[cfg(panic = "unwind")]
+struct Counting;
+
+thread_local! {
+    static HELD: std::cell::Cell<(isize, isize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+fn held(change: isize) {
+    let _ = HELD.try_with(|cell| {
+        let (now, most) = cell.get();
+        cell.set((now + change, most.max(now + change)));
+    });
+}
+
+// SAFETY: every call goes to the system's allocator unchanged; the counting allocates nothing.
+#[cfg(panic = "unwind")]
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        held(layout.size() as isize);
+        // SAFETY: the caller keeps the contract of `alloc`, which is the same one.
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, at: *mut u8, layout: std::alloc::Layout) {
+        held(-(layout.size() as isize));
+        // SAFETY: `at` came from `alloc` above, with this layout.
+        unsafe { std::alloc::System.dealloc(at, layout) }
+    }
+}
+
+#[cfg(panic = "unwind")]
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+/// The most bytes that this thread held during `call`, over what it held before.
+fn most_held(call: impl FnOnce()) -> usize {
+    let before = HELD.with(|cell| {
+        let (now, _) = cell.get();
+        cell.set((now, now));
+        now
+    });
+    call();
+    HELD.with(|cell| (cell.get().1 - before) as usize)
+}
+
+/// Requests whose heads are small to send and large to hold: each names one large field many times.
+fn small_blocks_of_large_heads(client: &mut Client, first: u32, count: u32, reset: bool) {
+    // GET / over http, then `a: xxx...` (4000 bytes), which goes into the table as its newest entry.
+    let mut seed = vec![0x82, 0x86, 0x84, 0x40, 1, b'a', 0x7f, 0xa1, 30];
+    seed.extend([b'x'; 4000]);
+    let mut block = vec![0x82, 0x86, 0x84];
+    block.extend([0xbe; 15]);
+    for i in 0..count {
+        let stream = first + 2 * i;
+        let block = if i == 0 { seed.clone() } else { block.clone() };
+        client.frame(Frame::Headers { stream, end_stream: true, end_headers: true, priority: None, block });
+        if reset {
+            client.frame(Frame::RstStream { stream, code: ErrorCode::CANCEL });
+        }
+    }
+}
+
+/// A client that opens the window of stream 1 by one byte each time the server reads.
+struct Dribbles {
+    stalled: Stalled,
+}
+
+impl Read for Dribbles {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self.stalled.read(buf) {
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                let mut more = Vec::new();
+                frame::encode(&Frame::WindowUpdate { stream: 0, increment: 1 }, &mut more);
+                frame::encode(&Frame::WindowUpdate { stream: 1, increment: 1 }, &mut more);
+                buf[..more.len()].copy_from_slice(&more);
+                Ok(more.len())
+            }
+            other => other,
+        }
+    }
+}
+
+impl Write for Dribbles {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.stalled.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_client_that_opens_the_window_a_byte_at_a_time_ends_the_connection() {
+    let (_, router) = counted();
+    let mut client = Dribbles { stalled: Stalled::new(&Client::new().get(1, "/big").sent, PATIENCE) };
+    let never = AtomicBool::new(false);
+    let life = Life { stopping: &never, set_timeout: None, set_write_timeout: None, timeout: SHORT, peer: None, can_switch: false, prior_knowledge: true, reserve: None, reserve_tunnel: None, release_tunnel: None };
+    let start = Instant::now();
+    let error = run(&mut client, &router, &life).map(drop).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    assert!(start.elapsed() < WELL_UNDER, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_request_that_http_1_refuses_is_refused_over_http_2() {
+    let (calls, router) = counted();
+    let head = |host: Option<&'static str>, value: &'static str| {
+        let mut fields = vec![(":method", "GET"), (":scheme", "http"), (":path", "/hi")];
+        fields.extend(host.map(|host| (":authority", host)));
+        fields.push(("x-note", value));
+        fields
+    };
+    let bad = [
+        (Some("a"), "a\u{1}b"),
+        (Some("a"), "a\u{1b}[2Jb"),
+        (Some("a"), "a\u{7f}b"),
+        (Some("a:b:c"), "x"),
+        (Some("]"), "x"),
+        (Some("[::1"), "x"),
+        (Some("a:80:80"), "x"),
+        (None, "x"),
+    ];
+    let mut wrong = Vec::new();
+    for (host, value) in bad {
+        let out = Client::new().headers(1, &head(host, value), true).run(&router, usize::MAX);
+        if out.on(1).reset != Some(ErrorCode::PROTOCOL_ERROR) {
+            wrong.push((host, value));
+        }
+        let host = host.map(|host| format!("Host: {host}\r\n")).unwrap_or_default();
+        let mut one = Pipe { step: usize::MAX, input: Cursor::new(format!("GET /hi HTTP/1.1\r\n{host}X-Note: {value}\r\n\r\n").into_bytes()), output: Vec::new() };
+        let _ = handle(&mut one, &router);
+        assert!(one.output.starts_with(b"HTTP/1.1 400"), "{}", String::from_utf8_lossy(&one.output));
+    }
+    assert!(wrong.is_empty(), "taken: {wrong:?}");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    // What HTTP/1.1 takes is still taken.
+    for (host, value) in [("a:80", "a\tb"), ("[::1]:80", "x"), ("10.0.0.1", "x"), ("a:", "\u{e9}")] {
+        assert_eq!(Client::new().headers(1, &head(Some(host), value), true).answer(&router).on(1).text(), "hi");
+    }
+}
+
+#[cfg(panic = "unwind")]
+#[test]
+fn a_connection_that_waits_for_window_holds_no_more_for_what_the_client_goes_on_to_send() {
+    let (_, router) = counted();
+    let mut client = Client::new();
+    client.get(1, "/big");
+    small_blocks_of_large_heads(&mut client, 3, 3000, true);
+    let sent = client.sent.len();
+    let mut pipe = Pipe { step: usize::MAX, input: Cursor::new(client.sent), output: Vec::new() };
+    let most = most_held(|| {
+        let _ = handle(&mut pipe, &router);
+    });
+    println!("sent {sent} bytes, held at most {most}");
+    assert!(most < 8 << 20, "{sent} bytes sent made the server hold {most}");
 }

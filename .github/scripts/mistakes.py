@@ -9,7 +9,7 @@ MISTAKES.yaml has two maps keyed by the same lesson key:
 A ref is one of
   gate:PATH        a script or hook that exists in the tree
   lint:PATH        same
-  workflow:PATH    a workflow file that exists
+  workflow:PATH::NAME  a workflow file that exists and has a step or a job named NAME
   test:PATH::NAME  a test file that exists and contains NAME
   RT-..., OPT-...  a Redtest or Optimize id, kept as written
 
@@ -22,7 +22,9 @@ Checks (exit 1 on any problem):
     until someone fills it in, so a cited mistake is never forgotten.
 
   * no key is written twice in a map, and the keys of each map are in
-    alphabetical order.
+    alphabetical order;
+  * every value is one that any YAML reader accepts: text that holds ": " or
+    " #", or that starts with a sign YAML gives a meaning, is in quotes.
 
 Why the order: when every new lesson went to the end of its map, every two
 open pull requests that each added one conflicted in the same lines. In
@@ -52,6 +54,52 @@ TRAILER = re.compile(r"^Mistake:\s*([a-z0-9][a-z0-9-]*)\s*$", re.M)
 KEY = re.compile(r"^  ([a-z0-9][a-z0-9-]*):\s*$")
 FIELD = re.compile(r"^    ([a-z_]+):\s*(.*)$")
 ITEM = re.compile(r"^  - (.+)$")
+STEP = re.compile(r"^(?: {4}| {6}- | {8})name: (.+)$", re.M)  # of a job, of a step
+
+
+SINGLE = re.compile(r"'(?:[^']|'')*'")
+DOUBLE = re.compile(r'"(?:[^"\\]|\\.)*"')
+
+
+def unquote(value: str) -> str:
+    """The text of a YAML value written on one line."""
+    if SINGLE.fullmatch(value):
+        return value[1:-1].replace("''", "'")
+    if DOUBLE.fullmatch(value):
+        return re.sub(r"\\(.)", r"\1", value[1:-1])
+    return value
+
+
+def value_problem(value: str) -> str | None:
+    """Why a YAML reader would refuse or misread this one-line value."""
+    if SINGLE.fullmatch(value) or DOUBLE.fullmatch(value):
+        return None
+    if value[:1] in ("'", '"'):
+        return "its quotes do not close at its end"
+    if value[:1] == "[" and value[-1:] == "]":
+        value = value[1:-1].strip()
+    if value[:1] and value[0] in "&*!|>%@`{}[],#" or re.match(r"[-?:](\s|$)", value):
+        return f"it starts with {value[0]}"
+    if re.search(r":(\s|$)", value):
+        return "it holds a colon followed by a space"
+    if re.search(r"\s#", value):
+        return "it holds a # after a space"
+    return None
+
+
+def yaml_problems(text: str) -> list[str]:
+    """Each line of the two maps that is not plain YAML. This file was once
+    read only by the reader below, so nobody saw that others refused it."""
+    out: list[str] = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.startswith(" "):
+            continue
+        m = FIELD.match(line) or ITEM.match(line)
+        why = value_problem(m.group(m.lastindex).strip()) if m else None
+        if why:
+            out.append(f"line {n}: not valid YAML, {why}; put the value in single quotes "
+                       "and double each single quote inside it")
+    return out
 
 
 def parse(text: str) -> tuple[dict[str, list[str]], dict[str, dict[str, str]]]:
@@ -81,11 +129,11 @@ def parse(text: str) -> tuple[dict[str, list[str]], dict[str, dict[str, str]]]:
         if section == "enforcement":
             m = ITEM.match(line)
             if m:
-                enforcement[key].append(m.group(1).strip().strip("'\""))
+                enforcement[key].append(unquote(m.group(1).strip()))
         elif section == "lessons":
             m = FIELD.match(line)
             if m:
-                lessons[key][m.group(1)] = m.group(2).strip().strip("'\"")
+                lessons[key][m.group(1)] = unquote(m.group(2).strip())
     return enforcement, lessons
 
 
@@ -218,8 +266,18 @@ def resolve(ref: str, root: Path) -> str | None:
     if re.match(r"^(RT|OPT)-[A-Z0-9-]+$", ref):
         return None
     kind, _, rest = ref.partition(":")
-    if kind in ("gate", "lint", "workflow"):
+    if kind in ("gate", "lint"):
         return None if (root / rest).is_file() else f"{ref}: no such file"
+    if kind == "workflow":
+        # The file alone says nothing: the step that is the guard can go and the file stay.
+        path, _, name = rest.partition("::")
+        if not name:
+            return f"{ref}: a workflow ref is workflow:PATH::NAME, the name of the step or job that is the guard"
+        f = root / path
+        if not f.is_file():
+            return f"{ref}: no such file"
+        named = {unquote(n.strip()) for n in STEP.findall(f.read_text(encoding="utf-8"))}
+        return None if name in named else f"{ref}: {path} has no step or job named {name!r}"
     if kind == "test":
         path, sep, name = rest.partition("::")
         if not sep or not name:
@@ -289,7 +347,7 @@ def check(root: Path, rev_range: str | None, write_stubs: bool) -> list[str]:
             print(f"mistakes: added stub lessons for {', '.join(missing)}; fill them in", file=sys.stderr)
         elif missing:
             return [f"Mistake: {k} is cited by a commit but MISTAKES.yaml has no lesson (run with --add-stubs)" for k in missing]
-    problems: list[str] = order_problems(text)
+    problems: list[str] = order_problems(text) + yaml_problems(text)
     for k in sorted(set(enforcement) - set(lessons)):
         problems.append(f"{k}: in enforcement but has no lesson")
     for k in sorted(set(lessons) - set(enforcement)):

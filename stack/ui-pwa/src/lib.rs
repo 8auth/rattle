@@ -125,12 +125,12 @@ impl Manifest {
                         ("src".to_owned(), text(&icon.src)),
                         ("sizes".to_owned(), text(&icon.sizes)),
                         ("type".to_owned(), text(&icon.kind)),
-                    ])
+                    ].into())
                 })
                 .collect();
             entries.push(("icons".to_owned(), Value::Array(icons)));
         }
-        json::encode(&Value::Object(entries))
+        json::encode(&Value::Object(entries.into()))
     }
 }
 
@@ -183,7 +183,10 @@ pub fn worker(version: &str, files: &[String], shell: &str) -> String {
     let list = json::encode(&Value::Array(files.iter().map(|f| Value::String(format!("./{f}"))).collect()));
     format!(
         "// Written by ui-pwa (issue #352). Do not edit: it is written again with each version.\n\
-const CACHE = {cache};\n\
+const BASE = {prefix};\n\
+const SCOPE = self.registration.scope;\n\
+const PREFIX = BASE + SCOPE.length + \":\" + SCOPE + \"-\";\n\
+const CACHE = PREFIX + {version};\n\
 const FILES = {list};\n\
 const SHELL = {shell};\n\
 self.addEventListener(\"install\", (event) => {{\n\
@@ -192,7 +195,7 @@ self.addEventListener(\"install\", (event) => {{\n\
 }});\n\
 self.addEventListener(\"activate\", (event) => {{\n\
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys\n\
-    .filter((key) => key.startsWith({prefix}) && key !== CACHE)\n\
+    .filter((key) => key !== CACHE && key.startsWith(PREFIX))\n\
     .map((key) => caches.delete(key)))).then(() => self.clients.claim()));\n\
 }});\n\
 self.addEventListener(\"message\", (event) => {{\n\
@@ -213,7 +216,7 @@ self.addEventListener(\"fetch\", (event) => {{\n\
     }}\n\
   }}));\n\
 }});\n",
-        cache = quoted(&format!("{CACHE_PREFIX}{version}")),
+        version = quoted(version),
         shell = quoted(&format!("./{shell}")),
         prefix = quoted(CACHE_PREFIX),
     )
@@ -226,29 +229,36 @@ pub fn write(dir: &Path, manifest: &Manifest, shell: &str, files: &[&str]) -> Re
     if files.is_empty() {
         return Err(PwaError::NoFiles);
     }
-    let mut read: Vec<(String, Vec<u8>)> = Vec::new();
+    let manifest_text = manifest.to_json();
+    // The manifest is cached too, listed or not, and the bytes that are written here are part of the version.
+    let fresh = (MANIFEST.to_owned(), manifest_text.clone().into_bytes());
+    let mut cached: Vec<(String, Vec<u8>)> = Vec::new();
     for &path in files {
         if !plain_path(path) || path == WORKER {
             return Err(PwaError::BadPath { path: path.to_owned() });
         }
-        if read.iter().any(|(seen, _)| seen == path) {
+        if cached.iter().any(|(seen, _)| seen == path) {
             return Err(PwaError::Twice { path: path.to_owned() });
         }
-        let bytes = fs::read(dir.join(path)).map_err(|e| PwaError::Read { path: path.to_owned(), error: e.to_string() })?;
-        read.push((path.to_owned(), bytes));
+        if path == MANIFEST {
+            cached.push(fresh.clone());
+            continue;
+        }
+        let full = dir.join(path);
+        if fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(PwaError::BadPath { path: path.to_owned() });
+        }
+        let bytes = fs::read(&full).map_err(|e| PwaError::Read { path: path.to_owned(), error: e.to_string() })?;
+        cached.push((path.to_owned(), bytes));
     }
     if !files.contains(&shell) {
         return Err(PwaError::ShellNotListed { shell: shell.to_owned() });
     }
-    let manifest_text = manifest.to_json();
-    // The manifest is cached too, and its bytes are part of the version.
-    let mut versioned = read.clone();
-    versioned.push((MANIFEST.to_owned(), manifest_text.clone().into_bytes()));
-    let mut cached: Vec<String> = files.iter().map(|f| (*f).to_owned()).collect();
     if !files.contains(&MANIFEST) {
-        cached.push(MANIFEST.to_owned());
+        cached.push(fresh);
     }
-    let worker_text = worker(&version(&versioned), &cached, shell);
+    let names: Vec<String> = cached.iter().map(|(name, _)| name.clone()).collect();
+    let worker_text = worker(&version(&cached), &names, shell);
     let mut written = Vec::new();
     for (name, text) in [(MANIFEST, manifest_text), (WORKER, worker_text)] {
         let path = dir.join(name);
@@ -260,12 +270,23 @@ pub fn write(dir: &Path, manifest: &Manifest, shell: &str, files: &[&str]) -> Re
 
 /// Write `bytes` beside `path` and move them into place.
 fn put(path: &Path, bytes: &[u8]) -> Result<(), PwaError> {
+    use std::io::Write;
     let error = |e: std::io::Error| PwaError::Write { path: path.to_path_buf(), error: e.to_string() };
     let mut beside = path.as_os_str().to_owned();
     beside.push(".partial");
     let beside = PathBuf::from(beside);
-    fs::write(&beside, bytes).map_err(error)?;
-    fs::rename(&beside, path).map_err(|e| {
+    if let Ok(meta) = fs::symlink_metadata(&beside) {
+        if !meta.file_type().is_file() {
+            return Err(PwaError::BadPath { path: beside.to_string_lossy().into_owned() });
+        }
+        fs::remove_file(&beside).map_err(error)?;
+    }
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&beside).map_err(error)?;
+    let res = out.write_all(bytes).and_then(|()| out.sync_all()).and_then(|()| {
+        drop(out);
+        fs::rename(&beside, path)
+    });
+    res.map_err(|e| {
         let _ = fs::remove_file(&beside);
         error(e)
     })

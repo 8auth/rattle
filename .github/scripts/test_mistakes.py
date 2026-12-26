@@ -64,6 +64,21 @@ class MistakesTest(unittest.TestCase):
         r = Repo(GOOD.replace("::test_fast", "::test_renamed"))
         self.assertIn("slow-thing: test:tests/t.py::test_renamed: tests/t.py has no test_renamed", r.check())
 
+    def test_a_workflow_ref_names_a_step_or_a_job_that_is_there(self):
+        workflow = ("name: ci\non: push\njobs:\n  build:\n    name: the build\n    steps:\n"
+                    "      # name: Lint\n      - name: \"Links: all\"\n      - uses: x\n        name: Test\n")
+
+        def problems(ref):
+            r = Repo(GOOD.replace("gate:tools/guard.sh", ref))
+            (r.root / "w.yml").write_text(workflow)
+            return [p for p in r.check() if "workflow:" in p]
+        for name in ("the build", "Test"):
+            self.assertEqual(problems(f"workflow:w.yml::{name}"), [], name)
+        self.assertEqual(problems("'workflow:w.yml::Links: all'"), [])
+        # The step was deleted or renamed, or the ref names only the file: the lesson has no guard.
+        for ref in ("workflow:w.yml::Lint", "workflow:w.yml::ci", "workflow:w.yml", "workflow:gone.yml::Test"):
+            self.assertEqual(len(problems(ref)), 1, ref)
+
     def test_an_empty_cause_fails(self):
         r = Repo(GOOD.replace("    cause: it was slow\n", ""))
         self.assertIn("slow-thing: cause is missing", r.check())
@@ -141,6 +156,24 @@ class OrderTest(unittest.TestCase):
         enforcement, lessons = mistakes.parse((r.root / "MISTAKES.yaml").read_text())
         self.assertEqual(list(enforcement), ["a-thing", "m-thing", "z-thing"])
         self.assertEqual(list(lessons), ["a-thing", "m-thing", "z-thing"])
+
+    def test_text_another_yaml_reader_refuses_is_named(self):
+        for value, why in (("it broke: twice", "a colon followed by a space"),
+                           ("seen in PR #12", "a # after a space"),
+                           ("`x` was gone", "starts with `"),
+                           ("'it''s", "quotes do not close")):
+            with self.subTest(value=value):
+                text = GOOD.replace("cause: it was slow", f"cause: {value}")
+                self.assertTrue(any(why in p and p.startswith("line 8:") for p in Repo(text).check()))
+
+    def test_quoted_text_is_read_as_it_was_meant(self):
+        text = GOOD.replace("cause: it was slow", "cause: 'it''s slow: see #12'")
+        self.assertEqual(Repo(text).check(), [])
+        self.assertEqual(mistakes.parse(text)[1]["slow-thing"]["cause"], "it's slow: see #12")
+
+    def test_the_real_file_is_plain_yaml(self):
+        real = (Path(__file__).resolve().parents[2] / "MISTAKES.yaml").read_text(encoding="utf-8")
+        self.assertEqual(mistakes.yaml_problems(real), [])
 
     def test_the_real_file_is_in_order(self):
         real = Path(__file__).resolve().parents[2] / "MISTAKES.yaml"

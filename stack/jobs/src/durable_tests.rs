@@ -430,6 +430,35 @@ fn a_queue_left_by_a_dead_process_can_be_opened() {
 }
 
 #[test]
+fn a_refused_queue_keeps_no_lock_while_children_start() {
+    let dir = tempdir("refused-lock");
+    let path = dir.join("queue.log");
+    std::fs::write(&path, mark_record(5, 1)).unwrap();
+    let starting = std::sync::atomic::AtomicBool::new(true);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for _ in 0..200 {
+                std::process::Command::new(std::env::current_exe().unwrap())
+                    .arg("--list")
+                    .stdout(std::process::Stdio::null())
+                    .status()
+                    .unwrap();
+            }
+            starting.store(false, Ordering::Relaxed);
+        });
+        let mut locked = 0;
+        while starting.load(Ordering::Relaxed) {
+            match Durable::open(&path) {
+                Err(Error::Corrupt) => {}
+                Err(Error::Locked) => locked += 1,
+                other => panic!("neither corrupt nor locked: {:?}", other.err()),
+            }
+        }
+        assert_eq!(locked, 0, "a refused open left the lock behind");
+    });
+}
+
+#[test]
 fn a_released_job_is_taken_again_without_a_failure() {
     let dir = tempdir("release-taken");
     let path = dir.join("queue.log");
@@ -501,4 +530,27 @@ fn a_long_tail_of_zeros_is_cut_off() {
     // One byte that is not zero, however far, is damage.
     std::fs::write(&path, [record, zeros, vec![1]].concat()).unwrap();
     assert!(matches!(Durable::open(&path), Err(Error::Corrupt)));
+}
+
+#[cfg(unix)]
+#[test]
+fn compaction_does_not_follow_a_symlink() {
+    let dir = tempdir("compact-link");
+    let path = dir.join("queue.log");
+    let mut q = Durable::open(&path).unwrap();
+    q.enqueue("a", b"1", 1).unwrap();
+    let other = dir.join("other");
+    std::fs::write(&other, b"precious").unwrap();
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".compact");
+    let tmp = PathBuf::from(name);
+    std::os::unix::fs::symlink(&other, &tmp).unwrap();
+    assert!(q.compact().is_err());
+    assert_eq!(std::fs::read(&other).unwrap(), b"precious");
+    // The queue still works, and compacts once the link is gone.
+    q.enqueue("b", b"2", 1).unwrap();
+    std::fs::remove_file(&tmp).unwrap();
+    q.compact().unwrap();
+    drop(q);
+    assert_eq!(Durable::open(&path).unwrap().pending(), 2);
 }
