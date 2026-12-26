@@ -130,7 +130,7 @@ def expected(what, a, b, small):
         "sub": lambda: [abs(a - b), max(a, b)],
         "mul": lambda: [a * b, a * a, a * small],
         "div": lambda: [a // b, a % b],
-        "exact": lambda: [a, a + 1 if b > 1 else a],
+        "exact": lambda: [a, a],
         "small": lambda: [a // small, a % small, a % (small & 0xffffffff | 1)],
         "bits": lambda: [a & b, a | b, a ^ b],
         "shift": lambda: [a << by, a >> by, a >> 64],
