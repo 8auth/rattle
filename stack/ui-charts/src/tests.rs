@@ -1,6 +1,7 @@
 //! Each chart is read twice: its drawing by the parts and their places, and
 //! its table through `ui::a11y`, the tree a screen reader gets.
 
+mod area;
 mod bar;
 mod histogram;
 mod line;
