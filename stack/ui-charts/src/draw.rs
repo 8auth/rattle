@@ -57,6 +57,14 @@ pub(crate) fn mark(series: usize, x: f64, y: f64) -> Result<Element, BuildError>
     el("path", &attrs, Vec::new())
 }
 
+/// A small mark for a sparkline.
+pub(crate) fn spark_mark(series: usize, x: f64, y: f64) -> Result<Element, BuildError> {
+    let shape = ["M-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z", "M-2 -2H2V2H-2z", "M0 -3L3 2H-3z", "M0 -3L3 0L0 3L-3 0z"];
+    let place = format!("translate({} {})", num(x), num(y));
+    let attrs = [("data-part", "mark"), ("d", shape[series % 4]), ("transform", &place), ("fill", "currentColor")];
+    el("path", &attrs, Vec::new())
+}
+
 fn hatch_id(id: &str, series: usize) -> String {
     let mut safe = String::with_capacity(id.len());
     for &b in id.as_bytes() {

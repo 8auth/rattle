@@ -47,6 +47,14 @@ pub struct Words<'a> {
     pub share: &'a str,
     /// Said where there is no number: "No data".
     pub missing: &'a str,
+    /// The first number in a sparkline: "First".
+    pub first: &'a str,
+    /// The last number in a sparkline: "Last".
+    pub last: &'a str,
+    /// The lowest number in a sparkline: "Lowest".
+    pub lowest: &'a str,
+    /// The highest number in a sparkline: "Highest".
+    pub highest: &'a str,
 }
 
 /// The data of a chart: a label for each place, and one or more series with

@@ -22,6 +22,10 @@ fn words() -> Words<'static> {
         label: "Month",
         share: "Share",
         missing: "No data",
+        first: "first",
+        last: "last",
+        lowest: "lowest",
+        highest: "highest",
     }
 }
 

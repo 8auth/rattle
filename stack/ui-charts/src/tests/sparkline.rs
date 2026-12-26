@@ -9,7 +9,7 @@ fn a_sparkline_is_a_small_line_without_axes() {
     assert_eq!(attrs(&chart, "mark", "transform"), marks);
     assert!(texts(&chart, "number").is_empty());
     // The label says the first, last, lowest and highest number.
-    assert_eq!(texts(&chart, "label"), ["1 4 1 4"]);
+    assert_eq!(texts(&chart, "label"), ["first 1, last 4, lowest 1, highest 4"]);
     assert!(texts(&chart, "missing").is_empty());
 }
 
@@ -44,7 +44,7 @@ fn a_sparkline_uses_only_the_first_series() {
         .sparkline(&words())
         .unwrap();
     // The label describes the first series, not a mix of series.
-    assert_eq!(texts(&chart, "label"), ["1 4 1 4"]);
+    assert_eq!(texts(&chart, "label"), ["first 1, last 4, lowest 1, highest 4"]);
     // Only the first series is drawn.
     assert_eq!(attrs(&chart, "series", "data-series"), ["0"]);
 }
@@ -52,7 +52,7 @@ fn a_sparkline_uses_only_the_first_series() {
 #[test]
 fn the_sparkline_label_is_outside_the_drawing() {
     let chart = months(&[[Some(1.0), Some(3.0), None, Some(4.0)]]).sparkline(&words()).unwrap();
-    assert_eq!(texts(&chart, "label"), ["1 4 1 4"]);
+    assert_eq!(texts(&chart, "label"), ["first 1, last 4, lowest 1, highest 4"]);
     let drawing = &super::parts(&chart, "drawing")[0];
     fn has_label(node: &ui::element::Node) -> bool {
         node.attrs().iter().any(|(name, value)| name == "data-part" && value == "label")

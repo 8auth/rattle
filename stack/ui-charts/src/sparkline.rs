@@ -2,7 +2,7 @@
 //! shows how it got there. The scale goes from about the lowest number to
 //! the highest, not from zero, as in a line chart.
 
-use crate::draw::{el, line, mark, num, series, words_at, Plot};
+use crate::draw::{el, line, num, series, spark_mark, Plot};
 use crate::scale::Scale;
 use crate::{Chart, Words};
 use ui::element::{BuildError, Element};
@@ -19,23 +19,26 @@ impl Chart {
         let plot = Plot::tight(self, Scale::of(known.iter().copied(), false));
         let mut drawing = Vec::new();
         let mut summary = None;
+        let mut empty = None;
         if known.is_empty() {
-            drawing.push(words_at("missing", width as f64 / 2.0, height as f64 / 2.0, "middle", words.missing)?);
+            empty = Some(words.missing.to_string());
         } else {
             // The label says the first, last, lowest and highest number.
             let (first, last) = (known[0], *known.last().unwrap());
             let (lowest, highest) = known.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
                 (low.min(*value), high.max(*value))
             });
-            summary = Some(
-                [
-                    (words.number)(first),
-                    (words.number)(last),
-                    (words.number)(lowest),
-                    (words.number)(highest),
-                ]
-                .join(" "),
-            );
+            summary = Some(format!(
+                "{} {}, {} {}, {} {}, {} {}",
+                words.first,
+                (words.number)(first),
+                words.last,
+                (words.number)(last),
+                words.lowest,
+                (words.number)(lowest),
+                words.highest,
+                (words.number)(highest),
+            ));
         }
         if let Some(data) = data {
             let mut path = String::new();
@@ -45,7 +48,7 @@ impl Chart {
                 if let Some(value) = value {
                     let (x, y) = (plot.x(place), plot.y(*value));
                     path += &format!("{}{} {}", if joined { "L" } else { "M" }, num(x), num(y));
-                    marks.push(mark(0, x, y)?);
+                    marks.push(spark_mark(0, x, y)?);
                 }
                 joined = value.is_some();
             }
@@ -57,6 +60,9 @@ impl Chart {
         let svg = el("svg", &[("data-part", "drawing"), ("viewBox", &view_box), ("aria-hidden", "true")], drawing)?;
         let title = el("figcaption", &[("data-part", "title")], vec![Element::text(&self.title)])?;
         let mut parts = vec![title, svg];
+        if let Some(text) = empty {
+            parts.push(el("p", &[("data-part", "missing")], vec![Element::text(&text)])?);
+        }
         if let Some(text) = summary {
             parts.push(el("p", &[("data-part", "label"), ("style", crate::UNSEEN)], vec![Element::text(&text)])?);
         }

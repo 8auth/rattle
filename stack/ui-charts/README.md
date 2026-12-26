@@ -13,6 +13,10 @@ let words = Words {
     label: "Month",
     share: "Share",
     missing: "No data",
+    first: "First",
+    last: "Last",
+    lowest: "Lowest",
+    highest: "Highest",
 };
 let chart = Chart::new("sales", "Sales", &["Jan", "Feb", "Mar"])
     .series("Tea", &[Some(3.0), None, Some(5.0)])
