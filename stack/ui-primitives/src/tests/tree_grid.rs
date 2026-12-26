@@ -3,7 +3,6 @@ use crate::tree_grid::{Error, Focus, Reply, Row, TreeGrid};
 use crate::Key;
 use ui::a11y::{focus_order, tree, Role};
 use ui::element::{Element, Node};
-use ui::i18n::TextDirection;
 
 fn file(name: &str, size: &str, date: &str, inside: Vec<Row>) -> Row {
     Row::new(name, vec![Element::text(name), Element::text(size), Element::text(date)], inside)
@@ -240,17 +239,15 @@ fn element_content_keeps_names_but_not_extra_stops() {
     check_stop(&grid);
 }
 
-#[test]
-fn horizontal_keys_follow_reading_direction() {
+pub(super) fn horizontal_keys_follow_reading_direction(on: Key, back: Key) {
     let mut grid = files();
-    let direction = TextDirection::RightToLeft;
-    grid.key(Key::Left.in_direction(direction));
+    grid.key(on);
     assert!(grid.is_open(0));
-    assert_eq!(grid.key(Key::Left.in_direction(direction)), go(cell(0, 0)));
-    assert_eq!(grid.key(Key::Left.in_direction(direction)), go(cell(0, 1)));
-    assert_eq!(grid.key(Key::Right.in_direction(direction)), go(cell(0, 0)));
-    assert_eq!(grid.key(Key::Right.in_direction(direction)), go(Focus::Row(0)));
-    grid.key(Key::Right.in_direction(direction));
+    assert_eq!(grid.key(on), go(cell(0, 0)));
+    assert_eq!(grid.key(on), go(cell(0, 1)));
+    assert_eq!(grid.key(back), go(cell(0, 0)));
+    assert_eq!(grid.key(back), go(Focus::Row(0)));
+    grid.key(back);
     assert!(!grid.is_open(0));
     check_stop(&grid);
 }
