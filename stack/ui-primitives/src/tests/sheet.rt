@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::{attr, node, nodes, text, with_role};
 use crate::sheet::{Edge, Sheet};
 use crate::Key;
