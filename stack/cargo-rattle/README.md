@@ -357,7 +357,7 @@ Nothing was sent.
    upload is what `publish` checked.
 3. `cargo rattle publish --submit` (same arguments) asks the URL for the archive,
    refuses if the bytes are not the ones it hashed, and then, with your own `gh`
-   login, forks the index, adds the line on a branch and opens the pull request.
+   login, forks the index, creates a branch, writes the records and opens the pull request.
    It prints those four steps before it takes the first. The validation workflow
    reports its verdict, and a maintainer reviews and merges by hand. You can also add the
    printed records to the named file and open the pull request yourself.

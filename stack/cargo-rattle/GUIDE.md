@@ -249,7 +249,7 @@ The index is a Git repository, `openrattleorg/crates-index`, with one JSON Lines
 
    It needs a license (`--license`, or `license` in `rattle.toml`). `--description` and `--repository` are optional. `publish` also takes a `.zip` that `pack` made, or the URL of an uploaded archive. It learns your numeric GitHub id from `gh api user`, a read. Give `--owner ID=LOGIN` to work without `gh`. `--index FOLDER` checks against a checkout of the index.
 
-3. **Send it.** The same command with `--submit` asks the URL for the archive, refuses if the bytes differ from the ones it hashed, and then, with your own `gh` login, forks the index, adds the line on a branch and opens the pull request. It prints those four steps before it takes the first. Or add the printed lines to the printed file yourself.
+3. **Send it.** The same command with `--submit` asks the URL for the archive and refuses if the bytes differ from the ones it hashed. With your own `gh` login, it forks the index, creates a branch, writes the records and opens the pull request. It prints those four steps before it takes the first. You can also add the printed records to the named file yourself.
 
 4. **Yank a bad version.** A yank is a new line, since no line of the index is ever changed. Locks that name the version keep building; `add` and `update` skip it:
 
