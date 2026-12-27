@@ -16,7 +16,10 @@ const LONGEST_WAIT: Duration = Duration::from_secs(86_400);
 
 type Task = Box<dyn FnMut(u32) -> Result<(), String> + Send>;
 
-/// A job: build it with `Job::new`, then set `tries` and `backoff`.
+/// A job: build it with `Job::new`, then set `tries` and `backoff`. The
+/// job's function may be a plain function returning `Result<(), String>`
+/// or an async function returning a future of that type; both are run the
+/// same way, with retries, backoff and shutdown working as for plain jobs.
 pub struct Job {
     name: String,
     task: Task,
@@ -29,6 +32,37 @@ impl Job {
     /// set.
     pub fn new(name: &str, task: impl FnMut(u32) -> Result<(), String> + Send + 'static) -> Job {
         Job { name: name.to_string(), task: Box::new(task), tries: 1, backoff: Duration::from_secs(1) }
+    }
+
+    /// A job whose function is async: it returns a future that is run to
+    /// its end on the worker thread through the runtime. Retries, backoff,
+    /// shutdown and left-behind names work as for a plain job.
+    pub fn new_async<Fut, F>(name: &str, task: F) -> Job
+    where
+        F: FnMut(u32) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let mut task = task;
+        let wrapped = move |try_number: u32| -> Result<(), String> {
+            let future = task(try_number);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime::block_on(future)))
+                .unwrap_or_else(|panic| {
+                    let text = panic.downcast_ref::<&str>().map(|s| s.to_string())
+                        .or_else(|| panic.downcast_ref::<String>().cloned());
+                    Err(format!("panicked: {}", text.unwrap_or_default()))
+                })
+        };
+        Job { name: name.to_string(), task: Box::new(wrapped), tries: 1, backoff: Duration::from_secs(1) }
+    }
+
+    /// The same as `new_async`, for callers that name the constructor
+    /// after the function.
+    pub fn async_new<Fut, F>(name: &str, task: F) -> Job
+    where
+        F: FnMut(u32) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
+    {
+        Job::new_async(name, task)
     }
 
     /// At most `tries` runs in all (at least 1).
