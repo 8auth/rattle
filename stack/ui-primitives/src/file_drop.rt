@@ -4,6 +4,8 @@
 //! count and size limits are checked and a clear message says what is
 //! wrong. Chosen files stay in a list, each with a remove button.
 
+#![dialect(Rust)]
+
 use crate::part::Part;
 use ui::element::{BuildError, Element};
 

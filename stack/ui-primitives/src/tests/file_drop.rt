@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::{attr, nodes, with_role};
 use crate::file_drop::{File, FileDrop};
 use ui::a11y::{focus_order, Role};
