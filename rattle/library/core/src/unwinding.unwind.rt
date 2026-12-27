@@ -9,6 +9,8 @@
 use crate::intrinsics;
 use crate::sync::atomic::AtomicUsize;
 
+pub use crate::panicking::ending::{Handler, set_handler};
+
 /// It is 0 unless a panic is unwinding. Then it is a pointer to the panic's payload, whose type `std` knows.
 #[thread_local]
 static WORD: AtomicUsize;
@@ -87,7 +89,7 @@ impl Drop for Suspended {
 #[partial]
 pub fn end_program() {
     take();
-    crate::panicking::abort("panic in a function that cannot unwind")
+    crate::panicking::ending::end_program("panic in a function that cannot unwind")
 }
 
 /// Gives the pointer to the payload if the function panics.

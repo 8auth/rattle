@@ -4,15 +4,19 @@
 //! Catching a panic.
 
 use crate::boxed::Box;
-use crate::panic::UnwindSafe;
+use crate::panic::{Location, UnwindSafe, report};
+use crate::string::String;
 use core::any::Any;
-use core::unwinding;
+use core::marker::PhantomData;
+use core::panicking::LocationText;
+use core::{slice, str, unwinding};
 
 /// Gives the panic's payload if `f` panics.
 #[partial]
 pub fn catch_unwind<F: FnOnce() -> R + UnwindSafe, R>(f: F) -> Result<R, Box<dyn Any + Drop + Send>>
     requires { F-FnOnce.pre f tt }
 {
+    reach_core();
     match unwinding::attempt(f) {
         Ok(value) => Ok(value),
         Err(word) => {

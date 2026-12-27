@@ -4,7 +4,8 @@
 
 # Checks that a panic unwinds in a build with `--panic unwind`: each function drops what it holds, and `catch_unwind` or
 # the end of `main` or of a thread stops it. Whoever joins that thread, or takes a lock that it held, hears of it, and
-# what a closure was to make once is still to be made. This builds the standard library from its sources and runs the
+# what a closure was to make once is still to be made. A panic of the library's own, such as an overflow's, unwinds
+# like any other. This builds the standard library from its sources and runs the
 # program, so it needs a sandbox.
 set -euo pipefail
 
@@ -342,6 +343,70 @@ fn once_steps() -> u8 {
     0
 }
 
+/// Each is a panic of the library's own, or of an operator.
+#[inline(never)]
+fn fails_in_place(way: u32, numbers: &[i32], zero: i32) -> i32 {
+    let cell = RefCell::new(zero);
+    match way {
+        0 => i32::MAX + zero + 1,
+        1 => numbers[numbers.len()],
+        2 => 7 / zero,
+        3 => 1 << (zero + 32),
+        4 => -(i32::MIN + zero),
+        5 => {
+            let _held = cell.borrow_mut();
+            let second = *cell.borrow();
+            second
+        }
+        6 => numbers.get(9).copied().unwrap(),
+        _ => {
+            let mut sum = i32::MAX;
+            sum += zero + 1;
+            sum
+        }
+    }
+}
+
+fn core_steps() -> u8 {
+    let texts = [
+        "attempt to add with overflow",
+        "index out of bounds: the len is 2 but the index is 2",
+        "attempt to divide by zero",
+        "attempt to shift left with overflow",
+        "attempt to negate with overflow",
+        "RefCell already mutably borrowed",
+        "called `Option::unwrap()` on a `None` value",
+        "attempt to add with overflow",
+    ];
+    let log = RefCell::new(String::new());
+    for (way, text) in texts.iter().enumerate() {
+        let result = caught(|| {
+            let _note = Note(&log, 'c');
+            fails_in_place(way as u32, &[1, 2], 0)
+        });
+        if !result.err().unwrap_or_default().starts_with(text) {
+            return 61 + way as u8;
+        }
+    }
+    if log.take() != "cccccccc" {
+        return 69;
+    }
+
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    std::panic::set_hook(Box::new(|_| {
+        RUNS.fetch_add(1, Ordering::Relaxed);
+    }));
+    let result = caught(|| fails_in_place(0, &[], 0));
+    drop(std::panic::take_hook());
+    if result.is_ok() || RUNS.load(Ordering::Relaxed) != 1 {
+        return 70;
+    }
+    if thread::spawn(|| fails_in_place(2, &[], 0)).join().is_ok() {
+        return 71;
+    }
+    0
+}
+
 struct Says(&'static str);
 
 impl Drop for Says {
@@ -368,6 +433,9 @@ fn main() -> std::process::ExitCode {
         Some("main") => {
             fails("main");
         }
+        Some("overflow") => {
+            fails_in_place(0, &[], 0);
+        }
         Some("destructor") => {
             let _ = caught(|| drop(Fails));
         }
@@ -375,7 +443,7 @@ fn main() -> std::process::ExitCode {
             let _ = caught(|| for_c());
         }
         _ => {
-            let wrong = [steps(), thread_steps(), lock_steps(), once_steps()];
+            let wrong = [steps(), thread_steps(), lock_steps(), once_steps(), core_steps()];
             return std::process::ExitCode::from(wrong.into_iter().find(|step| *step != 0).unwrap_or(0));
         }
     }
@@ -402,6 +470,13 @@ for level in --baseline ""; do
     [[ $status == 101 && $(cat output) == "main is left" ]] \
         || { echo "$app: a panic that leaves main gives $status and"; cat output errors; exit 1; }
     grep -q "failed: main" errors || { echo "$app: the panic has no message"; exit 1; }
+
+    # So does an overflow that nothing can catch.
+    status=0
+    "./$app" overflow > output 2> errors || status=$?
+    [[ $status == 101 && $(cat output) == "main is left" ]] \
+        || { echo "$app: an overflow that leaves main gives $status and"; cat output errors; exit 1; }
+    grep -q "add with overflow" errors || { echo "$app: the overflow has no message"; exit 1; }
 
     # A panic may leave neither of these, so the program is aborted.
     for case in destructor extern; do
