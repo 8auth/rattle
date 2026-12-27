@@ -502,9 +502,10 @@ CONTROLS = [
      "CARGO = (",
      "test_source_language", ("test_a_crate_that_rattle_would_never_build_is_refused", "test_a_module_with_two_files_is_refused", "test_a_new_cargo_crate_is_refused_and_upstreams_are_not", "test_a_rust_file_in_a_new_place_is_refused", "test_a_rust_file_that_nothing_builds_is_refused", "test_cargo_never_builds_the_stack", "test_upstreams_rust_and_the_stack_of_today_pass")),
     # A crate that Rattle never builds passes.
-    ("scripts/source_language.py", "if rest in ROOTS and crate not in built:",
+    ("scripts/source_language.py", "if rest in ROOTS and crate not in built and crate not in PROVED_ALONE:",
      "if rest in ROOTS and not crate:",
-     "test_source_language", "test_a_crate_that_rattle_would_never_build_is_refused"),
+     "test_source_language", ("test_a_crate_that_rattle_would_never_build_is_refused",
+                              "test_a_crate_whose_root_is_rattle_has_to_be_built_too")),
     # A Rust file that nothing builds passes.
     ("scripts/source_language.py", "if f.endswith(\".rs\") and name != \"build.rs\" and not rest",
      "if not f and not rest",
