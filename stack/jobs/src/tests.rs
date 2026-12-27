@@ -301,10 +301,13 @@ fn a_reboot_task_runs_beside_ordinary_tasks() {
     // First due runs the reboot task; the ordinary task follows its own time.
     let first = names(scheduler.due(start));
     assert!(first.contains(&"reboot".to_string()));
-    // Later calls never run the reboot task again.
+    // Later calls never run the reboot task again; the ordinary task still runs.
     for t in [start + 60, start + 120, start + 300] {
         let ran = names(scheduler.due(t));
         assert!(!ran.contains(&"reboot".to_string()), "reboot ran again at {t}");
+        if t == start + 300 {
+            assert!(ran.contains(&"five".to_string()), "five did not run at {t}");
+        }
     }
 }
 

@@ -47,7 +47,9 @@ impl Scheduler {
         self.last_now = Some(self.last_now.map_or(now, |last| last.max(now)));
     }
 
-    /// The soonest time a task is due, if any task has one.
+    /// The soonest time a task is due, if any task has one. A pending
+    /// `@reboot` task has no scheduled time, so it is not included; call
+    /// `due()` to run it.
     pub fn next(&self) -> Option<i64> {
         self.entries
             .iter()
