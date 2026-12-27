@@ -30,8 +30,9 @@ impl Chart {
         let y = Scale::of(self.numbers(), false);
         let plot = Plot::new(self, y);
         let range = time_range(&pairs);
-        let ticks = range.map(|(first, last)| time_ticks(first, last)).unwrap_or_default();
-        let mut drawing = axis(&plot, self, words, &ticks, range)?;
+        let step = range.map(|(first, last)| pick_step((last - first).max(1))).unwrap_or(Step::Seconds(86_400));
+        let ticks = range.map(|(first, last)| time_ticks(first, last, step)).unwrap_or_default();
+        let mut drawing = axis(&plot, self, words, &ticks, range, step)?;
         for (at, data) in self.series.iter().enumerate() {
             let mut path = String::new();
             let mut marks = Vec::new();
@@ -86,6 +87,7 @@ fn axis(
     words: &Words,
     ticks: &[i64],
     range: Option<(i64, i64)>,
+    step: Step,
 ) -> Result<Vec<Element>, BuildError> {
     let mut parts = Vec::new();
     for tick in plot.scale.ticks() {
@@ -104,7 +106,7 @@ fn axis(
             if x < plot.left - 1.0 || x > plot.width - plot.edge + 1.0 {
                 continue;
             }
-            parts.push(words_at("label", x, plot.height - 8.0, "middle", &time_label(tick, first, last))?);
+            parts.push(words_at("label", x, plot.height - 8.0, "middle", &time_label(tick, step))?);
         }
     }
     if chart.numbers().next().is_none() {
@@ -120,9 +122,8 @@ enum Step {
     Years(i32),
 }
 
-fn time_ticks(first: i64, last: i64) -> Vec<i64> {
+fn time_ticks(first: i64, last: i64, step: Step) -> Vec<i64> {
     let span = (last - first).max(1);
-    let step = pick_step(span);
     let start = floor_step(first, step);
     let mut out = Vec::new();
     let mut current = start;
@@ -232,21 +233,23 @@ fn date_unix(year: i64, month: u32, day: u32) -> i64 {
     }
 }
 
-fn time_label(time: i64, first: i64, last: i64) -> String {
-    let span = (last - first).max(0);
+fn time_label(time: i64, step: Step) -> String {
     let dt = DateTime::from_unix(time, 0, Offset::UTC);
     let Some(dt) = dt else {
         return format!("{time}");
     };
     let (year, month, day) = (dt.date().year(), dt.date().month(), dt.date().day());
-    let (hour, minute, _) = dt.time();
-    if span < 86_400 {
-        format!("{hour:02}:{minute:02}")
-    } else if span < 86_400 * 120 {
-        format!("{year:04}-{month:02}-{day:02}")
-    } else if span < 86_400 * 800 {
-        format!("{year:04}-{month:02}")
-    } else {
-        format!("{year:04}")
+    let (hour, minute, second) = dt.time();
+    match step {
+        Step::Seconds(s) if s < 86_400 => {
+            if hour == 0 && minute == 0 && second == 0 {
+                format!("{year:04}-{month:02}-{day:02}")
+            } else {
+                format!("{hour:02}:{minute:02}")
+            }
+        }
+        Step::Seconds(_) => format!("{year:04}-{month:02}-{day:02}"),
+        Step::Months(_) => format!("{year:04}-{month:02}"),
+        Step::Years(_) => format!("{year:04}"),
     }
 }
