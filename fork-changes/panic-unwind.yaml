@@ -61,6 +61,7 @@ files:
   - {"path": "rattle/library/third_party/rust/alloc/src/vec/removing.rt", "change": "edited", "why": "`replace_with` is a module of its own, which an unwinding build replaces (#1162)"}
   - {"path": "rattle/library/third_party/rust/alloc/src/vec.rt", "change": "edited", "why": "`replace_with` is a module of its own, which an unwinding build replaces (#1162)"}
   - {"path": "rattle/library/alloc/proofs/Lib.antt", "change": "edited", "why": "`replace_with` is a module of its own, which an unwinding build replaces (#1162)"}
+  - {"path": "rattle/library/alloc/specs/Allows.antt", "change": "edited", "why": "`replace_with` is a module of its own, which an unwinding build replaces (#1162)"}
   - {"path": "rattle/library/alloc/proofs/Vec/Casting.antt", "change": "edited", "why": "`replace_with` is a module of its own, which an unwinding build replaces (#1162)"}
   - {"path": "rattle/library/std/src/collections/btree_map/row.rt", "change": "edited", "why": "A panic in the caller's closure or comparison ends an unwinding process while a row is taken apart (#1162)"}
   - {"path": "rattle/library/std/src/collections/hash_map/growing.rt", "change": "edited", "why": "A panic in a hash ends an unwinding process while the table is spread (#1162)"}
