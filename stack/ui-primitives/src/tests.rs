@@ -34,6 +34,7 @@ mod scroll_area;
 mod search_field;
 mod select;
 mod separator;
+mod sheet;
 mod sidebar;
 mod slider;
 mod switch;
