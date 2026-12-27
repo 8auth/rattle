@@ -1,11 +1,11 @@
 # ui-charts
 
-Line, bar, pie, histogram and area charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram, area and sparkline charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
 ```rust
-use ui_charts::{Chart, Words};
+use ui_charts::{Chart, SparklineWords, Words};
 
 let words = Words {
     number: &|number| format!("{number}"),
@@ -22,6 +22,8 @@ let bars = chart.bar(&words)?;
 let ranges = Words { label: "Range", ..words };
 let histogram = chart.histogram(&ranges)?;
 let areas = chart.area(&words)?;
+let spark = SparklineWords { first: "First", last: "Last", lowest: "Lowest", highest: "Highest" };
+let sparkline = chart.sparkline(&words, &spark)?;
 ```
 
 ## What it does
@@ -35,6 +37,7 @@ let areas = chart.area(&words)?;
 | [`src/pie.rs`](src/pie.rs) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
 | [`src/area.rs`](src/area.rs) | Filled areas under a line, down to zero; a missing value leaves a gap |
+| [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
 

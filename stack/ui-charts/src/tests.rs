@@ -7,6 +7,7 @@ mod histogram;
 mod line;
 mod pie;
 mod scale;
+mod sparkline;
 mod table;
 
 use crate::{Chart, Words};
@@ -16,13 +17,7 @@ static NUMBER: fn(f64) -> String = |number| format!("{number}");
 static PERCENT: fn(f64) -> String = |share| format!("{}%", (share * 100.0).round());
 
 fn words() -> Words<'static> {
-    Words {
-        number: &NUMBER,
-        percent: &PERCENT,
-        label: "Month",
-        share: "Share",
-        missing: "No data",
-    }
+    Words { number: &NUMBER, percent: &PERCENT, label: "Month", share: "Share", missing: "No data" }
 }
 
 /// Four months, with these numbers for each series.
