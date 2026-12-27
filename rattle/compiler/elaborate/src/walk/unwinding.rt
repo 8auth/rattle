@@ -156,6 +156,12 @@ impl Walk<'_> {
         let Some(item) = self.cx.types.find(id) else {
             return false;
         };
+        let path = item.path().as_str();
+        // These take a value apart for a pattern and never panic. The names that the pattern has bound so far aren't
+        // released by a panic yet.
+        if path.starts_with("core::patterns::") || path.starts_with("core::slice::patterns::") {
+            return false;
+        }
         matches!(
             item.kind(),
             ItemKind::Function(it) if matches!(
