@@ -16335,6 +16335,9 @@ def failures(log):
 # stops answering and its log is lost, so nobody learns which bug it was.
 MOST_MEMORY = 3 << 30
 MOST_SECONDS = 600
+# How long one test may take. rattle.sh gives it 60 seconds, which some tests of the server wait themselves before they
+# say what is wrong. Such a test is stopped just before its verdict, on any machine and at every try.
+TEST_SECONDS = 240
 
 
 class TooMuchMemory(Exception):
@@ -16408,7 +16411,8 @@ def run(control, work, clean, package):
             try:
                 log = output_of(
                     [os.path.join(work, "rattle.sh"), package, crate],
-                    dict(os.environ, STACK_OUT=out, STACK_REUSE=clean, STACK_DIRTY=path.split("/")[0]))
+                    dict(os.environ, STACK_OUT=out, STACK_REUSE=clean, STACK_DIRTY=path.split("/")[0],
+                         STACK_TEST_TIMEOUT=str(TEST_SECONDS)))
                 break
             except TooMuchMemory:
                 return "errored: the tests took more than %d GB of memory" % (MOST_MEMORY >> 30)

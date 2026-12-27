@@ -323,6 +323,17 @@ class RunPassesTheChangedFolder(unittest.TestCase):
         self.assertEqual(seen["env"]["STACK_DIRTY"], "ui")
         self.assertEqual(seen["env"]["STACK_REUSE"], "/clean")
 
+    def test_a_test_may_outlast_the_longest_wait_of_the_servers_tests(self):
+        module, seen = load_controls(), {}
+        module.output_of = lambda command, env: seen.update(env) or ""
+        with tempfile.TemporaryDirectory() as work:
+            (Path(work) / "ws").mkdir()
+            (Path(work) / "ws" / "a.rs").write_text("let a = 1;")
+            module.run(("ws", "ws/a.rs", "a = 1", "a = 2", "a_test"), work, "/clean", "/package")
+        waits = [int(n) for path in (Path(__file__).resolve().parents[2] / "stack" / "server" / "src").rglob("*.rs") if "tests" in str(path)
+                 for n in re.findall(r"const LONG: Duration = Duration::from_secs\((\d+)\)", path.read_text())]
+        self.assertGreaterEqual(int(seen["STACK_TEST_TIMEOUT"]), 4 * max(waits))
+
 
 @unittest.skipIf(sys.platform == "win32", "the scripts run in a Unix shell")
 class WhatRattleShSaysJudges(unittest.TestCase):
