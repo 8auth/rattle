@@ -119,10 +119,13 @@ included vector-add program and the sequential interpreter.
 block count. It proves that every valid schedule runs without a failed turn
 or conflicting memory accesses. When all threads halt, the output holds the
 pointwise sums and the inputs and padding are unchanged. The three arrays
-lie one after another from address 0 and addresses never wrap.
+lie one after another from address 0 and addresses never wrap. No other
+placement is covered.
 
 `vector-add-enough-turns` proves that every valid schedule with at least
-11 turns for each thread position finishes. An in-range thread needs 11
+11 turns for each thread position finishes. The input and output arrays
+must have equal lengths. Completion needs no address bounds or index
+coverage. An in-range thread needs 11
 turns and a thread past the end needs seven. Later turns of a halted
 thread leave it halted. `vector-add-enough-turns-result` gives the pointwise
 sums when the usual address and coverage hypotheses hold. `SequentialFinishes`
