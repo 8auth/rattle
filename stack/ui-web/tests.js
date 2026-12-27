@@ -408,6 +408,18 @@ function controlled_profile(host, wasm) {
     name.value = "作者";
     name.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true}));
     check(submit(form) === "作者 | false | personal | eu | ", "commit final composition");
+    // A CustomEvent named like composition must neither lock syncField nor commit an input.
+    name.dispatchEvent(new CustomEvent("compositionstart", {bubbles: true}));
+    name.value = "spoof";
+    form.querySelector("[type=button]").click();
+    check(name.value === "", "CustomEvent compositionstart did not block syncField");
+    name.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true}));
+    name.value = "spoofed";
+    name.dispatchEvent(new CustomEvent("compositionend", {bubbles: true}));
+    check(submit(form) === "", "CustomEvent compositionend did not dispatch input");
+    form.querySelector("[type=button]").click();
+    check(name.value === "spoofed", "real composition stayed active after CustomEvent compositionend");
+    name.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true}));
     stop();
 
     // Use the same initial Wasm frame as the client view. Hydrate a
@@ -924,6 +936,42 @@ async function every_standard_event_reaches_the_app(wasm) {
     // A component's own event keeps its detail, whatever its name.
     field.dispatchEvent(new CustomEvent("change", {detail: {a: 1}}));
     check(last() === 'form Custom { name: "change", detail: "{\\"a\\":1}" }', "a custom change is custom: " + last());
+    // A CustomEvent named like one of the four DELIVERED events is dropped
+    // without tearing down the app, even if Symbol.toStringTag is spoofed.
+    const beforeSpoof = log().length;
+    for (const name of ["click", "input", "submit", "keydown"]) {
+        const target = name === "submit" ? field.form : field;
+        target.dispatchEvent(new CustomEvent(name, {bubbles: true, detail: {spoof: true}}));
+    }
+    const taggedSpoof = new CustomEvent("click", {bubbles: true, detail: {x: 1}});
+    Object.defineProperty(taggedSpoof, Symbol.toStringTag, {value: "Event"});
+    field.dispatchEvent(taggedSpoof);
+    check(log().length === beforeSpoof, "CustomEvent with a DELIVERED name was ignored: " + log().slice(beforeSpoof));
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    try {
+        const OtherCustom = frame.contentWindow.CustomEvent;
+        field.dispatchEvent(new OtherCustom("click", {bubbles: true, detail: {x: 1}}));
+        check(log().length === beforeSpoof, "cross-realm CustomEvent click was ignored: " + log().slice(beforeSpoof));
+        field.dispatchEvent(new OtherCustom("change", {bubbles: true, detail: {a: 1}}));
+        check(log().length === beforeSpoof + 1 &&
+              last() === 'form Custom { name: "change", detail: "{\\"a\\":1}" }',
+              "cross-realm CustomEvent change arrived as custom: " + log().slice(beforeSpoof));
+    } finally {
+        frame.remove();
+    }
+    // Standard Events keep their kind even when Symbol.toStringTag or prototype is spoofed.
+    const beforeTagged = log().length;
+    const taggedClick = new Event("click", {bubbles: true});
+    Object.defineProperty(taggedClick, Symbol.toStringTag, {value: "CustomEvent"});
+    field.dispatchEvent(taggedClick);
+    check(log().length === beforeTagged + 2 && log()[beforeTagged] === "field Click { x: 0, y: 0 }",
+          "tagged Event click still arrived as standard: " + log().slice(beforeTagged));
+    const beforeProto = log().length;
+    const protoClick = new Event("click", {bubbles: true});
+    Object.setPrototypeOf(protoClick, CustomEvent.prototype);
+    field.dispatchEvent(protoClick);
+    check(log().length === beforeProto + 2 && log()[beforeProto] === "field Click { x: 0, y: 0 }",
+          "re-prototyped Event click still arrived as standard: " + log().slice(beforeProto));
     // The elements inside hear an event that bubbles before the app does.
     let earlier = -1;
     const count = log().length;
