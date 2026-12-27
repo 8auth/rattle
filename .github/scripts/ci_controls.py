@@ -1073,7 +1073,8 @@ CONTROLS = [
      "test_land_queue", "test_a_pull_request_that_waits_never_holds_a_ready_one"),
     # An old red run beside a newer green one is left, and GitHub refuses the merge.
     ("../tools/maintainer/ci_ok.py", 'if now == "passed" and old:', "if False:",
-     "test_land_pr", "test_an_old_red_run_beside_a_green_one_judges_again"),
+     "test_land_pr", ("test_an_old_red_run_beside_a_green_one_judges_again",
+                      "test_a_run_that_never_starts_is_started_again")),
     # A run that GitHub failed to start is waited for until the landing's time is over.
     ("../tools/maintainer/ci_ok.py", "if started and tries < 2 and", "if False and",
      "test_land_pr", "test_a_run_that_never_starts_is_started_again"),
