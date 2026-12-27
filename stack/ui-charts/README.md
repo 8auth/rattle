@@ -47,13 +47,13 @@ let heat = chart.heatmap(&words)?;
 | [`src/area.rs`](src/area.rs) | Filled areas under a line, down to zero; a missing value leaves a gap |
 | [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
 | [`src/scatter.rt`](src/scatter.rt) | Points at pairs of numbers; both axes are number scales, and series differ by mark |
-| [`src/log_line.rt`](src/log_line.rt) | Lines on a logarithmic scale; a missing value leaves a gap |
+| [`src/log_line.rt`](src/log_line.rt) | Lines on a logarithmic scale; marks at powers of ten, zero and negative numbers give a clear error |
 | [`src/heatmap.rt`](src/heatmap.rt) | A grid of shaded cells, one for each series and label; a missing value is left clear |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
 
 - **Histogram ranges.** `[a, b)` counts a measurement equal to `a` in that range and one equal to `b` in the next. The last range also counts its upper edge (`[a, b]`). The drawing, legend and table use the same per-series counts; a series with no measurements shows the missing-data text.
-- **Without colours.** Lines differ by their marks and dashes, bars and slices by their hatching. Heat maps differ by shade. Everything is drawn in `currentColor`; to add colours, set `color` on `[data-series="0"]`, `[data-series="1"]` and so on.
+- **Without colours.** Lines differ by their marks and dashes, bars and slices by their hatching. Heat maps differ by shade. Everything is drawn in `currentColor`; to add colours, set `color` on `[data-series="0"]`, `[data-series="1"]` and so on. Heat maps use a single shade scale for all rows, so colour the whole chart with `[data-chart="heatmap"]` rather than per-series colours.
 - **For a screen reader.** The drawing and the legend are hidden from it. It gets a table with the same numbers, which the eye does not see.
 - **Words.** Numbers, percentages and headings are written by the app, in the user's language.
 - **Room.** A chart takes the width it gets and keeps its proportions (`size`). Labels are left out evenly when there is less than 72 units for each. The width of text is not measured, so a longer label can still touch the next one.

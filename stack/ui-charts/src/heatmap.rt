@@ -47,7 +47,7 @@ impl Chart {
                     ("width", w_s.as_str()),
                     ("height", h_s.as_str()),
                     ("stroke", "currentColor"),
-                    ("stroke-opacity", "0.2"),
+                    ("stroke-opacity", "0.4"),
                 ];
                 let opacity;
                 if let Some(value) = value {
