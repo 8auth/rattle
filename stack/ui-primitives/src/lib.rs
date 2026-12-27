@@ -35,6 +35,7 @@ pub mod dialog;
 pub mod file_drop;
 pub mod hover_card;
 pub mod key;
+pub mod lightbox;
 pub mod loading;
 pub mod menu;
 pub mod navigation_menu;
