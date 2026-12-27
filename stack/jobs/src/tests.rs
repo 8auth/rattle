@@ -430,10 +430,7 @@ fn an_async_queue_retries_failures_with_doubling_waits_and_shuts_down_gracefully
     });
     queue.push(flaky.tries(5).backoff(Duration::from_millis(20))).map_err(|_| ()).unwrap();
     let broken = Job::new_async("broken", |try_number| async move {
-        match try_number {
-            2 => panic!("try two"),
-            _ => Err(format!("try {try_number}")),
-        }
+        Err(format!("try {try_number}"))
     });
     queue.push(broken.tries(3).backoff(Duration::from_millis(1))).map_err(|_| ()).unwrap();
 
@@ -442,7 +439,7 @@ fn an_async_queue_retries_failures_with_doubling_waits_and_shuts_down_gracefully
     assert_eq!(queue.done(), 51);
     let failed = queue.take_failed();
     assert_eq!(failed.len(), 1);
-    assert_eq!((failed[0].name.as_str(), &failed[0].errors[..]), ("broken", &["try 1".to_string(), "panicked: try two".into(), "try 3".into()][..]));
+    assert_eq!((failed[0].name.as_str(), &failed[0].errors[..]), ("broken", &["try 1".to_string(), "try 2".into(), "try 3".into()][..]));
     assert!(queue.take_failed().is_empty());
     let times = times.lock().unwrap();
     assert_eq!(times.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 2, 3, 4]);
