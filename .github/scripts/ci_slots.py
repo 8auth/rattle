@@ -264,26 +264,32 @@ def in_the_way(runs: list[dict], jobs_of) -> list[dict]:
                                     and takes_no_slot(jobs_of(r["id"])))]
 
 
-def maintainers_at(repo: str, since: str, api) -> set[str] | None:
-    """Core maintainers on `main` when `since` froze the PR's base commit, or None if unreadable."""
+def policy_at(repo: str, base_ref: str, since: str, api) -> tuple[set[str], str] | None:
+    """(core maintainers, CODEOWNERS text) on `base_ref` when `since` froze the PR's base, or None."""
     import trusted_base
-    commits = api(f"repos/{repo}/commits?sha=main&path=MAINTAINERS&until={since}&per_page=1", check=False)
+    commits = api(f"repos/{repo}/commits?sha={base_ref}&until={since}&per_page=1", check=False)
     if not isinstance(commits, list) or not commits:
         return None
     sha = commits[0].get("sha")
     if not sha:
         return None
-    item = api(f"repos/{repo}/contents/MAINTAINERS?ref={sha}", check=False)
-    if not isinstance(item, dict) or not item.get("content"):
-        return None
+    texts = []
+    for path in ("MAINTAINERS", ".github/CODEOWNERS"):
+        item = api(f"repos/{repo}/contents/{path}?ref={sha}", check=False)
+        if not isinstance(item, dict) or not item.get("content"):
+            return None
+        try:
+            texts.append(base64.b64decode(item["content"]).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
     try:
-        text = base64.b64decode(item["content"]).decode("utf-8")
-    except (ValueError, UnicodeDecodeError):
+        return trusted_base.core_maintainers(texts[0]), texts[1]
+    except ValueError:
         return None
-    return trusted_base.core_maintainers(text)
 
 
-def box_open(repo: str, number: int, since: str | None = None, api=None) -> bool:
+def box_open(repo: str, number: int, since: str | None = None, api=None,
+             base_ref: str = "main") -> bool:
     """Whether the pull request's description now says its checks are green (pr_box.py)."""
     import pr_box
     try:
@@ -291,16 +297,14 @@ def box_open(repo: str, number: int, since: str | None = None, api=None) -> bool
     except (subprocess.CalledProcessError, KeyError, TypeError, ValueError) as e:
         log(f"pump: cannot read the description of #{number} ({type(e).__name__}); it waits")
         return False
-    if pr_box.problem(pr) is not None or pr_box.waits(pr) is not None:
-        return False
-    if since and api and (pr_box.protected(pr["files"]) or len(pr["files"]) >= pr_box.LISTED):
+    if since and api and pr_box.problem(pr) is None:
         # On rerun-failed-jobs GitHub keeps pull_request.base.sha frozen at the run's
-        # original base commit, so antt.yml reads MAINTAINERS from that time, not main's tip.
-        base = maintainers_at(repo, since, api)
-        if base is not None and pr_box.waits(pr, base) is not None:
-            log(f"pump: #{number} still waits on MAINTAINERS from {since[:19]}; not re-running")
+        # original base commit, so antt.yml reads both CODEOWNERS and MAINTAINERS there.
+        policy = policy_at(repo, base_ref, since, api)
+        if policy is not None and pr_box.waits(pr, policy[0], policy[1]) is not None:
+            log(f"pump: #{number} still waits on {base_ref} policy from {since[:19]}; not re-running")
             return False
-    return True
+    return pr_box.problem(pr) is None and pr_box.waits(pr) is None
 
 
 def newest_at_head(runs: list[dict]) -> dict[str, dict]:
@@ -527,10 +531,14 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
         return True
 
     number_of = {c["run"]["id"]: c["pr"] for c in cands}
+    base_ref_of = {p["number"]: p["base"]["ref"] for p in prs if (p.get("base") or {}).get("ref")}
 
     def may_start(run):
         why = why_stopped(jobs_of(run["id"]))
-        return box_open(repo, number_of[run["id"]], run.get("created_at"), api) if why == "box" else why != "real"
+        if why != "box":
+            return why != "real"
+        num = number_of[run["id"]]
+        return box_open(repo, num, run.get("created_at"), api, base_ref_of.get(num, "main"))
 
     going = in_the_way(tests, jobs_of)
 
