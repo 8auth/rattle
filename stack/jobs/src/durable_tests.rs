@@ -579,4 +579,31 @@ fn compaction_preserves_journal_permissions_and_reuses_leftover_file() {
     assert_eq!(reused_mode, 0o600);
     drop(q);
     assert_eq!(Durable::open(&path).unwrap().pending(), 1);
+    // Fresh-file case with 0700: owner execute bit distinguishes copied mode
+    // from Rust's default 0666 even under a restrictive umask like 077.
+    let exec_path = dir.join("exec.log");
+    let mut eq = Durable::open(&exec_path).unwrap();
+    std::fs::set_permissions(&exec_path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    eq.enqueue("a", b"exec", 1).unwrap();
+    eq.compact().unwrap();
+    let exec_mode = std::fs::symlink_metadata(&exec_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(exec_mode, 0o700);
+    // Symlinked journal: reuse must read the target's mode (0600), not the link's (0777).
+    let target = dir.join("real.log");
+    let link = dir.join("link.log");
+    let tq = Durable::open(&target).unwrap();
+    drop(tq);
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let mut lq = Durable::open(&link).unwrap();
+    lq.enqueue("a", b"secret", 1).unwrap();
+    let mut link_tmp = link.as_os_str().to_os_string();
+    link_tmp.push(".compact");
+    let link_tmp = PathBuf::from(link_tmp);
+    std::fs::write(&link_tmp, vec![b'x'; 64]).unwrap();
+    std::fs::set_permissions(&link_tmp, std::fs::Permissions::from_mode(0o600)).unwrap();
+    lq.compact().unwrap();
+    let link_meta = std::fs::symlink_metadata(&link).unwrap();
+    assert!(!link_meta.file_type().is_symlink());
+    assert_eq!(link_meta.permissions().mode() & 0o777, 0o600);
 }

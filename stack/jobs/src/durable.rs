@@ -327,7 +327,7 @@ impl Durable {
             return Err(broken_error());
         }
         let tmp = with_suffix(&self.path, ".compact");
-        let mut out = open_compact(&tmp, &self.path)?;
+        let mut out = open_compact(&tmp, &self.file)?;
         let write_res = (|| -> std::io::Result<()> {
             for entry in &self.entries {
                 if entry.state == State::Done {
@@ -439,19 +439,18 @@ fn no_follow_flag() -> i32 {
 }
 
 /// Opens `path` for writing a compacted journal without following symlinks
-/// and without removing any pre-existing file. On Unix, a newly created file
-/// inherits the permission bits of `source` so compaction never widens access.
-fn open_compact(path: &Path, source: &Path) -> std::io::Result<File> {
+/// and without removing any pre-existing file. On Unix, a newly created or
+/// reused file inherits the permission bits of the open journal `source`
+/// (via `fstat`, never a symlink's mode) so compaction never widens access.
+fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
     #[cfg(unix)]
     let source_mode = {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         create.custom_flags(no_follow_flag());
-        let mode = std::fs::symlink_metadata(source).ok().map(|m| m.permissions().mode() & 0o777);
-        if let Some(mode) = mode {
-            create.mode(mode);
-        }
+        let mode = source.metadata()?.permissions().mode() & 0o777;
+        create.mode(mode);
         mode
     };
     #[cfg(not(unix))]
@@ -475,9 +474,9 @@ fn open_compact(path: &Path, source: &Path) -> std::io::Result<File> {
             }
             let file = reuse.open(path)?;
             #[cfg(unix)]
-            if let Some(mode) = source_mode {
+            {
                 use std::os::unix::fs::PermissionsExt;
-                file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+                file.set_permissions(std::fs::Permissions::from_mode(source_mode))?;
             }
             Ok(file)
         }
