@@ -1,5 +1,5 @@
 # How far each crate of antt/ gets that Rattle does not build yet, as CRATE|WHY (probe.py).
-antt-appendvec|waits for libc
+antt-appendvec|error: unknown attribute
 antt-bytes|waits for antt-appendvec
 antt-formats|waits for serde_json, antt-bytes
 antt-ide|waits for antt-bytes
