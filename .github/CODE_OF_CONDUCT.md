@@ -11,7 +11,7 @@ Be kind, talk about the work and not about the person, keep private things priva
 ## What we love to see
 
 - **Questions of every size.** Nobody has to apologize for being new.
-- **Patience.** Many of us write in a second or third language. If a message sounds rude, please assume first that it was not meant that way.
+- **Patience.** English may not be their first language. If a message sounds rude, please assume first that it was not meant that way.
 - **Thanks and credit** for the people whose work or idea you build on.
 - **Open disagreement.** You are free to say that a design is wrong, that a proof is weak or that we should do something else, and we are glad when you do. Reasons and examples help most.
 
@@ -29,7 +29,7 @@ We respect free speech, and different opinions make Rattle better. You can disag
 - **Hate speech.** Nothing that puts people down for who they are: origin, skin colour, religion, gender, sexuality, disability, age, or anything else like it.
 - **Attacks and harassment.** No insults, threats, bullying or sexual remarks, and no more messages to someone who asked you to stop.
 - **Personal information.** Never share someone's real name, address, phone number, email, workplace, photos or private messages without their clear yes. This is also called doxing. Please look after your own details too.
-- **Politics.** Good people disagree about it, and there are many other places for that talk. Here we would like everyone to feel at home, so please keep it out of our conversations.
+- **Politics.** No politics here, please.
 - **Marketing.** No advertising, in public or in private. That includes sending our members direct messages to ask them to help with your own project. What you build with Rattle, and links that are useful to others, are very welcome in #links-sharing on Discord.
 
 ## Please tell us
