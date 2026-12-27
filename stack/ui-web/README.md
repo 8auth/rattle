@@ -2,13 +2,13 @@
 
 The browser renderer from [RFC 0058](../../rfcs/0058-front-end.md).
 The [counter](examples/counter.rs) is an ordinary [ui-state app](../ui-state/README.md).
-The same Rust code that builds the native tests runs in the browser through
-rustc's `wasm32-unknown-unknown` target. Rattle's own verified Wasm target
-is separate work.
+The same code that builds the native tests is meant for the browser. Rattle does not build the
+stack for the browser yet ([#779](https://github.com/openrattleorg/rattle/issues/779)), so `build.py`
+says so and stops, and the browser tests wait.
 
 ## Run the counter
 
-With Python 3, rustc and its `wasm32-unknown-unknown` standard library installed,
+Once Rattle builds for the browser, with Python 3:
 build into an empty directory and serve that directory on loopback.
 
 ```sh
@@ -193,11 +193,26 @@ editor. [The example](examples/rich_text.rs) connects two documents to
 The editor supports typing, native caret motion and selection, Enter and
 Shift+Enter, deletion, copy, cut, and model undo and redo. It accepts a
 native correction when it can read it as a plain replacement of one text
-node. Browser paste, input methods and drag editing are pending. Paste and
-drop are blocked. Everything that arrives by composition is thrown away,
-including Chinese or Japanese input, accents by dead key (´ then e), and
-nearly all typing on Android. Wait for input method support before shipping
-the editor for those uses.
+node. The browser sends HTML up to 4 MiB together with the plain text when
+pasting or dropping text. Rust reads the HTML into blocks and marks, using
+plain text when the HTML has no supported blocks. An explicit empty paragraph
+or list item counts as a block. The browser sends just the plain text when
+the HTML is missing or too large. Dragging text within the editor stays disabled.
+
+Dead keys and input methods use the browser's native composition UI.
+The model tracks the draft and commits it as one undo step after the
+composition ends. Cancelling restores the previous selection and text.
+Editing commands and clipboard insertion wait for the composition to
+settle.
+An edit made directly by the app ends an active draft and keeps the text
+composed so far.
+Before the first preview, an app edit can change or move the block that the
+composition is in. When that happens, the editor drops the composition text
+and requests a fresh paint at the end of composition. Edits to other blocks
+leave it alone, also when they add blocks below it. If an edit adds a block
+equal to that one beside it, the text goes into the first of the two.
+Composition testing used Chrome through DevTools, with Firefox, Safari and
+physical Android still unverified.
 
 ## The user's languages
 
@@ -219,10 +234,10 @@ so that both render the same text. The list is empty outside a browser.
 ## Follow the window's size, dark mode and less motion
 
 `ui_web::environment()` gives the window's size in CSS pixels, its color
-scheme and whether the user asked for less motion, and `ui_web::report`
-passes them to a `ui_state::window::Window`
-([`ui-state`](../ui-state/README.md)), which wakes only the readers of what
-changed:
+scheme and whether the user asked for less motion, as
+`ui_desktop::environment()` does for a native window. `ui_web::report` passes
+them to a `ui_state::window::Window` ([`ui-state`](../ui-state/README.md)),
+which wakes only the readers of what changed:
 
 ```rust
 fn first() -> State {
@@ -237,15 +252,29 @@ fn first() -> State {
 "changed" => ui_web::report(&mut state.window),
 ```
 
-The host hands the size, color scheme and motion preference over before
-`ui_start` or `ui_hydrate`, so the first frame already follows them. When the
-window resizes or either media query changes while the app runs, its root
-element gets a `window-change` event: listen with `data-on-window-change`,
-report again and read again each query whose reader woke. A woken reader is
-not subscribed until it reads again. `environment()` is `None` outside a
-browser and on a page that sent nothing valid. [The theme example](examples/theme.rs)
-follows all three. `test_theme.py` checks in Chrome or Chromium that dark and
-light, less motion and resizing change the app and its styles while it runs.
+The host hands the three over together before `ui_start` or `ui_hydrate`, so
+the first frame already follows them, and again when one of them changes. Then
+the root element gets a `window-change` event: listen with
+`data-on-window-change`, report again and read again each query whose reader
+woke. A woken reader is not subscribed until it reads again. A query sees the
+new size and the new preferences at once, never one with the old value of the
+other. [The theme example](examples/theme.rs) follows all three, and
+`test_theme.py` changes them in Chrome or Chromium while it runs.
+
+For [server HTML](#start-from-server-html), restore the server's layout first:
+the server cannot know the window. After `mount` has added its listeners and
+replayed early edits, it sends one `window-change`, and the app reports the
+browser's values. [The panes example](examples/panes.rs) corrects its layout
+in place this way, without waiting for a resize.
+
+Ship `ui.js` and the Wasm app from the same build. The host now calls
+`ui_environment` instead of `ui_window`. If a browser loads one file from
+each version, the app gets no window updates and can keep the server's
+layout even after a resize. Give both files versioned URLs and switch
+them together when deploying or rolling back.
+
+`environment()` is `None` outside a browser, and `report` then changes
+nothing.
 
 ## Run JavaScript and talk to it
 
@@ -509,7 +538,7 @@ earlier handler.
 If one handler suggests a default for a later field, a pending edit in that
 field takes priority. If a patch changes a pending field's identity or
 input handler, the host discards the old edit before rebinding the node.
-The host sends no synthetic DOM events. Passwords and other input types are excluded.
+The host sends no synthetic DOM input events. Passwords and other input types are excluded.
 
 An element with a different id is replaced. The same goes
 for a field whose name, form owner attribute or input type changed. This
@@ -601,7 +630,7 @@ the section above.
 
 **When islands are worth it.** On a small page they hardly change the
 download. For [the sample page](examples/islands.rs), ten short static sections
-and one counter, built with rustc 1.100.1:
+and one counter, as measured in 2026 with the compiler used before Rattle:
 
 | Wasm | Bytes | Gzipped |
 |---|---|---|

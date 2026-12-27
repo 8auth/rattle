@@ -33,8 +33,8 @@
 //! `Error::Unusable`; one deadline covers the whole reply, so a server that
 //! sends a byte now and then cannot hold the caller.
 //!
-//! Like `ui`, these files are Rattle's Rust dialect (`.rs`), so rustc builds
-//! them today; contracts come when a file is renamed to `.rt`.
+//! Like `ui`, these files are Rattle's Rust dialect (`.rs`), so Rattle builds
+//! them; contracts come when a file is renamed to `.rt`.
 
 mod collections;
 pub mod error;
@@ -777,16 +777,17 @@ impl Subscriber {
     /// subscriber stays usable. The bytes of a message that has partly come
     /// are kept, and the next call reads on. A connection that is lost, a
     /// message over a parser limit or anything that is not a message is an
-    /// error, after which every call says `Error::Unusable`. A `timeout` too
-    /// long to be a time (`Duration::MAX`) is `BadRequest`.
+    /// error. Once the queue is empty, later valid waits say `Error::Unusable`.
+    /// A `timeout` too long to be a time (`Duration::MAX`) is `BadRequest`
+    /// even after a failure. It leaves the queue untouched.
     pub fn next_message(&mut self, timeout: Duration) -> Result<Option<Message>, Error> {
+        let deadline = Instant::now().checked_add(timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
         if let Some(message) = self.queue.pop() {
             return Ok(Some(message));
         }
         if self.conn.unusable {
             return Err(Error::Unusable);
         }
-        let deadline = Instant::now().checked_add(timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
         let result = self.wait(deadline);
         if let Err(e) = &result {
             if !e.leaves_connection_usable() {
