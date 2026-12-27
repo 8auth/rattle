@@ -1,6 +1,6 @@
 # ui-primitives
 
-Accessible primitive components for the Rattle UI library, tracked in [#327](https://github.com/openrattleorg/rattle/issues/327). It builds on [`ui`](../ui/README.md), and takes its calendar arithmetic from [`datetime`](../datetime/README.md).
+Accessible primitive components for the Rattle UI library ([#327](https://github.com/openrattleorg/rattle/issues/327)). It builds on [`ui`](../ui/README.md), and takes its calendar arithmetic from [`datetime`](../datetime/README.md).
 
 Each component is a plain state value, with a `key` method for the keyboard on the ones that are operated (the read-only ones have none), and a view that builds an element tree with the roles, states and relations a screen reader needs. There is no styling: every part carries `data-part` (what it is) and `data-state` (`open`, `closed`, `on`, `off`, `active` ...) for any stylesheet to hook. The views are element trees, so every renderer shows them. Moving focus belongs to the renderer: a key method returns a `Reply` saying where focus goes (`Target::Trigger` or `Target::Item(n)`) and what was chosen.
 
@@ -20,7 +20,9 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/select.rs`](src/select.rs) | A combobox over a listbox: opens on the choice, Up/Down, typeahead, Enter chooses, Escape cancels |
 | [`src/combobox.rs`](src/combobox.rs) | A text box that filters a list: matches any part of a label, arrows go round the matches, Enter chooses, Escape or leaving puts the choice back |
 | [`src/number_field.rs`](src/number_field.rs) | A whole number typed or stepped by arrows and buttons: kept within its limits, half-typed text left alone until the user is done |
+| [`src/search_field.rs`](src/search_field.rs) | A search box with a clear button that appears once there is text: Escape clears it, and clearing returns focus to the box |
 | [`src/otp_field.rs`](src/otp_field.rs) | A one-time code in one named text box, with decorative slots, filtered paste and a completion signal |
+| [`src/password_field.rs`](src/password_field.rs) | A password typed in a masked box, with a button that shows or hides it; submitting hides it again, and the browser fills a current or a new password as the caller says |
 | [`src/calendar.rs`](src/calendar.rs) | A month as a grid: arrows by day and week, Page Up/Down by month, Home/End in the week, disabled days and limits |
 | [`src/date_picker.rs`](src/date_picker.rs) | A button showing the chosen day that opens a calendar; choosing or Escape closes it |
 | [`src/week.rs`](src/week.rs) | The day a week starts on, by the place or the language of a locale |
@@ -137,8 +139,14 @@ applying the edit. Its patch describes the affected blocks. Render those
 blocks with `block_html` and send them with the model selection.
 [The ui-web example](../ui-web/README.md#edit-rich-text) shows the connection.
 
-Browser paste and input methods are pending for [#1458](https://github.com/openrattleorg/rattle/issues/1458).
-Programmatic paste and composition are available on the model. Lists have one level.
+The browser bridge uses clipboard HTML when it yields supported blocks,
+including explicit empty blocks. If it yields none, the bridge uses the
+clipboard's plain text. It also tracks input-method drafts. Committing a draft
+records one undo step. If an app sends undo while a draft is open, the
+bridge finishes the draft before choosing what to undo. Redo also finishes
+the draft. These commands repaint the document after settling a draft, even
+when there is no history step to apply. A changed draft replaces the old redo history.
+Browser drop inserts at the pointed-to caret. Lists have one level.
 
 ## Right to left
 
