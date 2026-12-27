@@ -102,8 +102,9 @@ impl TagsInput {
                     return Reply::default();
                 }
                 let last = self.tags.len() - 1;
+                let tag = self.tags[last].clone();
                 self.active = Some(last);
-                self.message.clear();
+                self.message = format!("Selected {tag}.");
                 Reply::focus(Target::Item(last))
             }
         }
@@ -142,6 +143,7 @@ impl TagsInput {
             Part::new("li", "tag")
                 .key(&format!("tag-{at}-{tag}"))
                 .attr("id", format!("{}-tag-{at}", self.id))
+                .attr("tabindex", "-1")
                 .attr_if(active, "data-state", "active")
                 .child(Part::new("span", "text").text(tag).build())
                 .child(

@@ -1,6 +1,6 @@
 #![dialect(Rust)]
 
-use super::{nodes, with_role};
+use super::{attr, nodes, with_role};
 use crate::tags_input::TagsInput;
 use crate::{Key, Reply, Target};
 use ui::a11y::{focus_order, Role};
@@ -51,6 +51,10 @@ fn backspace_in_an_empty_box_selects_the_last_tag_then_removes_it() {
 
     assert_eq!(field.backspace(), Reply::focus(Target::Item(1)), "first press goes to the last tag");
     assert_eq!(field.tags(), ["one", "two"], "first press does not remove it");
+    let shown = view(&field);
+    let tags = with_role(&shown, Role::ListItem);
+    // The tag focus moves to must be focusable.
+    assert_eq!(attr(&shown, &tags[1].path, "tabindex").as_deref(), Some("-1"));
 
     field.type_text("x");
     assert_eq!(field.backspace(), Reply::default(), "typing clears the active tag and backspace edits text");
