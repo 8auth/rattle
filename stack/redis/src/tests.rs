@@ -1243,6 +1243,27 @@ fn a_large_reply_in_many_pieces_is_read_once() {
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
+/// Reads one command, or `None` when the client closed the connection. The
+/// built-in `read_command` panics on end of stream, which aborts under
+/// Rattle's `panic = "abort"`, so it cannot be used in a server thread.
+fn try_read_command(p: &mut Peer) -> Option<Vec<Vec<u8>>> {
+    let mut chunk = [0u8; 4096];
+    loop {
+        if let Some(value) = p.parser.next_value().expect("the client sent a bad command") {
+            let Value::Array(Some(items)) = value else { panic!("a command is not an array") };
+            return Some(items.into_iter().map(|item| match item {
+                Value::BulkString(Some(bytes)) => bytes,
+                other => panic!("a command argument is not a bulk string: {other:?}"),
+            }).collect());
+        }
+        match p.stream.read(&mut chunk) {
+            Ok(0) => return None,
+            Ok(n) => p.parser.feed(&chunk[..n]),
+            Err(_) => return None,
+        }
+    }
+}
+
 struct Many {
     port: u16,
     accepted: Arc<AtomicUsize>,
@@ -1282,17 +1303,15 @@ impl Many {
         let count = ended.clone();
         Many::start(&ended, move |_, p| {
             loop {
-                let cmd = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command())) {
-                    Ok(c) => c,
-                    Err(_) => break,
-                };
-                if cmd.is_empty() {
-                    break;
-                }
-                if cmd[0] == b"GET" {
-                    p.send(&bulk(b"value"));
-                } else {
-                    p.send(&simple("OK"));
+                match try_read_command(p) {
+                    Some(cmd) if !cmd.is_empty() => {
+                        if cmd[0] == b"GET" {
+                            p.send(&bulk(b"value"));
+                        } else {
+                            p.send(&simple("OK"));
+                        }
+                    }
+                    _ => break,
                 }
             }
             count.fetch_add(1, Ordering::SeqCst);
@@ -1441,18 +1460,14 @@ fn a_connection_that_failed_is_closed_and_never_handed_out_again() {
     let count = ended.clone();
     let many = Many::start(&ended, move |n, p| {
         if n == 0 {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command()));
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.stream.cut()));
+            let _ = try_read_command(p);
+            p.stream.cut();
         } else {
             loop {
-                let cmd = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command())) {
-                    Ok(c) => c,
-                    Err(_) => break,
-                };
-                if cmd.is_empty() {
-                    break;
+                match try_read_command(p) {
+                    Some(cmd) if !cmd.is_empty() => p.send(&bulk(b"value")),
+                    _ => break,
                 }
-                p.send(&bulk(b"value"));
             }
             count.fetch_add(1, Ordering::SeqCst);
         }
@@ -1479,19 +1494,15 @@ fn a_connection_with_a_half_read_answer_is_closed_and_never_handed_out_again() {
     let count = ended.clone();
     let many = Many::start(&ended, move |n, p| {
         if n == 0 {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command()));
+            let _ = try_read_command(p);
             p.send(&bulk(b"value"));
             p.send(&bulk(b"extra"));
         } else {
             loop {
-                let cmd = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command())) {
-                    Ok(c) => c,
-                    Err(_) => break,
-                };
-                if cmd.is_empty() {
-                    break;
+                match try_read_command(p) {
+                    Some(cmd) if !cmd.is_empty() => p.send(&bulk(b"value")),
+                    _ => break,
                 }
-                p.send(&bulk(b"value"));
             }
             count.fetch_add(1, Ordering::SeqCst);
         }
