@@ -120,12 +120,15 @@ block count. It proves that every valid schedule runs without a failed turn
 or conflicting memory accesses. When all threads halt, the output holds the
 pointwise sums and the inputs and padding are unchanged. The thread-by-thread
 schedule supplies a finishing example and agrees with the sequential run.
+The three arrays lie one after another from address 0, and addresses never
+wrap. No other placement is covered.
 
 Each instruction is indivisible, and all threads see each write at once.
 PTX's weaker memory ordering needs a separate proof. The AnTT theorems apply
 to the vector-add program in this model. The Lean proof for the saved
 `emit_ptx` text requires at least 45 turns for each thread in the launch
-grid. The turns can arrive in any order. See
+grid. The turns can arrive in any order. It proves the result, not the
+absence of conflicts. See
 [EmittedVectorAddProof.lean](../PTXModel/EmittedVectorAddProof.lean).
 
 ## Native computation and semantic limits
