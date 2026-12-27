@@ -2,13 +2,13 @@
 
 The browser renderer from [RFC 0058](../../rfcs/0058-front-end.md).
 The [counter](examples/counter.rs) is an ordinary [ui-state app](../ui-state/README.md).
-The same Rust code that builds the native tests runs in the browser through
-rustc's `wasm32-unknown-unknown` target. Rattle's own verified Wasm target
-is separate work.
+The same code that builds the native tests is meant for the browser. Rattle does not build the
+stack for the browser yet ([#779](https://github.com/openrattleorg/rattle/issues/779)), so `build.py`
+says so and stops, and the browser tests wait.
 
 ## Run the counter
 
-With Python 3, rustc and its `wasm32-unknown-unknown` standard library installed,
+Once Rattle builds for the browser, with Python 3:
 build into an empty directory and serve that directory on loopback.
 
 ```sh
@@ -193,11 +193,26 @@ editor. [The example](examples/rich_text.rs) connects two documents to
 The editor supports typing, native caret motion and selection, Enter and
 Shift+Enter, deletion, copy, cut, and model undo and redo. It accepts a
 native correction when it can read it as a plain replacement of one text
-node. Browser paste, input methods and drag editing are pending. Paste and
-drop are blocked. Everything that arrives by composition is thrown away,
-including Chinese or Japanese input, accents by dead key (´ then e), and
-nearly all typing on Android. Wait for input method support before shipping
-the editor for those uses.
+node. The browser sends HTML up to 4 MiB together with the plain text when
+pasting or dropping text. Rust reads the HTML into blocks and marks, using
+plain text when the HTML has no supported blocks. An explicit empty paragraph
+or list item counts as a block. The browser sends just the plain text when
+the HTML is missing or too large. Dragging text within the editor stays disabled.
+
+Dead keys and input methods use the browser's native composition UI.
+The model tracks the draft and commits it as one undo step after the
+composition ends. Cancelling restores the previous selection and text.
+Editing commands and clipboard insertion wait for the composition to
+settle.
+An edit made directly by the app ends an active draft and keeps the text
+composed so far.
+Before the first preview, an app edit can change or move the block that the
+composition is in. When that happens, the editor drops the composition text
+and requests a fresh paint at the end of composition. Edits to other blocks
+leave it alone, also when they add blocks below it. If an edit adds a block
+equal to that one beside it, the text goes into the first of the two.
+Composition testing used Chrome through DevTools, with Firefox, Safari and
+physical Android still unverified.
 
 ## The user's languages
 
@@ -615,7 +630,7 @@ the section above.
 
 **When islands are worth it.** On a small page they hardly change the
 download. For [the sample page](examples/islands.rs), ten short static sections
-and one counter, built with rustc 1.100.1:
+and one counter, as measured in 2026 with the compiler used before Rattle:
 
 | Wasm | Bytes | Gzipped |
 |---|---|---|

@@ -1,12 +1,13 @@
 # ui-primitives
 
-Accessible primitive components for the Rattle UI library, tracked in [#327](https://github.com/openrattleorg/rattle/issues/327). It builds on [`ui`](../ui/README.md), and takes its calendar arithmetic from [`datetime`](../datetime/README.md).
+Accessible primitive components for the Rattle UI library ([#327](https://github.com/openrattleorg/rattle/issues/327)). It builds on [`ui`](../ui/README.md), and takes its calendar arithmetic from [`datetime`](../datetime/README.md).
 
 Each component is a plain state value, with a `key` method for the keyboard on the ones that are operated (the read-only ones have none), and a view that builds an element tree with the roles, states and relations a screen reader needs. There is no styling: every part carries `data-part` (what it is) and `data-state` (`open`, `closed`, `on`, `off`, `active` ...) for any stylesheet to hook. The views are element trees, so every renderer shows them. Moving focus belongs to the renderer: a key method returns a `Reply` saying where focus goes (`Target::Trigger` or `Target::Item(n)`) and what was chosen.
 
 | File | Owns |
 |---|---|
 | [`src/dialog.rs`](src/dialog.rs) | A modal dialog: Tab and Shift+Tab stay inside, Escape closes, focus goes back to the opener |
+| [`src/sheet.rt`](src/sheet.rt) | A modal panel from an edge: Tab and Shift+Tab stay inside, Escape or a click outside or a drag closes it, a close button always does the same, and no movement for people who ask for less motion |
 | [`src/alert_dialog.rs`](src/alert_dialog.rs) | A question that must be answered: starts on the cancel button, Tab stays on the buttons, Escape cancels only if there is a cancel button, a click outside leaves it open |
 | [`src/popover.rs`](src/popover.rs) | A button and a panel; Escape or a click outside closes it |
 | [`src/menu.rs`](src/menu.rs) | A menu button: arrows go round the items, Home/End, typeahead, Enter chooses, Escape and Tab close, even with every item disabled |
@@ -14,13 +15,16 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/tabs.rs`](src/tabs.rs) | Tabs: Left/Right select and go round, only the selected tab takes Tab, other panels hidden |
 | [`src/accordion.rs`](src/accordion.rs) | Headings with buttons that show or hide named regions, one or several open |
 | [`src/slider.rs`](src/slider.rs) | A whole-number slider: arrows, Page Up/Down, Home/End, clamped and snapped to steps |
+| [`src/range_slider.rt`](src/range_slider.rt) | Two slider thumbs for a low and a high value: each has its own label and limits, they can meet but not cross |
 | [`src/switch.rs`](src/switch.rs) | An on/off switch: Space or Enter flips it |
 | [`src/tooltip.rs`](src/tooltip.rs) | A tip shown on focus or hover that describes its trigger; Escape hides it |
 | [`src/hover_card.rs`](src/hover_card.rs) | A link with a panel about where it leads: opens on hover after a rest or on focus at once, stays while the pointer or focus is on it, Escape closes it |
 | [`src/select.rs`](src/select.rs) | A combobox over a listbox: opens on the choice, Up/Down, typeahead, Enter chooses, Escape cancels |
 | [`src/combobox.rs`](src/combobox.rs) | A text box that filters a list: matches any part of a label, arrows go round the matches, Enter chooses, Escape or leaving puts the choice back |
 | [`src/number_field.rs`](src/number_field.rs) | A whole number typed or stepped by arrows and buttons: kept within its limits, half-typed text left alone until the user is done |
+| [`src/search_field.rs`](src/search_field.rs) | A search box with a clear button that appears once there is text: Escape clears it, and clearing returns focus to the box |
 | [`src/otp_field.rs`](src/otp_field.rs) | A one-time code in one named text box, with decorative slots, filtered paste and a completion signal |
+| [`src/password_field.rs`](src/password_field.rs) | A password typed in a masked box, with a button that shows or hides it; submitting hides it again, and the browser fills a current or a new password as the caller says |
 | [`src/calendar.rs`](src/calendar.rs) | A month as a grid: arrows by day and week, Page Up/Down by month, Home/End in the week, disabled days and limits |
 | [`src/date_picker.rs`](src/date_picker.rs) | A button showing the chosen day that opens a calendar; choosing or Escape closes it |
 | [`src/week.rs`](src/week.rs) | The day a week starts on, by the place or the language of a locale |
@@ -32,6 +36,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/virtual_list.rs`](src/virtual_list.rs) | A list of any length that builds only the rows near the visible part and the focused one; rows of different heights, measured as they show |
 | [`src/scroll_area.rs`](src/scroll_area.rs) | A part that scrolls, with a scroll bar to style: the thumb is dragged, a press beside it moves a page, and the area takes the keys |
 | [`src/pull_to_refresh.rs`](src/pull_to_refresh.rs) | A list that loads again when a finger pulls it down from its top, or by its button |
+| [`src/file_drop.rt`](src/file_drop.rt) | A drop zone with a real file button: drag or choose files, checked against type, count and size limits, with a remove button for each chosen file |
 | [`src/rating.rs`](src/rating.rs) | A star-rating radio group with arrow keys, and a read-only display with half stars |
 | [`src/resizable_panels.rs`](src/resizable_panels.rs) | Panels with dividers moved by dragging or the arrow keys, never below each panel's smallest size; another window size shares the room as before |
 | [`src/carousel.rs`](src/carousel.rs) | Slides that move on by themselves, but not under the pointer or focus, nor for people who ask for less motion; a slide the user goes to stays |
@@ -95,6 +100,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Virtual list | How far it is scrolled (`scroll`), the height of the visible part (`set_view`) and of each row built (`measured`); after each change, scroll to `top` |
 | Scroll area | The lengths of the content and the view (`resize`), the position when it scrolls (`scroll`), and the pointer on the bar: `press`, `drag`, `release`; after each change, scroll to `position` |
 | Pull to refresh | The position when it scrolls (`scroll`), and the first finger: `press`, `drag`, `release`, or `cancel` when the platform takes the touch over. Load when `release` or `refresh` (the button) returns true, then call `done` |
+| File drop | `drag_over` when a drag enters, `leave` or `cancel` when it leaves, and `drop` or `choose` with the files; `remove` for the button on a chosen file |
 | Resizable panels | `drag` with the position of the pointer, and `resize` with the room for the panels, without the dividers |
 | Carousel | Pointer and focus going in and out, the time that passed (`tick`), whether the user asks for less motion, and clicks: `press_play`, `previous`, `next`, `show` |
 | Tree view | A click on a name (`click`) or beside it, where the stylesheet draws the open or closed mark (`toggle`) |
@@ -137,8 +143,14 @@ applying the edit. Its patch describes the affected blocks. Render those
 blocks with `block_html` and send them with the model selection.
 [The ui-web example](../ui-web/README.md#edit-rich-text) shows the connection.
 
-Browser paste and input methods are pending for [#1458](https://github.com/openrattleorg/rattle/issues/1458).
-Programmatic paste and composition are available on the model. Lists have one level.
+The browser bridge uses clipboard HTML when it yields supported blocks,
+including explicit empty blocks. If it yields none, the bridge uses the
+clipboard's plain text. It also tracks input-method drafts. Committing a draft
+records one undo step. If an app sends undo while a draft is open, the
+bridge finishes the draft before choosing what to undo. Redo also finishes
+the draft. These commands repaint the document after settling a draft, even
+when there is no history step to apply. A changed draft replaces the old redo history.
+Browser drop inserts at the pointed-to caret. Lists have one level.
 
 ## Right to left
 
