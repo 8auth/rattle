@@ -310,7 +310,7 @@ CONTROLS = [
      "test_free_ports", "test_a_listener_from_a_helper_that_is_dropped_is_refused"),
     # A bound kept in a variable goes unseen.
     ("scripts/flaky_tests.py", "if not elapsed and not re.search(", "if not elapsed or not re.search(",
-     "test_flaky_tests", "test_a_tight_elapsed_bound_is_refused"),
+     "test_flaky_tests", ("test_a_tight_elapsed_bound_is_refused", "test_a_new_file_ends_in_rt_and_is_read_too")),
     # Every function counts as a test, so a helper that several tests call may share its folder.
     ("scripts/flaky_tests.py", 'if line == "#[test]":', 'if line.startswith("#["):',
      "test_flaky_tests", "test_a_helper_with_only_the_process_id_is_refused"),
