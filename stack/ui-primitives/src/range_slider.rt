@@ -4,6 +4,8 @@
 //! away, Page Up and Page Down move a big step, and Home and End jump to
 //! the ends.
 
+#![dialect(Rust)]
+
 use crate::part::Part;
 use crate::slider::{moved, snap};
 use crate::Key;

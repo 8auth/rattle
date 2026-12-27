@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::nodes;
 use crate::range_slider::{RangeSlider, Thumb};
 use crate::Key;
