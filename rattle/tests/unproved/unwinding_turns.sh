@@ -256,8 +256,8 @@ fn main() -> std::process::ExitCode {
 }
 END
 
-for level in --baseline ""; do
-    app=app$level
+for level in --baseline "" -O3 "-O3 --whole-program"; do
+    app=app${level// /}
     # shellcheck disable=SC2086
     "$rattle" build --unproved $level --panic unwind --library-crates core,os,access,heap,global,alloc,std \
         --crate-name app --output "$app" core="$library/core/src/lib.rt" os="$library/os/src/lib.rt,core" \

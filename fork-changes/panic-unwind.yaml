@@ -70,3 +70,15 @@ files:
   - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
   - {"path": "rattle/compiler/elaborate/proofs/Invariants.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
   - {"path": "rattle/compiler/elaborate/proofs/Invariants/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
+  - {"path": "rattle/compiler/BUILD.bazel", "change": "edited", "why": "Adds the pass that removes needless tests for a panic that unwinds (#1162)"}
+  - {"path": "rattle/compiler/backend/build/objects/BUILD.bazel", "change": "edited", "why": "Adds the pass that removes needless tests for a panic that unwinds (#1162)"}
+  - {"path": "rattle/compiler/backend/build/objects/README.md", "change": "edited", "why": "Adds the pass that removes needless tests for a panic that unwinds (#1162)"}
+  - {"path": "rattle/compiler/backend/build/objects/specs/Allows.antt", "change": "edited", "why": "Adds the pass that removes needless tests for a panic that unwinds (#1162)"}
+  - {"path": "rattle/compiler/backend/build/objects/src/lib.rt", "change": "edited", "why": "Adds the pass that removes needless tests for a panic that unwinds (#1162)"}
+  - {"path": "rattle/compiler/backend/build/objects/src/optimize.rt", "change": "edited", "why": "Adds the pass that removes needless tests for a panic that unwinds (#1162)"}
+  - {"path": "rattle/compiler/backend/passes/optimize/specs/Allows.antt", "change": "edited", "why": "The inliner does not count the test for a panic that unwinds as work (#1162)"}
+  - {"path": "rattle/compiler/backend/passes/optimize/src/heuristics.rt", "change": "edited", "why": "The inliner does not count the test for a panic that unwinds as work (#1162)"}
+  - {"path": "rattle/compiler/backend/passes/optimize/src/heuristics/cost.rt", "change": "edited", "why": "The inliner does not count the test for a panic that unwinds as work (#1162)"}
+  - {"path": "rattle/compiler/backend/passes/optimize/src/heuristics/endings.rt", "change": "edited", "why": "The inliner does not count the test for a panic that unwinds as work (#1162)"}
+  - {"path": "rattle/compiler/backend/passes/optimize/src/heuristics/sites.rt", "change": "edited", "why": "The inliner does not count the test for a panic that unwinds as work (#1162)"}
+  - {"path": "rattle/compiler/backend/passes/optimize/src/heuristics/told.rt", "change": "edited", "why": "The inliner does not count the test for a panic that unwinds as work (#1162)"}

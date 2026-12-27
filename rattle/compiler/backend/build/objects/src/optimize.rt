@@ -4,6 +4,7 @@
 //! Compiles a crate with O3's passes.
 
 use crate::declaring::to_declare;
+use crate::settling::settle_copies;
 use crate::{Compiled, object_of};
 use backend::{GivenUp, Retry, compile_crate_noting, rewrite_crate_by, take_outgrown};
 use base::ItemId;
@@ -13,6 +14,7 @@ use mir_library::Bodies;
 use mir_optimizer::{Budget, Outgrown};
 use o3_worker::Worker;
 use pool::Pool;
+use rewrite::Rewrite;
 
 /// A copy that may never run mustn't fail the build, so this tries again with fewer, and then none.
 pub(crate) fn compile(
@@ -23,6 +25,11 @@ pub(crate) fn compile(
     workers: &mut Vec<Worker>,
     pool: &Pool,
 ) -> Result<Compiled, BuildError> {
+    let settled = unwinding::settle(crates, pool);
+    let crates = match &settled {
+        Some(settled) => settled.as_slice(),
+        None => crates,
+    };
     let error = match attempt(crate_id, crates, budget, limits, workers, pool) {
         Ok(compiled) => return Ok(compiled),
         Err(error) => error,
@@ -84,10 +91,26 @@ fn attempt_once(
     workers: &mut Vec<Worker>,
     pool: &Pool,
 ) -> Result<Compiled, BuildError> {
-    let (own, below) = crates.split_first().ok_or(BuildError::NoMain)?;
     let profile = Worker::profile_of(workers);
-    let rewrite = rewrite_crate_by(crate_id, crates, limits, budget, &profile, outgrown, pool);
-    let rewrite = rewrite.ok_or(BuildError::NoMain)?;
+    // Only the last run lists what pointers lead to.
+    let first = Budget {
+        specializes_pointers: false,
+        ..budget
+    };
+    let run = |id: ItemId, crates: &[Bodies], budget: Budget| -> Option<Rewrite> {
+        rewrite_crate_by(id, crates, limits, budget, &profile, outgrown, pool)
+    };
+    let mut settled = None;
+    if unwinding::is_in(crates) {
+        let rewrite = run(crate_id.child("settled"), crates, first).ok_or(BuildError::NoMain)?;
+        settled = settle_copies(crates, &rewrite, pool);
+    }
+    let crates = match &settled {
+        Some(settled) => settled.as_slice(),
+        None => crates,
+    };
+    let (own, below) = crates.split_first().ok_or(BuildError::NoMain)?;
+    let rewrite = run(crate_id, crates, budget).ok_or(BuildError::NoMain)?;
 
     let mut fallbacks = Vec::new();
     let pieces = compile_crate_noting(crates, &rewrite, true, &mut fallbacks, workers, pool)?;
