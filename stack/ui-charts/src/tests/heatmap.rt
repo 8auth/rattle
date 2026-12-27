@@ -48,12 +48,12 @@ fn an_empty_heatmap_says_so() {
     assert!(attrs(&empty, "cell", "fill").is_empty());
     assert!(texts(&empty, "legend-item").is_empty());
 
-    let unknown = Chart::new("none", "None", &["Mon", "Tue"])
-        .series("Morning", &[None, Some(f64::NAN)])
+    let unknown = Chart::new("none", "None", &["Mon", "Tue", "Wed", "Thu"])
+        .series("Morning", &[None, Some(f64::NAN), Some(f64::INFINITY), Some(1e301)])
         .heatmap(&words())
         .unwrap();
     assert_eq!(texts(&unknown, "missing"), ["No data"]);
-    assert_eq!(attrs(&unknown, "cell", "fill"), ["none", "none"]);
+    assert_eq!(attrs(&unknown, "cell", "fill"), ["none", "none", "none", "none"]);
     assert!(texts(&unknown, "legend-item").is_empty());
 }
 

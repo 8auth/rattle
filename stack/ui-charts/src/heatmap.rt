@@ -83,30 +83,9 @@ impl Chart {
             return Ok(Vec::new());
         }
         let mut items = Vec::new();
-        for (at, _data) in self.series.iter().enumerate() {
-            for tick in scale.ticks() {
-                let opacity = num(0.1 + 0.9 * scale.share(tick).clamp(0.0, 1.0));
-                let swatch = el(
-                    "svg",
-                    &[("data-part", "swatch"), ("viewBox", "0 0 32 16"), ("width", "32"), ("height", "16")],
-                    vec![el(
-                        "rect",
-                        &[
-                            ("width", "32"),
-                            ("height", "16"),
-                            ("fill", "currentColor"),
-                            ("fill-opacity", opacity.as_str()),
-                            ("stroke", "currentColor"),
-                            ("stroke-opacity", "0.2"),
-                        ],
-                        Vec::new(),
-                    )?],
-                )?;
-                let row = vec![swatch, Element::text(&(words.number)(tick))];
-                items.push(el("li", &[("data-part", "legend-item"), ("data-series", &at.to_string())], row)?);
-            }
-            // Missing value.
-            let missing = el(
+        for tick in scale.ticks() {
+            let opacity = num(0.1 + 0.9 * scale.share(tick).clamp(0.0, 1.0));
+            let swatch = el(
                 "svg",
                 &[("data-part", "swatch"), ("viewBox", "0 0 32 16"), ("width", "32"), ("height", "16")],
                 vec![el(
@@ -114,19 +93,34 @@ impl Chart {
                     &[
                         ("width", "32"),
                         ("height", "16"),
-                        ("fill", "none"),
+                        ("fill", "currentColor"),
+                        ("fill-opacity", opacity.as_str()),
                         ("stroke", "currentColor"),
-                        ("stroke-opacity", "0.4"),
+                        ("stroke-opacity", "0.2"),
                     ],
                     Vec::new(),
                 )?],
             )?;
-            items.push(el(
-                "li",
-                &[("data-part", "legend-item"), ("data-series", &at.to_string())],
-                vec![missing, Element::text(words.missing)],
-            )?);
+            let row = vec![swatch, Element::text(&(words.number)(tick))];
+            items.push(el("li", &[("data-part", "legend-item")], row)?);
         }
+        // Missing value.
+        let missing = el(
+            "svg",
+            &[("data-part", "swatch"), ("viewBox", "0 0 32 16"), ("width", "32"), ("height", "16")],
+            vec![el(
+                "rect",
+                &[
+                    ("width", "32"),
+                    ("height", "16"),
+                    ("fill", "none"),
+                    ("stroke", "currentColor"),
+                    ("stroke-opacity", "0.4"),
+                ],
+                Vec::new(),
+            )?],
+        )?;
+        items.push(el("li", &[("data-part", "legend-item")], vec![missing, Element::text(words.missing)])?);
         Ok(items)
     }
 }
