@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The test vectors of RFC 8439, copied from the RFC text (hex, one string per
 //! field) and checked a second time against OpenSSL's ChaCha20 and Poly1305.
 //! Used by the tests of `chacha20`, `poly1305` and `aead`; compiled only for tests.

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Compression a piece at a time: `Encoder` takes the input in pieces of
 //! any size and adds raw DEFLATE, a zlib stream or one gzip member to the
 //! caller's `Vec` as it goes. See issue #1772.

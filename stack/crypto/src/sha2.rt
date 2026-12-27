@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! SHA-2: 256, 384 and 512.
 //!
 //! FIPS 180-4. SHA-384 is SHA-512 with other starting values, cut to 48 bytes.

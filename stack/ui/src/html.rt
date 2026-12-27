@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! HTML to `markup!`: paste an existing page or snippet, get the macro.
 //!
 //! Owns: a forgiving HTML reader (tags, attributes, entities, comments,

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Cron times: `minute hour day-of-month month day-of-week`, read as the
 //! cron of most Unix systems reads them, and the next instant that matches
 //! one in a time zone. Opt in to a leading seconds field with

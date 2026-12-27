@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Tests for the dynamic Huffman codes (RFC 1951 section 3.2.7): the
 //! encoder must be able to build them, respect the length limits, emit
 //! complete tables that a strict decoder accepts, and pick them when they

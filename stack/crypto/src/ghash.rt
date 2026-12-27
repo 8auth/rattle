@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! GHASH (NIST SP 800-38D section 6.4), the hash that GCM authenticates with, without a table and
 //! without a branch that depends on the data.
 //!

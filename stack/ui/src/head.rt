@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The document head, set from anywhere in the tree. See issue #320.
 //!
 //! Owns: the head markers (`title`, `meta`, `link`, `stylesheet`,

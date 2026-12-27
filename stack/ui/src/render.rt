@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Server-side rendering: an element tree to an HTML string, and a minimal
 //! terminal rendering of its text.
 //!

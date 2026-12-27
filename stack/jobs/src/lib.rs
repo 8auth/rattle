@@ -1,5 +1,3 @@
-#![dialect(Rust)]
-
 //! `jobs`: background jobs and scheduled tasks. See issue #284 (part of
 //! #69).
 //!

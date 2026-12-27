@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The AES block cipher (FIPS 197), encryption only, with no table lookup and no branch that depends on
 //! the key or the data.
 //!

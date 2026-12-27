@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Fonts and the favicon, linked from the page head. See issue #325.
 //!
 //! Owns: `favicon`, `Font` (its preload and its `@font-face` rule) and

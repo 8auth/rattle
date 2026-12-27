@@ -1,8 +1,6 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-#![dialect(Rust)]
-
 //! `openid`: signs people in at any OpenID Connect provider, from the button to a checked ID token
 //! (OpenID Connect Core 1.0, section 3.1: the authorization code flow, always with PKCE). See issue #1408.
 //! `AccountSignIn` does the same at GitHub and Discord, which have no ID token and tell who it is themselves (#1411).

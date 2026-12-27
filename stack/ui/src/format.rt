@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The markup formatter: lays out every `markup!( ... )` in a Rust file.
 //!
 //! Owns: a small Rust tokenizer (enough to find strings, comments and

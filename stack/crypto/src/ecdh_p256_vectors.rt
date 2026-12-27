@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Test vectors for `ecdh_p256`: Wycheproof's ECDH cases for secp256r1 and NIST's CAVP ECC CDH
 //! cases for P-256. The data is copied, not made here; `mod tests` of `ecdh_p256` reads it.
 //!

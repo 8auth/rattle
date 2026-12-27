@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Messages selected by locale, with a fallback locale.
 //!
 //! `Catalog` owns messages keyed by locale and message key. Lookup tries the

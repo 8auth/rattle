@@ -1,5 +1,3 @@
-#![dialect(Rust)]
-
 //! `ui`: the core of a Rattle UI library, of our own design.
 //! See rfcs/0058-front-end.md and issue #56.
 //!

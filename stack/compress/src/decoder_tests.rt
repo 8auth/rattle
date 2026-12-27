@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Tests of `Decoder` (#1772): every stream is decoded whole, by the old
 //! decoder (`reference`), and from pieces cut in many ways, and all of them
 //! must give the same bytes and the same answer.

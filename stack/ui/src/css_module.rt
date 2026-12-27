@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! CSS modules: a component's classes declared once, named in code and
 //! made unique to the module that declares them. See issue #324.
 //!

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! `deflate`, `gzip` and `zlib` write what they wrote before `Encoder` came
 //! (#1772): the length and the CRC-32 of each output were recorded from the
 //! code of main as it was then (a244fea41), with this same file.

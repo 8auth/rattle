@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The gzip member format (RFC 1952): a header, a DEFLATE stream, then the
 //! CRC-32 and the length (mod 2^32) of the original bytes. A gzip file is a
 //! series of such members (RFC 1952 section 2.2). Reading one is `decoder`'s

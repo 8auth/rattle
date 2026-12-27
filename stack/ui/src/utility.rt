@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Utility classes: the style sheet made from the classes a page uses,
 //! with no Node install. See issue #326.
 //!

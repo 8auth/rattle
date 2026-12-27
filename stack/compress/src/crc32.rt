@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! CRC-32 of ISO 3309 and gzip (RFC 1952 section 8): reflected polynomial
 //! 0xEDB88320, starting from and ending with all bits flipped.
 

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Decompression a piece at a time: `Decoder` reads raw DEFLATE, a zlib
 //! stream or a series of gzip members from pieces of input of any size and
 //! writes the output into the caller's buffer as it comes. See issue #1772.

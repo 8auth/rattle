@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Tests of `Encoder` (#1772): every stream is written from pieces cut in
 //! many ways, which must all give the same bytes, and those are read back
 //! by `Decoder` and by the whole-buffer functions.

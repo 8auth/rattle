@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Whole-crate properties over generated trees: the claims the module docs
 //! make, checked here until they are contracts.
 

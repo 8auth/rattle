@@ -1,5 +1,3 @@
-#![dialect(Rust)]
-
 use crate::{call, mount, BadStatus, Context, Error, Format, HttpTransport, Mismatch, Outcome, Reply, Route, Transport, Value, Wire};
 use http::request::Request;
 use http::response::Response;

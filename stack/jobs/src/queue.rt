@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! A pool of worker threads that runs jobs.
 //!
 //! A job is a name and a function called with its try number (1 for the

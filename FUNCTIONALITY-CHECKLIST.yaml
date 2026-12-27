@@ -767,7 +767,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/lib.rs, stack/json/src/wire.rt, stack/rpc/src/transport.rt]
-    test_file: stack/rpc/src/tests.rt
+    test_file: stack/rpc/src/tests.rs
     test_name: the_shop_calls_its_server_functions_over_http
     issue: 258
     reason: "server_fn! writes the client call and, under --cfg rpc_server, the route; the client build holds no server body (stack/rpc/README.md; no test compares the two builds until a test can start the Rattle compiler)."
@@ -1175,7 +1175,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/sse.rt, stack/rpc/src/stream.rt, stack/rpc/src/transport.rt, stack/client/src/lib.rt]
-    test_file: stack/rpc/src/stream/tests.rt
+    test_file: stack/rpc/src/stream/tests.rs
     test_name: a_dropped_stream_resumes_after_the_last_event_and_gives_each_once
     issue: 335
     reason: "stream_fn! answers with server-sent events; a Subscription resumes with Last-Event-ID after a drop and gives each event once (stack/rpc/README.md)."
@@ -1187,7 +1187,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/socket.rt, stack/rpc/src/lib.rs, stack/client/src/websocket.rt, stack/ws/src/blocking.rt, stack/server/src/lib.rs, stack/http/src/response.rt]
-    test_file: stack/rpc/src/socket/tests.rt
+    test_file: stack/rpc/src/socket/tests.rs
     test_name: three_typed_messages_come_back_in_order
     issue: 336
     achieved_at: 2026-12-20
@@ -1198,7 +1198,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/upload.rs, stack/rpc/src/download.rt, stack/rpc/src/lib.rs]
-    test_file: stack/rpc/src/upload/tests.rt
+    test_file: stack/rpc/src/upload/tests.rs
     test_name: a_large_file_arrives_intact_a_part_at_a_time
     issue: 337
     reason: "upload_fn! reads a body of any size in parts with progress; download_fn! answers with bytes of any size in frames, and a cut download is an error, never a short file."
@@ -1222,7 +1222,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/context.rt, stack/rpc/src/transport.rt, stack/rpc/src/lib.rs, stack/server/src/lib.rs]
-    test_file: stack/rpc/src/tests.rt
+    test_file: stack/rpc/src/tests.rs
     test_name: a_cookie_set_in_one_call_is_read_in_the_next
     issue: 339
     reason: "A body takes cx: &mut Context for headers, query, cookies, the client address and the request, and sets status, headers and cookies (stack/rpc/README.md)."
@@ -1234,7 +1234,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/lib.rs, stack/rpc/src/context.rt, stack/middleware/src/lib.rt, stack/session/src/signed.rt]
-    test_file: stack/rpc/src/tests.rt
+    test_file: stack/rpc/src/tests.rs
     test_name: a_protected_function_answers_401_until_the_caller_signs_in
     issue: 340
     reason: "Route::layer wraps one function in middleware, Route::require checks sign-in before the arguments are read and gives the body a typed user (stack/rpc/README.md)."
@@ -1246,7 +1246,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/format.rt, stack/rpc/src/cbor.rt, stack/rpc/src/msgpack.rt, stack/rpc/src/lib.rs]
-    test_file: stack/rpc/src/tests.rt
+    test_file: stack/rpc/src/tests.rs
     test_name: one_function_gives_equal_results_in_every_format
     issue: 341
     reason: "JSON, CBOR (RFC 8949) and MessagePack, chosen per function; postcard is not here, since it needs the Rust types on both ends (stack/rpc/README.md)."
@@ -1258,7 +1258,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/rpc/src/state.rt, stack/rpc/src/lib.rs, stack/rpc/src/context.rt]
-    test_file: stack/rpc/src/state/tests.rt
+    test_file: stack/rpc/src/state/tests.rs
     test_name: a_function_beside_a_custom_route_reads_state_set_up_once
     issue: 342
     achieved_at: 2026-12-20
@@ -3087,7 +3087,7 @@ rows:
     openrattle: "Yes"
     origin: fork
     evidence: [stack/ui/src/server_only.rs, stack/ui-web/examples/server_only.rs, stack/ui-web/test.py]
-    test_file: stack/ui/src/tests/server_only.rt
+    test_file: stack/ui/src/tests/server_only.rs
     test_name: a_crates_own_tests_see_its_server_code
     achieved_at: 2026-12-23
     web_test: stack/ui-web/test.py::server_only
@@ -4668,7 +4668,7 @@ rows:
     openrattle: "Yes"
     issue: 1408
     origin: fork
-    evidence: [stack/openid/src/lib.rt, stack/openid/src/waiting.rt]
+    evidence: [stack/openid/src/lib.rs, stack/openid/src/waiting.rt]
     test_file: stack/openid/src/tests.rs
     test_name: a_person_signs_in
     achieved_at: 2026-12-23
@@ -4722,7 +4722,7 @@ rows:
     openrattle: "Yes"
     issue: 1414
     origin: fork
-    evidence: [stack/openid/src/lib.rt]
+    evidence: [stack/openid/src/lib.rs]
     test_file: stack/openid/src/tests.rs
     test_name: a_renewal_leaves_the_refresh_token_to_use_next
     achieved_at: 2026-12-23
@@ -4733,7 +4733,7 @@ rows:
     openrattle: "Yes"
     issue: 1414
     origin: fork
-    evidence: [stack/openid/src/lib.rt]
+    evidence: [stack/openid/src/lib.rs]
     test_file: stack/openid/src/tests.rs
     test_name: a_token_that_was_given_back_is_dead
     achieved_at: 2026-12-23

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Diffing: the patches that turn one tree into another.
 //!
 //! Owns: `Patch`, `diff` and `apply`.

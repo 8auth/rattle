@@ -707,7 +707,7 @@ lessons:
     prevention: Code that is woken at a deadline allows a rounding error when it compares times, and its test tries many starting times, not one round number
     guards: [stack/ui-state/src/tests/gestures.rt a_wake_at_the_deadline_is_a_long_press_whenever_the_touch_began]
   deleted-test-file-still-used:
-    cause: 'Removing rustc deleted stack/rpc/src/tests/shop.rt with the one test that compiled it, while tests.rs still had mod shop and two other tests used it, and an edit of stack/ui/src/tests/props.rt left half a string behind; the checks run by hand build no crate of stack/, so only the pull request''s own run showed it (26 Dec 2026)'
+    cause: 'Removing rustc deleted stack/rpc/src/tests/shop.rs with the one test that compiled it, while tests.rs still had mod shop and two other tests used it, and an edit of stack/ui/src/tests/props.rt left half a string behind; the checks run by hand build no crate of stack/, so only the pull request''s own run showed it (26 Dec 2026)'
     prevention: 'After deleting a source file or a test, search for its mod line and its uses, read the end of each edited file, and wait for the job that builds the stack''s tests before calling the change ready'
     guards: [.github/scripts/test_stack_controls.py in the repo checks job]
   design-note-keeps-0000:

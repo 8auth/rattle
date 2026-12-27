@@ -1,5 +1,3 @@
-#![dialect(Rust)]
-
 //! SHA-2 (256, 384, 512), HMAC with the three, SHA-1 and HMAC-SHA-1 (for one-time codes only), RSA signatures, P-384 signature verification, HKDF, PBKDF2, ChaCha20-Poly1305, AES-GCM, X25519, ECDSA P-256,
 //! random bytes of the operating system and constant-time compare.
 //!

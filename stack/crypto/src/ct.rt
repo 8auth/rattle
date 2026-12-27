@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Constant-time compare. The one function a crypto library gets wrong
 //! most often: `a[i] == b[i]` over a secret is a timing leak, because the
 //! first differing byte ends the loop early.

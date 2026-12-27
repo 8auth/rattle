@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! HMAC-SHA-256, HMAC-SHA-384 and HMAC-SHA-512 (RFC 2104, with the test vectors of RFC 4231), and
 //! HMAC-SHA-1 for one-time codes only (RFC 2202 vectors; see `sha1`: do not use it for anything new).
 //!

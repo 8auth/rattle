@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Accessible output: the accessibility tree a screen reader sees, the
 //! keyboard focus order, and a development check for unnamed controls.
 //!

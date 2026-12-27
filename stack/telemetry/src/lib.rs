@@ -1,8 +1,6 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-#![dialect(Rust)]
-
 //! `telemetry`: sends the logs, the spans and the metrics of an app to a collector or a cloud's monitoring, with the
 //! OpenTelemetry protocol (OTLP over HTTP, in its JSON form). See issue #1428.
 //!

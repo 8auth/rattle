@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Islands: the parts of a static page that run in the browser (issue #1368).
 //!
 //! Owns: `Island`, a component drawn with what the browser needs to start it

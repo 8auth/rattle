@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Scheduled tasks: cron times in one time zone, each with a function that
 //! makes the job to run, and a thread that pushes due jobs to a queue.
 //!

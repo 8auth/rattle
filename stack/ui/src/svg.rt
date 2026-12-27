@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! SVG in the element tree. See issue #315.
 //!
 //! Owns: the namespaces, the camelCase SVG tag and attribute names, the

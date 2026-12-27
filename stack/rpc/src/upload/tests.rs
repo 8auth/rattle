@@ -1,5 +1,3 @@
-#![dialect(Rust)]
-
 //! Upload functions: large bodies in parts, read as they arrive.
 
 use super::{IDLE, PART};

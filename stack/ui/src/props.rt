@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Props: what a component takes, declared once with `props!`.
 //!
 //! Owns: the `props!` macro, which declares a component's props struct with

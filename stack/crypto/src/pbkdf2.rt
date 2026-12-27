@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! PBKDF2 with HMAC-SHA-256 (RFC 8018, section 5.2).
 //!
 //! `pbkdf2_sha256(password, salt, iterations, out)` fills `out` with

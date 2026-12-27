@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! A plain big-number implementation for the tests of `mont` and `p256`: numbers
 //! are `Vec<u32>` (little-endian words, no zero word at the top), with schoolbook
 //! multiplication and Knuth's algorithm D (TAOCP 4.3.1) for the remainder. It

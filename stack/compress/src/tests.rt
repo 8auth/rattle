@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::{Error, adler32, crc32, deflate, gunzip, gzip, inflate, unzlib, zlib};
 
 fn hex(s: &str) -> Vec<u8> {

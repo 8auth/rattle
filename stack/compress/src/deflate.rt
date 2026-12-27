@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The DEFLATE encoder: repeats found with a hash chain, written with the
 //! fixed Huffman codes (RFC 1951 section 3.2.6), the dynamic codes
 //! (section 3.2.7) or as stored blocks, whichever comes out shortest.

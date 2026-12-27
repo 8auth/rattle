@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The zlib format (RFC 1950): a two-byte header, a DEFLATE stream, then
 //! the Adler-32 of the original bytes. PNG keeps its pixels and its ICC
 //! profile in it (PNG section 10). Reading one is `decoder`'s work: `unzlib`

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! AEAD_CHACHA20_POLY1305 (RFC 8439 section 2.8): encrypt and authenticate in one step.
 //!
 //! [`seal`] turns a message into `ciphertext || tag` (the tag is 16 bytes).

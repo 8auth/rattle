@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Hook rules and server-only references. A hook (a function whose name
 //! starts with `use_`) is called the same number of times, in the same order,
 //! on every render. A call inside a condition, a loop or a closure, or after

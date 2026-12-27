@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! ChaCha20, the stream cipher of RFC 8439 (sections 2.1 to 2.4).
 //!
 //! The state is sixteen 32-bit words. The only operations are `+` modulo 2^32,

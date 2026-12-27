@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The element tree: what a component returns and what the renderers read.
 //!
 //! Owns: `Element`, `Node`, name validation and the constructors.

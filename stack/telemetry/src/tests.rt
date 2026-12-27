@@ -1,6 +1,8 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
+#![dialect(Rust)]
+
 //! The properties the module docs claim, with a collector on this machine that keeps what it receives.
 
 use crate::queue::BATCH;
@@ -424,7 +426,7 @@ fn a_time_before_1970_is_no_record() {
 fn no_part_of_the_code_can_panic_by_construction() {
     // A program built with Rattle aborts on a panic, also on one of the exporter's thread.
     for (file, source) in [
-        ("lib.rt", include_str!("lib.rt")),
+        ("lib.rs", include_str!("lib.rs")),
         ("otlp.rt", include_str!("otlp.rt")),
         ("queue.rs", include_str!("queue.rs")),
         ("send.rt", include_str!("send.rt")),

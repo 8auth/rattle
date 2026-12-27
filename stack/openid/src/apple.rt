@@ -1,6 +1,8 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
+#![dialect(Rust)]
+
 //! The parts of Sign in with Apple that differ from other providers. See issue #1410.
 //!
 //! Owns: the client secret, which is a token that the app signs with its own key, and the name in the `user` field.

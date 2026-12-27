@@ -1,6 +1,8 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
+#![dialect(Rust)]
+
 //! What the provider says about a person: their name and their email address.
 //!
 //! Owns: reading the standard claims (OpenID Connect Core 1.0, section 5.1) and joining those of the ID token with

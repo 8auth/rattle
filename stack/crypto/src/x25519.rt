@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! X25519, the Diffie-Hellman function of RFC 7748 (sections 5 and 6.1).
 //!
 //! Two sides each make a secret of 32 random bytes and send the **public key**

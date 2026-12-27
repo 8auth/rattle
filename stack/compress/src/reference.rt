@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The decoder as it was before it could be fed in pieces (#1772), kept for
 //! the tests alone: `decoder_tests.rt` asks it what `inflate`, `gunzip` and
 //! `unzlib` answered then, for every stream it tries, so that the functions

@@ -9,7 +9,7 @@
 //! the client's (`connect`).
 //! Never absorbs: the WebSocket protocol (`ws`), the socket and its
 //! handover (`server`, `client`), or what a message means.
-//! The properties it keeps, tested in `tests.rt`: messages arrive typed and
+//! The properties it keeps, tested in `tests.rs`: messages arrive typed and
 //! in the order they were sent, both ways; a message that is not JSON, or
 //! not of the type, closes the socket with 1007 and is an error, never a
 //! message; a binary message closes it with 1003; a sign-in check refuses

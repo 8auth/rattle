@@ -34,7 +34,7 @@
 //! Never absorbs: sockets (`server` and `client`) and the meaning of a
 //! value (`json::Value` is the one model every format carries).
 //!
-//! The properties it keeps, tested in `tests.rt`: a call returns what the
+//! The properties it keeps, tested in `tests.rs`: a call returns what the
 //! body returned, the same in every format; a body's `Err` comes back as
 //! `Error::Failed` with its typed value; a body of the wrong content type
 //! gets 415, a body that does not decode or arguments of the wrong count

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The `markup!` macro: write an element tree the way HTML reads.
 //!
 //! Owns: the macro, the known tag and attribute names it checks at compile

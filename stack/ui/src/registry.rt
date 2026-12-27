@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! A local component registry: a directory of `.rt` files, one per component.
 //!
 //! The registry never uses a network. `list` names the components in a

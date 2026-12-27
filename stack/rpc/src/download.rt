@@ -13,7 +13,7 @@
 //! `b` data, `e` the source's error as text, `z` the end (no bytes).
 //! Never absorbs: the call itself (`lib.rs`) and sockets.
 //!
-//! The properties it keeps, tested in `download/tests.rt`: what the client
+//! The properties it keeps, tested in `download/tests.rs`: what the client
 //! reads is exactly what the source gave, in pieces no larger than
 //! `PIECE`; a download that stops before its end frame is an error on the
 //! client (`UnexpectedEof`), never a short file that looks whole; a source

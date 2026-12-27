@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! Styles: class lists, inline `style` values and scoped style sheets.
 //! See issue #254.
 //!

@@ -1,5 +1,3 @@
-#![dialect(Rust)]
-
 //! `compress`: DEFLATE (RFC 1951), gzip (RFC 1952) and zlib (RFC 1950), in
 //! plain Rust. See issue #276.
 //!

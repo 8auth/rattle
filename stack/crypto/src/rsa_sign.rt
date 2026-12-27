@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! RSA signatures with a private key: PKCS#1 v1.5 (RFC 8017, section 8.2.1). Some services
 //! still ask for them, such as the API of Oracle Cloud. For a key of your own choice take
 //! [`crate::p256`]: its keys and signatures are smaller, and it is faster.

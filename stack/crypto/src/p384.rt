@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! ECDSA signature verification on P-384 (FIPS 186-5, SEC 1), with SHA-256, SHA-384 or
 //! SHA-512. Verification only: there is no signing, no key generation and no key exchange.
 //!

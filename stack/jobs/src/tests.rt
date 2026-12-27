@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::{system_clock, Cron, CronError, Job, Queue, Scheduler};
 use datetime::calendar::Date;
 use datetime::zone::{Offset, Zone};
