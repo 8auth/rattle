@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! `Pool`: a blocking pool of `Connection`s, so that a request does not pay
 //! for a TCP connect (and, when a password is set, for an `AUTH`) each time.
 //! `std::sync::Mutex` and `Condvar`, no thread of its own, no new dependency.

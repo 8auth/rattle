@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! The decisions of the pool, with no I/O and no clock of their own: the
 //! time is a parameter, so a test can set it. `pool` does the locking and
 //! the sockets and asks these functions what to do.
