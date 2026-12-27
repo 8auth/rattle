@@ -47,3 +47,6 @@ files:
   - {"path": "rattle/library/third_party/rust/std/src/lang/rust/sync/rw_lock/object.rt", "change": "edited", "why": "A lock tells whether a panic left it, in a build that unwinds (#1162)"}
   - {"path": "rattle/library/third_party/rust/std/src/sync/mutex.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/third_party/rust/std/src/sync/rw_lock.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/compiler/elaborate/src/walk/operations.rt", "change": "edited", "why": "In a build that unwinds, an integer operator is a call, so an overflow unwinds (#1162)"}
+  - {"path": "rattle/library/core/proofs/Report.antt", "change": "edited", "why": "The function that it proves moved to a file that has a twin (#1162)"}
+  - {"path": "rattle/library/std/src/panic/location.rt", "change": "edited", "why": "The twin of catch_unwind makes a location from a panic of core's (#1162)"}
