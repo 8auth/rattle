@@ -243,7 +243,7 @@ impl Walk<'_> {
         requires known { IsReady self.now }
     {
         let nameless = (0, 0, 0, 0);
-        let Some(&owner) = self.open.draft.parameters().first() else {
+        let Some(&owner) = self.open.draft.parameters().get(0) else {
             return nameless;
         };
         let ty = self.ty_of(owner.place);
