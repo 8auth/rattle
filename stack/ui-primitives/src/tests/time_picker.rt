@@ -160,6 +160,52 @@ fn invalid_text_is_marked_after_leave() {
 }
 
 #[test]
+fn twelve_hour_typing_flips_meridiem_when_needed() {
+    // limits 9:00..=17:00, empty picker; typing 2, 30 should become 14:30
+    let mut p = TimePicker::new(
+        "t",
+        Clock::Twelve,
+        Time::new(9, 0, 0),
+        Time::new(17, 0, 0),
+        1,
+    );
+    p.type_text(Segment::Hour, "2");
+    p.leave(Segment::Hour);
+    // 2 AM is out of range but 2 PM is in range, so it flips to PM
+    assert_eq!(p.text(Segment::Hour), "2");
+    p.type_text(Segment::Minute, "30");
+    p.leave(Segment::Minute);
+    assert_eq!(p.value(), Some(Time::new(14, 30, 0)));
+}
+
+#[test]
+fn leave_does_not_fill_in_other_parts() {
+    let mut p = picker24();
+    p.type_text(Segment::Hour, "abc");
+    p.leave(Segment::Hour);
+    assert!(p.is_invalid(Segment::Hour));
+    // leaving the minute must not repair the hour
+    p.type_text(Segment::Minute, "15");
+    p.leave(Segment::Minute);
+    assert!(p.is_invalid(Segment::Hour));
+    assert_eq!(p.text(Segment::Hour), "abc");
+    assert_eq!(p.text(Segment::Minute), "15");
+    assert_eq!(p.value(), None);
+    // arrow keys do not fill in defaults either
+    assert!(p.key(Segment::Minute, Key::Up));
+    assert_eq!(p.text(Segment::Hour), "abc");
+}
+
+#[test]
+fn empty_parts_stay_none() {
+    let mut p = picker24();
+    p.type_text(Segment::Minute, "15");
+    p.leave(Segment::Minute);
+    assert_eq!(p.value(), None);
+    assert_eq!(p.text(Segment::Hour), "");
+}
+
+#[test]
 fn the_tree_exposes_named_spin_buttons() {
     let mut p = picker24().with_seconds(true);
     p.set(Time::new(14, 5, 9));
