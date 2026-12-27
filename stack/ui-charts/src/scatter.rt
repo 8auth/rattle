@@ -84,7 +84,7 @@ impl Scatter {
     pub fn scatter(&self, words: &Words) -> Result<Element, BuildError> {
         let (width, height) = (f64::from(self.width.max(160)), f64::from(self.height.max(120)));
         let left = 64.0;
-        let below = 28.0;
+        let below = 44.0;
         let edge = 16.0;
         let x_scale = Scale::of(self.x_numbers(), false);
         let y_scale = Scale::of(self.y_numbers(), false);
@@ -109,10 +109,18 @@ impl Scatter {
             let (part, faint) = if tick == 0.0 { ("zero", "1") } else { ("grid", "0.2") };
             let attrs = [("data-part", part), ("d", &path), ("stroke", "currentColor"), ("stroke-opacity", faint)];
             drawing.push(el("path", &attrs, Vec::new())?);
-            drawing.push(words_at("label", x, height - 8.0, "middle", &(words.number)(tick))?);
+            drawing.push(words_at("label", x, bottom + 16.0, "middle", &(words.number)(tick))?);
         }
+        drawing.push(words_at("axis", width / 2.0, height - 4.0, "middle", &self.x_name)?);
+        let y_mid = (bottom + edge) / 2.0;
+        let turn = format!("translate(12 {}) rotate(-90)", num(y_mid));
+        drawing.push(el(
+            "text",
+            &[("data-part", "axis"), ("transform", &turn), ("text-anchor", "middle"), ("fill", "currentColor")],
+            vec![Element::text(&self.y_name)],
+        )?);
         if !self.has_any() {
-            drawing.push(words_at("missing", width / 2.0, height / 2.0, "middle", words.missing)?);
+            drawing.push(words_at("missing", (left + width - edge) / 2.0, (bottom + edge) / 2.0, "middle", words.missing)?);
         }
 
         for (at, data) in self.series.iter().enumerate() {
@@ -152,7 +160,7 @@ impl Scatter {
     }
 
     fn table(&self, words: &Words) -> Result<Element, BuildError> {
-        let names = vec!["Series", self.x_name.as_str(), self.y_name.as_str()];
+        let names = vec![words.label, self.x_name.as_str(), self.y_name.as_str()];
         let names: Result<Vec<Element>, BuildError> =
             names.iter().map(|name| el("th", &[("scope", "col")], vec![Element::text(name)])).collect();
         let head = el("thead", &[], vec![el("tr", &[], names?)?])?;

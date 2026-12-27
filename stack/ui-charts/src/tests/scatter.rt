@@ -11,10 +11,11 @@ fn points_are_drawn_at_their_numbers_and_a_missing_value_leaves_a_gap() {
         .unwrap();
     let marks = attrs(&chart, "mark", "transform");
     assert_eq!(marks.len(), 2, "the missing point has no mark");
-    assert_eq!(marks[0], "translate(64 332)");
+    assert_eq!(marks[0], "translate(64 316)");
     assert_eq!(marks[1], "translate(624 16)");
     assert_eq!(texts(&chart, "number"), ["2", "3", "4", "5"], "y axis");
     assert_eq!(texts(&chart, "label"), ["1", "2", "3", "4"], "x axis");
+    assert_eq!(texts(&chart, "axis"), ["Height", "Weight"]);
     assert_eq!(texts(&chart, "missing"), Vec::<String>::new());
 }
 
@@ -31,7 +32,7 @@ fn one_point_is_drawn() {
         .series("A", &[(Some(50.0), Some(50.0))])
         .scatter(&words())
         .unwrap();
-    assert_eq!(attrs(&chart, "mark", "transform"), ["translate(344 174)"]);
+    assert_eq!(attrs(&chart, "mark", "transform"), ["translate(344 166)"]);
     assert_eq!(texts(&chart, "missing"), Vec::<String>::new());
 }
 
@@ -42,7 +43,7 @@ fn negative_numbers_are_on_the_scale() {
         .scatter(&words())
         .unwrap();
     let marks = attrs(&chart, "mark", "transform");
-    assert_eq!(marks, ["translate(64 332)", "translate(624 16)"]);
+    assert_eq!(marks, ["translate(64 316)", "translate(624 16)"]);
     // y axis goes below zero
     let numbers = texts(&chart, "number");
     assert!(numbers.iter().any(|n| n.starts_with('-')), "negative y ticks: {numbers:?}");
@@ -68,7 +69,7 @@ fn series_differ_by_shape_and_have_a_legend_and_a_table() {
     assert_eq!(
         rows(&chart),
         [
-            ["Series", "X", "Y"],
+            ["Month", "X", "Y"],
             ["Tea", "1", "1"],
             ["Tea", "2", "2"],
             ["Milk", "1", "2"],
