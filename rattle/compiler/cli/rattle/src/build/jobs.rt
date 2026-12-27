@@ -127,6 +127,7 @@ pub fn new_session(
     session.set_unwinding(listed.unwinds);
     session.set_edition(listed.edition);
     session.set_variables(listed.variables.clone());
+    session.set_source_folder(listed.source_folder.clone());
     session.set_platform(listed.platform);
     session
 }
