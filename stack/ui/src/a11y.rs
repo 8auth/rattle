@@ -185,6 +185,13 @@ fn flag(node: &Node, name: &str) -> bool {
     attr(node, name).is_some()
 }
 
+/// Whether the element's own `contenteditable` attribute makes it editable.
+pub fn explicitly_editable(node: &Node) -> bool {
+    attr(node, "contenteditable").is_some_and(|value| {
+        value.is_empty() || value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("plaintext-only")
+    })
+}
+
 fn aria_bool(node: &Node, name: &str) -> Option<bool> {
     match attr(node, name) {
         Some("true") => Some(true),
@@ -474,7 +481,7 @@ fn tab_stop(node: &Node) -> Option<i32> {
     let native = match node.tag() {
         "a" => flag(node, "href"),
         "input" | "button" | "select" | "textarea" => true,
-        _ => flag(node, "contenteditable"),
+        _ => explicitly_editable(node),
     };
     native.then_some(0)
 }
