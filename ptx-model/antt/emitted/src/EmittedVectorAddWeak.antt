@@ -1,0 +1,288 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A weak execution projects to one instruction stream per lane. A load oracle
+-- records the value seen at each PC and address. The replay theorem establishes
+-- the exact observations by executing each stream, for any oracle.
+-- Only the two named observation assumptions below constrain memory.
+
+from PTXEmitted.Emitted use Thread, initial-thread
+from PTXEmitted.Emitted.Act use load, next, store
+from PTXEmitted.EmittedVectorAdd use
+    Config, Launch, Mem, Point, accessible, cell, emitted-code, index, run, start
+from PTXEmitted.EmittedVectorAddProof use emitted-vector-add-every-order, read-access
+from PTXEmitted.EmittedVectorAddProof.Arithmetic use cell-aligned, index-bound, index-cover
+from PTXEmitted.EmittedVectorAddProof.Solo use
+    Input, Observation, Replay, active-log, initial-replay, input-pc, input-value, instruction,
+    lane-log, remaining
+from PTXEmitted.EmittedVectorAddProof.Solo.Input use from-a, from-b
+from PTXEmitted.EmittedVectorAddProof.Solo.Observation use loaded, stored-at
+from PTXEmitted.EmittedVectorAddProof.Solo.Replay use done, plain, read, write
+from PTXEmitted.EmittedVectorAddStatement use
+    Aligned, AllDone, Completed, Holds, InGrid, NotInOut, PointIn, Separate, sum
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌<◌, ◌≤◌
+from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
+from native.Decide use dec_lt
+from std.Bool use Bool, cond, false, true, true≢false
+from std.List use List, Memᴰ, [], ◌∷◌
+from std.List.Memᴰ use cases_cons, eq_of_singleton, head, not-nil, tail
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some_inj
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Oracle : Type 0 → Type 0
+Oracle F = Point → ℕ → ℕ → F
+
+abbrev observed-inputs : {F : Type 0} → Launch → Point → (ℕ → ℕ → F) → F × F
+observed-inputs l q see = (see 28 (cell l.a (index l q)), see 35 (cell l.b (index l q)))
+
+abbrev pub observations :
+    {F : Type 0} → (F → F → F) → Launch → Oracle F → Point → List (Observation F)
+observations add l see q = lane-log add l q (observed-inputs l q (see q))
+
+abbrev record-first :
+    {F : Type 0} → Observation F → Option (List (Observation F)) → Option (List (Observation F))
+record-first obs none = none
+record-first obs (some rest) = some (obs ∷ rest)
+
+-- A lane must reach ret at its exact fuel count. A global store contributes
+-- an observation and leaves memory ordering to the assumptions below.
+abbrev pub weak-lane : {F : Type 0}
+    → (F → F → F)
+    → Launch
+    → (ℕ → Bool)
+    → Point
+    → (ℕ → ℕ → F)
+    → ℕ
+    → Thread F
+    → Option (List (Observation F))
+weak-lane add l valid q see zero s = cond s.halted (some []) none
+weak-lane add l valid q see (suc k) s = cond s.halted none (elim (instruction add l q s) [
+  | none ↦ none
+  | some (next t) ↦ weak-lane add l valid q see k t
+  | some (load x resume) ↦
+      let v = see s.pc x in
+      cond (accessible valid x)
+        (record-first (loaded x v) (weak-lane add l valid q see k (resume v))) none
+  | some (store x v t) ↦
+      cond (accessible valid x) (record-first (stored-at x v) (weak-lane add l valid q see k t))
+        none
+])
+
+observed-input :
+    {F : Type 0} (l : Launch) (q : Point) (see : ℕ → ℕ → F) {x : ℕ} (source : Input l (index l q) x)
+    → see (input-pc source) x ≡ input-value (observed-inputs l q see) source
+observed-input l q see from-a = refl
+observed-input l q see from-b = refl
+
+weak-replay : (F : Type 0) (add : F → F → F) (l : Launch) (valid : ℕ → Bool)
+    → Aligned l
+    → Holds l valid
+    → (q : Point) (see : ℕ → ℕ → F) {k : ℕ} {w : Bool} {log : List (Observation F)} {s : Thread F}
+    → Replay F add l (observed-inputs l q see) q k w log s
+    → weak-lane add l valid q see k s ≡ some log
+weak-replay F add l valid al holds q see (done halted complete) = rw halted refl
+weak-replay F add l valid al holds q see (plain running acts later) =
+    rw (acts, running) (weak-replay F add l valid al holds q see later)
+weak-replay F add l valid al holds q see {s = s}
+      (read {x = x} running active source pc acts later) =
+    let load-value = ap (λ (p : ℕ). see p x) pc ∙ observed-input l q see source in
+    let allowed = read-access l (index l q) valid al holds active source in
+    rw (acts, running, allowed, load-value, weak-replay F add l valid al holds q see later) refl
+weak-replay F add l valid al holds q see (write running active acts later) =
+    let i = index l q in
+    let allowed : accessible valid (cell l.out i) ≡ true =
+      rw ((holds i active).2, cell-aligned l.out i al.2) refl in
+    rw (acts, running, allowed, weak-replay F add l valid al holds q see later) refl
+
+pub weak-lane-observations :
+    (F : Type 0) (add : F → F → F) (l : Launch) (initial-float : F) (valid : ℕ → Bool)
+    → Aligned l
+    → Holds l valid
+    → l.blocks * l.threads ≤ 4294967296
+    → (see : Oracle F) (q : Point) → PointIn l q
+    → weak-lane add l valid q (see q) (remaining l q) (initial-thread initial-float)
+      ≡ some (observations add l see q)
+weak-lane-observations F add l initial-float valid al holds capacity see q within =
+    weak-replay F add l valid al holds q (see q)
+      (initial-replay F add l initial-float (observed-inputs l q (see q)) q within capacity)
+
+abbrev pub StoreAt : {F : Type 0} → Launch → (Point → List (Observation F)) → ℕ → F → Type 0
+StoreAt l log x v = (q : Point) × PointIn l q × Memᴰ (stored-at x v) (log q)
+
+-- Assumption 1 about real PTX memory: an aligned load sees the starting
+-- value of its cell or a value from a store to that same cell.
+abbrev pub LoadObservesInitialOrStore :
+    {F : Type 0} → Launch → (Point → List (Observation F)) → Mem F → Type 0
+LoadObservesInitialOrStore {F} l log initial =
+    (q : Point)
+    → PointIn l q
+    → (x : ℕ) (v : F) → Memᴰ (loaded x v) (log q)
+    → (v ≡ initial x) ⊎ StoreAt l log x v
+
+-- Assumption 2 about real PTX memory: a cell with no store keeps its starting
+-- value. A cell with a store ends with one of the values stored to it.
+abbrev pub FinalObservesInitialOrStore :
+    {F : Type 0} → Launch → (Point → List (Observation F)) → Mem F → Mem F → Type 0
+FinalObservesInitialOrStore {F} l log initial final =
+    (x : ℕ)
+    → (((v : F) → StoreAt l log x v → ⊥) × (final x ≡ initial x))
+      ⊎ ((v : F) × StoreAt l log x v × (final x ≡ v))
+
+abbrev is-store : {F : Type 0} → Observation F → Bool
+is-store (loaded x v) = false
+is-store (stored-at x v) = true
+
+abbrev address : {F : Type 0} → Observation F → ℕ
+address (loaded x v) = x
+address (stored-at x v) = x
+
+abbrev value : {F : Type 0} → Observation F → F
+value (loaded x v) = v
+value (stored-at x v) = v
+
+active-store : {F : Type 0} (add : F → F → F) (l : Launch) (i : ℕ) (inputs : F × F) (x : ℕ) (v : F)
+    → Memᴰ (stored-at x v) (active-log add l i inputs)
+    → (x ≡ cell l.out i) × (v ≡ add inputs.0 inputs.1)
+active-store add l i inputs x v member = elim (cases_cons member) [
+  | inl equality ↦ absurd (true≢false (ap is-store equality))
+  | inr after-a ↦ elim (cases_cons after-a) [
+    | inl equality ↦ absurd (true≢false (ap is-store equality))
+    | inr after-b ↦
+        let equality = eq_of_singleton after-b in (ap address equality, ap value equality)
+  ]
+]
+
+store-shape :
+    {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (q : Point) (x : ℕ) (v : F)
+    → Memᴰ (stored-at x v) (observations add l see q)
+    → (index l q < l.n)
+      × (x ≡ cell l.out (index l q))
+      × (v ≡ add (observed-inputs l q (see q)).0 (observed-inputs l q (see q)).1)
+store-shape add l see q x v member = elim (dec_lt (index l q) l.n) [
+  | no past ↦ absurd (not-nil (rw ((ltb-eq-false_iff (index l q) l.n).1 (omega past)) at member))
+  | yes active ↦
+      let wrote =
+        active-store add l (index l q) (observed-inputs l q (see q)) x v
+          (rw ((ltb-eq-true_iff (index l q) l.n).1 active) at member) in
+      (active, wrote.0, wrote.1)
+]
+
+load-a-seen : {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (q : Point)
+    → index l q < l.n
+    → Memᴰ
+        (loaded (cell l.a (index l q)) (observed-inputs l q (see q)).0)
+        (observations add l see q)
+load-a-seen add l see q active = rw ((ltb-eq-true_iff (index l q) l.n).1 active) (head refl)
+
+load-b-seen : {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (q : Point)
+    → index l q < l.n
+    → Memᴰ
+        (loaded (cell l.b (index l q)) (observed-inputs l q (see q)).1)
+        (observations add l see q)
+load-b-seen add l see q active = rw ((ltb-eq-true_iff (index l q) l.n).1 active) (tail (head refl))
+
+store-seen : {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (q : Point)
+    → index l q < l.n
+    → Memᴰ
+        (stored-at
+          (cell l.out (index l q))
+          (add (observed-inputs l q (see q)).0 (observed-inputs l q (see q)).1))
+        (observations add l see q)
+store-seen add l see q active =
+    rw ((ltb-eq-true_iff (index l q) l.n).1 active) (tail (tail (head refl)))
+
+observed-load : {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (m : Mem F)
+    → Separate l
+    → LoadObservesInitialOrStore l (observations add l see) m
+    → (q : Point) → PointIn l q
+    → index l q < l.n
+    → {x : ℕ} → Input l (index l q) x
+    → (v : F) → Memᴰ (loaded x v) (observations add l see q)
+    → v ≡ m x
+observed-load add l see m separate load-rule q within active from-a v member =
+    elim (load-rule q within (cell l.a (index l q)) v member) [
+      | inl initial ↦ initial
+      | inr source ↦
+          let shape = store-shape add l see source.0 (cell l.a (index l q)) v source.2 in
+          absurd ((separate (index l source.0) (index l q) shape.0 active).0 (sym shape.1))
+    ]
+observed-load add l see m separate load-rule q within active from-b v member =
+    elim (load-rule q within (cell l.b (index l q)) v member) [
+      | inl initial ↦ initial
+      | inr source ↦
+          let shape = store-shape add l see source.0 (cell l.b (index l q)) v source.2 in
+          absurd ((separate (index l source.0) (index l q) shape.0 active).1 (sym shape.1))
+    ]
+
+observed-store : {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (m : Mem F)
+    → Separate l
+    → LoadObservesInitialOrStore l (observations add l see) m
+    → (x : ℕ) (v : F) → StoreAt l (observations add l see) x v
+    → (i : ℕ) × (i < l.n) × (i < l.blocks * l.threads) × (x ≡ cell l.out i) × (v ≡ sum add l m i)
+observed-store add l see m separate load-rule x v source =
+    let q = source.0 in
+    let i = index l q in
+    let inputs = observed-inputs l q (see q) in
+    let shape = store-shape add l see q x v source.2 in
+    let a =
+      observed-load add l see m separate load-rule q source.1 shape.0 from-a inputs.0
+        (load-a-seen add l see q shape.0) in
+    let b =
+      observed-load add l see m separate load-rule q source.1 shape.0 from-b inputs.1
+        (load-b-seen add l see q shape.0) in
+    (i, shape.0, index-bound l q source.1, shape.1, shape.2 ∙ ap₂ add a b)
+
+launched-stores : {F : Type 0} (add : F → F → F) (l : Launch) (see : Oracle F) (i : ℕ)
+    → i < l.n
+    → i < l.blocks * l.threads
+    → (v : F) × StoreAt l (observations add l see) (cell l.out i) v
+launched-stores add l see i active launched =
+    let grid = index-cover l i launched in
+    let q = grid.0 in
+    let in-range = subst (λ (j : ℕ). j < l.n) (sym grid.2) active in
+    let inputs = observed-inputs l q (see q) in
+    let v = add inputs.0 inputs.1 in
+    let member =
+      subst (λ (j : ℕ). Memᴰ (stored-at (cell l.out j) v) (observations add l see q)) grid.2
+        (store-seen add l see q in-range) in
+    (v, (q, grid.1, member))
+
+-- A completed strong schedule and the weak execution give the same value
+-- at every cell, including any cell untouched by the kernel.
+pub emitted-vector-add-weak-memory :
+    (F : Type 0) (add : F → F → F) (l : Launch) (initial : Mem F) (valid : ℕ → Bool)
+    → Aligned l
+    → Separate l
+    → Holds l valid
+    → l.blocks * l.threads ≤ 4294967296
+    → (see : Oracle F) (weak-final : Mem F)
+    → LoadObservesInitialOrStore l (observations add l see) initial
+    → FinalObservesInitialOrStore l (observations add l see) initial weak-final
+    → (order : List Point) → InGrid order l
+    → (strong : Config F) → run add emitted-code l valid order (start initial) ≡ some strong
+    → AllDone l strong
+    → (x : ℕ) → weak-final x ≡ strong.mem x
+emitted-vector-add-weak-memory F add l initial valid al separate holds capacity see weak-final
+      load-rule final-rule order grid strong ran complete x =
+    let verified =
+      emitted-vector-add-every-order F add l initial valid order al separate holds capacity grid in
+    let same = some_inj.0 (sym verified.1 ∙ ran) in
+    let strong-facts =
+      subst
+        (λ (c : Config F).
+          Completed add l initial c × ((y : ℕ) → NotInOut l y → c.mem y ≡ initial y))
+        same (verified.4, verified.5) in
+    elim (final-rule x) [
+      | inl (absent, original) ↦
+          let outside : NotInOut l x = λ i active launched equal.
+            let reachable = launched-stores add l see i active launched in
+            absent reachable.0 (
+              subst (λ (y : ℕ). StoreAt l (observations add l see) y reachable.0) (sym equal)
+                reachable.1) in
+          original ∙ sym (strong-facts.1 x outside)
+      | inr (v, source, observed) ↦
+          let correct = observed-store add l see initial separate load-rule x v source in
+          let target = strong-facts.0 complete correct.0 correct.1 correct.2 in
+          observed ∙ correct.4 ∙ sym (ap strong.mem correct.3 ∙ target.0)
+    ]

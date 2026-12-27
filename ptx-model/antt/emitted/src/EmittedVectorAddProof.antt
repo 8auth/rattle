@@ -8,7 +8,8 @@ from PTXEmitted.EmittedVectorAdd use
     Config, Launch, Mem, Point, accessible, cell, emitted-code, index, run, start, turn
 from PTXEmitted.EmittedVectorAddProof.Arithmetic use
     cell-aligned, cell-inj, index-bound, index-cover, point-inj
-from PTXEmitted.EmittedVectorAddProof.Solo use Input, Replay, initial-replay, input-value, remaining
+from PTXEmitted.EmittedVectorAddProof.Solo use
+    Input, Observation, Replay, initial-replay, input-value, lane-log, remaining
 from PTXEmitted.EmittedVectorAddProof.Solo.Input use from-a, from-b
 from PTXEmitted.EmittedVectorAddProof.Solo.Replay use done, plain, read, write
 from PTXEmitted.EmittedVectorAddStatement use
@@ -104,7 +105,8 @@ record ReadyAt (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F) (even
     (q : Point) (thread-state : Thread F) : Type 0 where
   fuel : ℕ
   stored : Bool
-  replay : Replay F add l (inputs-at l m (index l q)) q fuel stored thread-state
+  pending : List (Observation F)
+  replay : Replay F add l (inputs-at l m (index l q)) q fuel stored pending thread-state
   seen : (stored ≡ true) ↔ Stored l events (index l q)
 
 abbrev Ready : (F : Type 0) → (F → F → F) → Launch → Mem F → Config F → Type 0
@@ -125,6 +127,7 @@ start-inv : (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F)
 start-inv F add l m capacity = record {
   ready = λ q within. record {
     fuel = remaining l q;
+    pending = lane-log add l q (inputs-at l m (index l q));
     stored = false;
     replay = initial-replay F add l (m 0) (inputs-at l m (index l q)) q within capacity;
     seen = (λ flag. absurd (false≢true flag), λ member. absurd (not-nil member));
@@ -155,9 +158,12 @@ replace-ready {F} {add} {l} {m} {c} old q within s memory events chosen retained
           let seen = retained (index l p) apart in
           record {
             fuel = previous.fuel;
+            pending = previous.pending;
             stored = previous.stored;
             replay =
-                subst (Replay F add l (inputs-at l m (index l p)) p previous.fuel previous.stored)
+                subst
+                  (Replay F add l (inputs-at l m (index l p)) p previous.fuel previous.stored
+                    previous.pending)
                   (sym (set-away c.locals (index l q) (index l p) s apart)) previous.replay;
             seen =
                 (λ flag. seen.0 (previous.seen.0 flag), λ member. previous.seen.1 (seen.1 member));
@@ -181,7 +187,7 @@ read-preserved {l = l} {c = c} separate inv i active from-b =
         write-footprint l e.thread (event-in-footprint l c.events inv.footprint e member).3 w in
       (separate e.thread i stored.0 active).1 (sym stored.1 ∙ sym same)
 
-read-access : (l : Launch) (i : ℕ) (valid : ℕ → Bool)
+pub read-access : (l : Launch) (i : ℕ) (valid : ℕ → Bool)
     → Aligned l
     → Holds l valid
     → (active : i < l.n) {x : ℕ} → Input l i x
@@ -237,7 +243,8 @@ replay-turn : (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F) (valid
     → Holds l valid
     → (c : Config F) → Inv F add l m c
     → (q : Point) → PointIn l q
-    → {k : ℕ} {w : Bool} → Replay F add l (inputs-at l m (index l q)) q k w (c.locals (index l q))
+    → {k : ℕ} {w : Bool} {pending : List (Observation F)}
+    → Replay F add l (inputs-at l m (index l q)) q k w pending (c.locals (index l q))
     → ((w ≡ true) ↔ Stored l c.events (index l q))
     → TurnOK F add l m valid c q
 replay-turn F add l m valid al separate holds c inv q within (done halted complete) seen =
@@ -251,11 +258,17 @@ replay-turn F add l m valid al separate holds c inv q within (done halted comple
         sums = inv.sums;
         ready =
             replace-ready {c = c} inv.ready q within s c.mem c.events
-              (record { fuel = 0; stored = _; replay = done halted complete; seen = seen })
+              (record {
+                fuel = 0;
+                stored = _;
+                pending = [];
+                replay = done halted complete;
+                seen = seen;
+              })
               λ j different. (λ x. x, λ x. x);
       })
 replay-turn F add l m valid al separate holds c inv q within
-      (plain {k = k} {w = w} {s' = s'} running acts next-replay) seen =
+      (plain {k = k} {w = w} {pending = pending} {s' = s'} running acts next-replay) seen =
     let c' = updated c (index l q) s' c.mem c.events in
     (c', rw (acts, running) refl,
       record {
@@ -264,11 +277,18 @@ replay-turn F add l m valid al separate holds c inv q within
         sums = inv.sums;
         ready =
             replace-ready {c = c} inv.ready q within s' c.mem c.events
-              (record { fuel = k; stored = w; replay = next-replay; seen = seen })
+              (record {
+                fuel = k;
+                stored = w;
+                pending = pending;
+                replay = next-replay;
+                seen = seen;
+              })
               λ j different. (λ x. x, λ x. x);
       })
 replay-turn F add l m valid al separate holds c inv q within
-      (read {k = k} {w = w} {x = x} {continue = resume} running active which pc acts next-replay)
+      (read {k = k} {w = w} {pending = pending} {x = x} {continue = resume} running active which pc
+        acts next-replay)
       seen =
     let i = index l q in
     let a = reads x in
@@ -280,6 +300,7 @@ replay-turn F add l m valid al separate holds c inv q within
     let preserve = keep-after-read l c.events i i x in
     let chose : ReadyAt F add l m events q s' = record {
       fuel = k;
+      pending = pending;
       stored = w;
       replay = next-replay;
       seen = (λ flag. preserve.0 (seen.0 flag), λ member. seen.1 (preserve.1 member));
@@ -297,7 +318,7 @@ replay-turn F add l m valid al separate holds c inv q within
         sums = λ j stored. inv.sums j ((keep-after-read l c.events j i x).1 stored);
       })
 replay-turn F add l m valid al separate holds c inv q within
-      (write {k = k} {s' = s'} running active acts next-replay) seen =
+      (write {k = k} {pending = pending} {s' = s'} running active acts next-replay) seen =
     let i = index l q in
     let addr = cell l.out i in
     let v = sum add l m i in
@@ -308,6 +329,7 @@ replay-turn F add l m valid al separate holds c inv q within
       rw ((holds i active).2, cell-aligned l.out i al.2) refl in
     let chose : ReadyAt F add l m events q s' = record {
       fuel = k;
+      pending = pending;
       stored = true;
       replay = next-replay;
       seen = (λ flag. head refl, λ member. refl);
@@ -356,8 +378,8 @@ checked-run F add l m valid a s h (q ∷ rest) grid c inv =
 
 halted-wrote :
     {F : Type 0} {add : F → F → F} {l : Launch} {inputs : F × F} {q : Point} {k : ℕ} {w : Bool}
-    {s : Thread F}
-    → Replay F add l inputs q k w s
+    {s : Thread F} {pending : List (Observation F)}
+    → Replay F add l inputs q k w pending s
     → s.halted ≡ true
     → index l q < l.n
     → w ≡ true

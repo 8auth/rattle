@@ -46,3 +46,14 @@ python3 -B ../check_emitted_controls.py /path/to/antt
 ```
 
 The control runner checks the clean files, then makes one change at a time in a temporary copy. The Lean guard requires Lean as pinned by `ptx-model/lean-toolchain`.
+
+## Weak memory
+
+`emitted/src/EmittedVectorAddWeak.antt` projects a completed execution to each lane's instructions. A load oracle records the value that each load saw. The lane interpreter checks its exact instruction stream and produces its read and write observations, including values, for every oracle. All lanes use the same initial memory and their own `values` storage.
+
+The corollary names two assumptions about an execution of the real PTX kernel:
+
+1. `LoadObservesInitialOrStore` means a load sees its cell's initial value or a value stored to that cell.
+2. `FinalObservesInitialOrStore` means a cell with no store keeps its initial value. A cell with a store ends with some value stored to it.
+
+The observations are from this kernel execution. The first assumption and separation force every input load to see its initial value. The second gives each output cell its computed sum and preserves other cells. AnTT proves cellwise equality with the final memory of any completed turn-by-turn schedule. Applying the corollary to a GPU assumes these observation rules for its aligned 4-byte accesses. PTX ISA 8.0 §8 describes the vendor's memory model.
