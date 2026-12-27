@@ -1,11 +1,11 @@
-use crate::executor::polls;
+use crate::executor::{polls, Flag, Queued};
 use crate::{block_on, sleep, spawn, yield_now, JoinError};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
@@ -135,96 +135,52 @@ fn a_wake_from_another_thread_ends_the_wait() {
     opener.join().unwrap();
 }
 
-/// On a cache line of its own, so that a write to one is not held up by the others.
-#[derive(Default)]
-#[repr(align(128))]
-struct Alone<T>(T);
-
-/// What a waking thread of the next test shares with its task.
-#[derive(Default)]
-struct Race {
-    waker: OnceLock<Waker>,
-    /// Written by the waking thread, before it wakes.
-    written: Alone<AtomicU64>,
-    /// The last number that the woken task read.
-    read: Alone<AtomicU64>,
+/// A flag by the memory model alone, the same on every run and machine. Each bit of `seen` is something that was written,
+/// and the thread whose turn it is can rely on seeing it. A swap that releases leaves that with the flag, and only one that
+/// acquires takes it from there.
+struct Modeled {
+    set: Cell<bool>,
+    left: Cell<u8>,
+    seen: Cell<u8>,
 }
 
-impl Race {
-    /// Wakes the task, and again just as its poll begins, after writing `round`. Whether the task read it.
-    /// `turns` counts how often the main future ran, once for each turn of the executor's loop.
-    fn round(&self, waker: &Waker, round: u64, turns: &AtomicU64) -> bool {
-        waker.wake_by_ref();
-        for _ in 0..round * 7919 % 401 {
-            std::hint::spin_loop();
+impl Flag for Modeled {
+    fn swap(&self, value: bool, order: Ordering) -> bool {
+        if matches!(order, Ordering::Acquire | Ordering::AcqRel | Ordering::SeqCst) {
+            self.seen.set(self.seen.get() | self.left.get());
         }
-        self.written.0.store(round, Ordering::Release);
-        waker.wake_by_ref();
-        // Most rounds end here, without a look at `turns`, which would slow the executor down.
-        for _ in 0..10_000 {
-            if self.read.0.load(Ordering::Acquire) == round {
-                return true;
-            }
-            std::hint::spin_loop();
+        if matches!(order, Ordering::Release | Ordering::AcqRel | Ordering::SeqCst) {
+            self.left.set(self.left.get() | self.seen.get());
         }
-        // It is in the queue or about to be polled, so one more turn is enough.
-        let from = turns.load(Ordering::Acquire);
-        while turns.load(Ordering::Acquire) <= from + 1000 {
-            std::thread::sleep(Duration::from_micros(50));
-        }
-        self.read.0.load(Ordering::Acquire) == round
+        self.set.replace(value)
     }
 }
 
 #[test]
-fn a_wake_at_the_start_of_a_poll_is_not_lost() {
-    // Several, because one of them may share a processor with the executor, and then its wakes never meet a poll.
-    const WAKING: usize = 3;
-    let turns = Arc::new(Alone(AtomicU64::new(0)));
-    let ended = Arc::new(AtomicUsize::new(0));
-    let lost = Arc::new(AtomicBool::new(false));
-    let races: Vec<Arc<Race>> = (0..WAKING).map(|_| Arc::default()).collect();
-    let waking: Vec<_> = races.iter().map(|race| {
-        let (race, turns, ended, lost) = (Arc::clone(race), Arc::clone(&turns), Arc::clone(&ended), Arc::clone(&lost));
-        std::thread::spawn(move || {
-            let waker = loop {
-                if let Some(waker) = race.waker.get() {
-                    break waker;
-                }
-                std::thread::yield_now();
-            };
-            let start = Instant::now();
-            // The time ends the test early on a slow machine, or on one with a single processor.
-            for round in 1..=100_000 {
-                if lost.load(Ordering::Relaxed) || start.elapsed() > Duration::from_secs(5) {
-                    break;
-                }
-                if !race.round(waker, round, &turns.0) {
-                    lost.store(true, Ordering::Relaxed);
-                }
+fn a_poll_sees_what_was_written_before_each_wake() {
+    const POLL: u8 = 0;
+    // Two threads, 1 and 2, write and then wake a task that is in the queue already, in every order with its poll.
+    for order in [[1, 2, POLL], [2, 1, POLL], [1, POLL, 2], [2, POLL, 1], [POLL, 1, 2], [POLL, 2, 1]] {
+        let queued = Queued(Modeled { set: Cell::new(true), left: Cell::new(0), seen: Cell::new(0) });
+        let (mut polled, mut again) = (0, 0);
+        for turn in order {
+            queued.0.seen.set(turn);
+            if turn == POLL {
+                queued.start_poll();
+                polled = queued.0.seen.get();
+            } else if queued.wake() {
+                again += 1;
             }
-            ended.fetch_add(1, Ordering::Release);
-        })
-    }).collect();
-    block_on(async {
-        for race in races {
-            // It takes no lock and keeps its first waker: only the wake itself orders the two threads.
-            spawn(std::future::poll_fn(move |cx| {
-                let written = race.written.0.load(Ordering::Acquire);
-                race.waker.get_or_init(|| cx.waker().clone());
-                race.read.0.store(written, Ordering::Release);
-                Poll::<()>::Pending
-            }));
         }
-        while ended.load(Ordering::Acquire) < WAKING {
-            turns.0.fetch_add(1, Ordering::Release);
-            yield_now().await;
+        // A wake after the poll puts the task into the queue again, once.
+        assert_eq!(again, usize::from(order[2] != POLL), "{order:?}");
+        if again > 0 {
+            queued.0.seen.set(polled);
+            queued.start_poll();
+            polled = queued.0.seen.get();
         }
-    });
-    for thread in waking {
-        thread.join().unwrap();
+        assert_eq!(polled, 1 | 2, "{order:?}");
     }
-    assert!(!lost.load(Ordering::Relaxed), "a task never saw what was written before it was woken");
 }
 
 #[test]
