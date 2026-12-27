@@ -210,7 +210,7 @@ These were found in the new elaborator alone, on made-up text, and reached the t
 | R98 | Dec 12 | in the last attempt of `search` a value at data may come from an instance that is looked up, past a listed term | S | open (listed) |
 | R99 | Dec 12 | in named blocks three small rules are not held: one name for a module, the end of a line's right to unfold, and a built-in sign above the block's own operator | N | open (listed) |
 | R100 | Dec 12 | a look-up is refused alone and passes after another that has computed its part, in two shapes | N | open (listed): narrowed on Dec 12 |
-| R101 | Dec 12 | a line that goes through a type's name brings another constructor than the term means, or passes above the line that brings the type | S | open (listed) |
+| R101 | Dec 12 | a line that goes through a type's name brings another constructor than the term means, or passes above the line that brings the type | S | open (listed) until somebody has tried to break the fix of Dec 24: such a line brings the constructor that the type itself has under that name, or is refused; a line above the one that brings the type was refused already, in the one case that was tried |
 | R102 | Dec 12 | a `pub` signature with two `unfold … in`, the second's type naming the first, shows a private name | N | open (listed) |
 | R103 | Dec 12 | an instance that is passed on at given arguments loses them when a host lends it to a snippet, so another value is admitted | S | open (listed): narrowed on Dec 12 |
 | R104 | Dec 12 | where the stage of `simp` in the cases is cut at its count, a later attempt leaves another goal, so a value at data turns on the count | S | open (listed) |
@@ -220,7 +220,7 @@ These were found in the new elaborator alone, on made-up text, and reached the t
 | R108 | Dec 12 | a plug-in's tactic that checks a text before it looks up an instance gets one over a variable with no type, and takes another course | S | open (listed) |
 | R109 | Dec 12 | `antt fmt` reads a block's lines as the header's, so an alias that is spelled like the library changes a term | S | Dec 12 |
 | R110 | Dec 12 | behind applied names a glob drops a module's names in silence, so the prelude's are meant | S | Dec 12 |
-| R111 | Dec 12 | a glob's row that is spelled like the library covers the first name of a line below the header | S | open (listed) |
+| R111 | Dec 12 | a glob's row that is spelled like the library covers the first name of a line below the header | S | open (listed) until somebody has tried to break the fix of Dec 25: such a line is refused below the header too, as it was in the header, and `package` says that the library is meant |
 | R112 | Dec 12 | the last attempt of `search` may guess a composition at a sealed type that hides data, so the guess picks a value | S | open (listed) |
 | R113 | Dec 12 | `rw` looks up no class at a place whose type has one element, so it passes over that place, and rewrites a later one | S | open (listed) |
 | R114 | Dec 13 | a blank is solved by a path at a dimension that the path ignores, so a constant takes an idle dimension; and through a `coe` a statement still goes by what has run | S | open (listed) |
@@ -240,7 +240,7 @@ These were found in the new elaborator alone, on made-up text, and reached the t
 | R128 | Dec 13 | a proof that two calls drop takes the first argument that was noted beside it, so through a tactic a value goes by the order of arguments or of `let`s | S | open (listed) |
 | R129 | Dec 13 | at a family whose index is a coercion over a path field, a compiled case names the outer variable for its own, so a clause means another term | S | open (fix) |
 | R130 | Dec 13 | past a share of steps a blank takes another spelling, which matches, derived definitions and the rule for fields read as text, so an eliminator or a type turns on a count | S | open (listed) |
-| R131 | Dec 13 | behind an applied name a library that is mounted there gets nothing from the line, so its instance is looked up anew, and the type is another | S | open (listed) |
+| R131 | Dec 13 | behind an applied name a library that is mounted there gets nothing from the line, so its instance is looked up anew, and the type is another | S | open (listed) until somebody has tried to break the fix of Dec 25: a library that takes terms and is mounted there is refused without them, as any other module behind such a name; mounts inside mounts have no test there |
 | R132 | Dec 14 | in the last try of `search` with its goal written out, a count at the default depth can choose the value at data | S | open (listed): also at a path in a type with loops, or in a universe, with no count and no note |
 | R133 | Dec 14 | a look-up counts a candidate as apart by a premise with no fit, which the goal may yet name, or names in a more general text, so a text and its instance take different instances | S | open (listed) |
 | R134 | Dec 14 | the start of a list in the syntax tree is cut to 32 bits, so in a group of some 300 GB a constructor reads an earlier list, and a statement means another term (shown only with narrowed counters) | S | Dec 14 |
@@ -602,7 +602,7 @@ Outputs of two states of the sources, mixed by a build, are left to the build.
 | E169 | Dec 11 | a tactic in an applied `use` line looks a private instance up | N | Dec 11: gone with the old elaborator |
 | E170 | Dec 11 | a field of `(x → ih)`, or a pun, may be spelled like the function that is being defined | N | open (listed) |
 | E171 | Dec 11 | an unused `where` lemma in a `mutual` block rests on an axiom that is neither accepted nor listed | N | Dec 12 |
-| E172 | Dec 11 | an operator that is brought with two fixities takes the first line's, so the order of `use` lines moves the parse | S | open (listed) |
+| E172 | Dec 11 | an operator that is brought with two fixities takes the first line's, so the order of `use` lines moves the parse | S | open (listed) until somebody has tried to break the fix of Dec 22: two lines that bring one operator with two fixities are refused, in either order |
 | E173 | Dec 11 | a name that an applied `use` line brings means the prelude's on the `module` line below it | S | as specified: such a line is read after the `mod` line |
 | E174 | Dec 11 | the mark `pattern` passes at a record with the labels 0 and 1, though each use is refused | N | open (listed) |
 | E175 | Dec 11 | a plug-in that drops a refused check keeps what it solved outside its call | S | Dec 11: gone with the old elaborator |
@@ -620,7 +620,7 @@ Outputs of two states of the sources, mixed by a build, are left to the build.
 | E187 | Dec 11 | `cc` looks an entry's instance up in the call's context, past a nearer one | S | Dec 11: gone with the old elaborator |
 | E188 | Dec 11 | a plug-in's or-else leaves the text after a refused call unread | N | Dec 11: gone with the old elaborator |
 | E189 | Dec 11 | `use (M z) as Prim` among declarations makes `package.Prim.x` mean that module's `x` | S | Dec 11: gone with the old elaborator |
-| E190 | Dec 11 | a record and an applied module under one name are read by the order of lines, or by their first leaf | S | open (listed): narrowed on Dec 12 and 15 |
+| E190 | Dec 11 | a record and an applied module under one name are read by the order of lines, or by their first leaf | S | open (listed): narrowed on Dec 12 and 15, and open until somebody has tried to break the fix of Dec 26: a line waits for the lines that bring what its path and its terms name, and each leaf is looked up for itself. An operator that a term uses by its parts makes no line wait, so there one order is refused |
 | E191 | Dec 11 | inside its block a whole path to a constructor takes the block's parameter at an open type | S | open (listed): also in operator form |
 | E192 | Dec 11 | `use` lines that compose to a level past the bound lose the line in silence | S | Dec 11: gone with the old elaborator |
 | E193 | Dec 11 | a call in a type under `∨` is made on each side, and the terms are not compared | N | open (listed) |
@@ -699,7 +699,7 @@ Outputs of two states of the sources, mixed by a build, are left to the build.
 | E266 | Dec 12 | a child's `pub` line with terms passes on the parent's private type, constructor, field, `abbrev`, set or found value | N | open (listed) |
 | E267 | Dec 12 | a path behind an applied alias reached a child module with none of the arguments, so another instance was looked up | S | open (listed): narrowed on Dec 12 |
 | E268 | Dec 12 | `antt fmt` takes an operator's fixity from another section's alias of the same name, and the term changes | S | Dec 12 |
-| E269 | Dec 12 | behind a name that is both a module and a type, an operator means the module's in infix form and the member in prefix form: a false equation passes under a warning that names the member, and under an allowed axiom ⊥ is accepted from source | S | open (listed) |
+| E269 | Dec 12 | behind a name that is both a module and a type, an operator means the module's in infix form and the member in prefix form: a false equation passes under a warning that names the member, and under an allowed axiom ⊥ is accepted from source | S | open (listed) until somebody has tried to break the fix of Dec 26: the infix form is refused where the type has a member of the operator's name, unless the two are one thing |
 | E270 | Dec 13 | the editor's formatter reads the `mod` lines of an unsaved buffer's own module from the disk, so it can take another operator's fixity and change a term | S | Dec 13 |
 | E271 | Dec 13 | below a section whose line gave a mounted library's name to an applied module, `antt fmt` still reads the name as the section does, and changes a term | S | Dec 13 |
 | E272 | Dec 13 | for a file that the sources reach by a link, `antt fmt` reads the `mod` lines of another module, so it takes another operator's fixity and changes a term | S | Dec 13 |
