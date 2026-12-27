@@ -531,9 +531,21 @@ CONTROLS = [
      "        if now >= was:\n",
      "test_source_language", ("test_a_mark_that_moves_inside_its_crate_is_no_news", "test_one_more_test_hidden_from_rattle_is_refused")),
     # The hidden tests are counted for each file, so moving one is refused.
-    ("scripts/source_language.py", "            count[crate_of(path)] = count.get(crate_of(path), 0) + text.count(HIDDEN)\n",
-     "            count[path] = text.count(HIDDEN)\n",
-     "test_source_language", "test_a_mark_that_moves_inside_its_crate_is_no_news"),
+    ("scripts/source_language.py", "            count[crate_of(path)] = count.get(crate_of(path), 0) + len(HIDES.findall(text))\n",
+     "            count[path] = len(HIDES.findall(text))\n",
+     "test_source_language", ("test_a_mark_that_moves_inside_its_crate_is_no_news",
+                              "test_a_file_of_rattle_is_counted_like_one_of_rust",
+                              "test_controls_py_and_this_check_find_the_same_marks",
+                              "test_every_spelling_of_the_mark_is_counted", "test_the_marks_are_read_from_a_commit")),
+    # Only one spelling of the mark is counted.
+    ("scripts/source_language.py", "len(HIDES.findall(text))", "text.count(HIDDEN)",
+     "test_source_language", ("test_controls_py_and_this_check_find_the_same_marks",
+                              "test_every_spelling_of_the_mark_is_counted", "test_the_marks_are_read_from_a_commit")),
+    # A mark in a Rattle file is not counted.
+    ("scripts/source_language.py", 'if path.endswith((".rs", ".rt")) and crate_of(path)', 'if path.endswith(".rs") and crate_of(path)',
+     "test_source_language", ("test_a_file_of_rattle_is_counted_like_one_of_rust", "test_the_marks_are_read_from_a_commit")),
+    ("scripts/source_language.py", '"stack/*.rs", "stack/*.rt")', '"stack/*.rs")',
+     "test_source_language", "test_the_marks_are_read_from_a_commit"),
     # A proved file may lose its contracts.
     ("scripts/source_language.py", "and f[:-3] + \".rs\" in new:",
      "and f in new:",
@@ -553,7 +565,12 @@ CONTROLS = [
      "test_rustc_uses", "test_one_call_anywhere_fails_and_is_named"),
     # Shipped text that is no longer the proved one passes.
     ("scripts/proved_text.py", "        if a != b:\n", "        if False:\n",
-     "test_proved_text", "test_a_changed_line_is_named"),
+     "test_proved_text", ("test_a_changed_line_is_named", "test_a_shipped_file_of_rattle_is_read_too")),
+    # Only the Rust files are read, though new ones are .rt files.
+    ("scripts/proved_text.py", "**/*.r[st]", "**/*.rs",
+     "test_proved_text", "test_a_shipped_file_of_rattle_is_read_too"),
+    (G, 'path.endswith((".rs", ".rt")) and any(UNSAFE', 'path.endswith(".rs") and any(UNSAFE',
+     "test_automerge_gate", "test_a_file_of_rattle_is_read_like_one_of_rust"),
     # Browser tests are planned before Rattle builds for the browser.
     ("scripts/stack_scope.py", '    browser = [] if browser_waits(rows) else ', "    browser = ",
      "test_stack_scope", "test_main_prints_the_five_outputs"),
@@ -870,8 +887,9 @@ CONTROLS = [
     ("scripts/automerge_bot.py", "if set(reasons) <= G.BY_APPROVAL else", "if True else",
      "test_automerge_bot", "test_the_comment_offers_an_approval_only_where_one_is_enough"),
     # The merge bot merges unsafe Rust that a crate's own ban on it does not see.
-    (G, '    if path.endswith(".rs") and any(', '    if False and any(',
+    (G, '    if path.endswith((".rs", ".rt")) and any(', '    if False and any(',
      "test_automerge_gate", ("test_a_line_of_rust_that_a_ban_on_unsafe_code_does_not_see_is_held",
+                             "test_a_file_of_rattle_is_read_like_one_of_rust",
                              "test_a_crate_that_no_longer_forbids_unsafe_code_is_held")),
     # It reads only the lines a pull request adds, so the ban itself can go.
     (G, "for line in added_lines(f) + removed_lines(f))", "for line in added_lines(f))",
