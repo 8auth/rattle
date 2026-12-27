@@ -59,6 +59,7 @@ pub mod sheet;
 pub mod sidebar;
 pub mod slider;
 pub mod switch;
+pub mod table_of_contents;
 pub mod tabs;
 pub mod toast;
 pub mod toggle_group;
