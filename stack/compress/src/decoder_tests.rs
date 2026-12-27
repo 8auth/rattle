@@ -3,7 +3,7 @@
 //! must give the same bytes and the same answer.
 
 use crate::decoder::{Decoder, Format};
-use crate::inflate::WINDOW;
+use crate::inflate::{Inflater, WINDOW};
 use crate::{Error, deflate, gunzip, gzip, inflate, reference, unzlib, zlib};
 
 pub(crate) fn hex(s: &str) -> Vec<u8> {
@@ -448,7 +448,7 @@ fn an_error_comes_after_the_bytes_before_it_and_then_repeats() {
         assert_eq!(decoder.feed(&[], &mut buffer), Err(Error::Distance));
         assert_eq!(decoder.finish(), Err(Error::Distance));
     }
-    assert!(!decoder.is_done());
+    assert!(!decoder.is_done() && !decoder.between_blocks());
     // With no room, the error waits until the bytes have been taken.
     let mut decoder = Decoder::new(Format::Deflate, 100);
     assert_eq!(decoder.feed(&stream, &mut []), Ok((4, 0)));
@@ -634,6 +634,50 @@ fn a_distance_reaches_the_window_and_not_the_member_before() {
 }
 
 #[test]
+fn between_blocks_tells_the_end_of_a_sync_flush() {
+    let (start, rest) = (hex(SYNC_START), hex(SYNC_REST));
+    let mut decoder = Decoder::new(Format::Deflate, 100);
+    let mut buffer = [0u8; 100];
+    assert!(decoder.between_blocks(), "before the first block");
+    // Inside the flushed part, and inside its empty stored block: not yet.
+    for end in 1..start.len() {
+        let mut decoder = Decoder::new(Format::Deflate, 100);
+        decoder.feed(&start[..end], &mut buffer).unwrap();
+        assert!(!decoder.between_blocks(), "after {end} bytes");
+    }
+    assert_eq!(decoder.feed(&start, &mut buffer), Ok((start.len(), 19)));
+    assert_eq!(&buffer[..19], b"hello hello hello, ");
+    assert!(decoder.between_blocks());
+    // The stream is open: this is not its end.
+    assert!(!decoder.is_done());
+    // It goes on, with the window kept: the rest repeats from the start.
+    assert_eq!(decoder.feed(&rest, &mut buffer), Ok((rest.len(), 18)));
+    assert_eq!(&buffer[..18], b"hello again, hello");
+    assert!(decoder.is_done() && !decoder.between_blocks());
+    // Output that waits is not between blocks yet.
+    let mut decoder = Decoder::new(Format::Deflate, 100);
+    assert_eq!(decoder.feed(&start, &mut buffer[..5]), Ok((start.len(), 5)));
+    assert!(!decoder.between_blocks());
+    assert_eq!(decoder.feed(&[], &mut buffer), Ok((0, 14)));
+    assert!(decoder.between_blocks());
+    // Not before a zlib or gzip header, and not after an error.
+    assert!(!Decoder::new(Format::Zlib, 1).between_blocks() && !Decoder::new(Format::Gzip, 1).between_blocks());
+    let mut decoder = Decoder::new(Format::Deflate, 100);
+    assert_eq!(decoder.feed(&start, &mut buffer), Ok((start.len(), 19)));
+    assert_eq!(decoder.finish(), Err(Error::Truncated));
+    assert!(!decoder.between_blocks());
+    // A block that ends two bits before the end of a byte: four literals
+    // of nine bits, not the last block. The two bits belong to the next
+    // block, so a message does not end here.
+    let mut decoder = Decoder::new(Format::Deflate, 100);
+    let open = hex("3a71e2c409c000");
+    assert_eq!(decoder.feed(&open[..6], &mut buffer), Ok((6, 4)));
+    assert!(!decoder.between_blocks() && !decoder.is_done());
+    assert_eq!(decoder.feed(&open[6..], &mut buffer), Ok((1, 0)));
+    assert!(decoder.is_done());
+}
+
+#[test]
 fn a_short_answer_does_not_keep_the_room_of_a_long_one() {
     // ws gives the vector it gets to its caller as the message, so a
     // message of one byte must not hold a window's worth of memory.
@@ -649,4 +693,25 @@ fn a_short_answer_does_not_keep_the_room_of_a_long_one() {
     assert!(inflate(&long, 1 << 20).unwrap().capacity() <= 66);
     // And the limit bounds the room from the start.
     assert!(inflate(&deflate(b"abc"), 3).unwrap().capacity() <= 66);
+}
+
+/// Reads a raw stream a byte at a time with one `Inflater`: its output, and how often it made the fixed codes.
+fn made_fixed(stream: &str) -> (Vec<u8>, usize) {
+    let mut inflater = Inflater::new();
+    let mut left = 100;
+    for byte in hex(stream) {
+        inflater.run(&mut &[byte][..], &mut left).unwrap();
+    }
+    let mut output = vec![0; inflater.waiting()];
+    inflater.take(&mut output);
+    assert!(inflater.is_end());
+    (output, inflater.made_fixed)
+}
+
+#[test]
+fn the_fixed_codes_stay_until_a_dynamic_block() {
+    // Six blocks with the fixed codes, of one letter each.
+    assert_eq!(made_fixed("4a032813a00a8052014a014c1100"), (b"fixed!".to_vec(), 1));
+    // "a", a dynamic block with "aaa", then "b" and "c" with the fixed codes again.
+    assert_eq!(made_fixed("4a041000070200000000405afd4f804a022c1900"), (b"aaaabc".to_vec(), 2));
 }
