@@ -49,6 +49,7 @@ pub mod rating;
 pub mod resizable_panels;
 pub mod rich_text;
 pub mod roving;
+pub mod range_slider;
 pub mod scroll_area;
 pub mod search_field;
 pub mod select;
