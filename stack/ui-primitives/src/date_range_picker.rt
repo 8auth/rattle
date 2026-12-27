@@ -21,6 +21,7 @@ pub struct DateRangePicker {
     end: Option<Date>,
     old: (Option<Date>, Option<Date>),
     pending: Option<Date>,
+    allow_disabled_in_range: bool,
 }
 
 impl DateRangePicker {
@@ -34,6 +35,7 @@ impl DateRangePicker {
             end: None,
             old: (None, None),
             pending: None,
+            allow_disabled_in_range: true,
         }
     }
 
@@ -51,6 +53,12 @@ impl DateRangePicker {
     /// The calendar, to turn its month or to change its limits.
     pub fn calendar(&mut self) -> &mut Calendar {
         &mut self.calendar
+    }
+
+    /// Whether a range that contains disabled days may be committed.
+    /// Defaults to `true`; set to `false` to refuse such a candidate.
+    pub fn allow_disabled_in_range(&mut self, allow: bool) {
+        self.allow_disabled_in_range = allow;
     }
 
     /// The button was pressed: opens or closes.
@@ -124,6 +132,19 @@ impl DateRangePicker {
             }
             Some(first) => {
                 let (start, end) = if day < first { (day, first) } else { (first, day) };
+                if !self.allow_disabled_in_range {
+                    let mut d = start;
+                    while d <= end {
+                        if self.calendar.is_disabled(d) {
+                            self.start = self.old.0;
+                            self.end = self.old.1;
+                            self.pending = None;
+                            self.sync_calendar();
+                            return Reply::default();
+                        }
+                        d = d.add_days(1);
+                    }
+                }
                 self.start = Some(start);
                 self.end = Some(end);
                 self.pending = None;
