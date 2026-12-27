@@ -12,7 +12,7 @@ LIBRARY = ("core", "os", "access", "heap", "global", "alloc", "std")
 PARAMETER = re.compile(r"[<,]\s*const\s+(\w+)\s*:\s*(\w+)\s*(?=[,>=])")
 
 MACRO = re.compile(r"^\s*macro_rules!\s*(\w+)", re.M)
-HANDED_ON = re.compile(r"^\s*pub(?:\([^)]*\))?\s+use\s+(\w+)\s*;", re.M)
+HANDED_ON = re.compile(r"^\s*pub\s+use\s+(\w+)\s*;", re.M)  # `pub(crate) use NAME;` is fine
 
 
 def plain_macros(text):
