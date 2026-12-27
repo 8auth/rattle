@@ -47,7 +47,7 @@ fn memory() -> u8 {
             return 6;
         }
         // Reading it doesn't take it away, and another thread has its own.
-        if !failed_with(libc::EINVAL) || !std::thread::spawn(|| failed_with(0)).join().unwrap_or(false) {
+        if !failed_with(libc::EINVAL) || !std::thread::spawn(|| failed_with(0)).join() {
             return 7;
         }
         let mut limit = libc::rlimit { rlim_cur: 1, rlim_max: 0 };
