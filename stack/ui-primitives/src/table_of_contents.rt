@@ -26,12 +26,6 @@ impl Heading {
     }
 }
 
-impl From<Heading> for Heading {
-    fn from(value: Heading) -> Self {
-        value
-    }
-}
-
 impl From<&Heading> for Heading {
     fn from(value: &Heading) -> Self {
         value.clone()
