@@ -502,9 +502,10 @@ CONTROLS = [
      "CARGO = (",
      "test_source_language", ("test_a_crate_that_rattle_would_never_build_is_refused", "test_a_module_with_two_files_is_refused", "test_a_new_cargo_crate_is_refused_and_upstreams_are_not", "test_a_rust_file_in_a_new_place_is_refused", "test_a_rust_file_that_nothing_builds_is_refused", "test_cargo_never_builds_the_stack", "test_upstreams_rust_and_the_stack_of_today_pass")),
     # A crate that Rattle never builds passes.
-    ("scripts/source_language.py", "if rest in ROOTS and crate not in built:",
+    ("scripts/source_language.py", "if rest in ROOTS and crate not in built and crate not in PROVED_ALONE:",
      "if rest in ROOTS and not crate:",
-     "test_source_language", "test_a_crate_that_rattle_would_never_build_is_refused"),
+     "test_source_language", ("test_a_crate_that_rattle_would_never_build_is_refused",
+                              "test_a_crate_whose_root_is_rattle_has_to_be_built_too")),
     # A Rust file that nothing builds passes.
     ("scripts/source_language.py", "if f.endswith(\".rs\") and name != \"build.rs\" and not rest",
      "if not f and not rest",
@@ -541,6 +542,12 @@ CONTROLS = [
     ("scripts/source_language.py", "block.group(1), re.M)",
      "test_sh, re.M)",
      "test_source_language", "test_the_crates_are_read_from_test_sh"),
+    # A new Rust file comes in.
+    ("scripts/source_language.py", "    for f in sorted(set(new_files) - known):\n", "    for f in ():\n",
+     "test_source_language", ("test_no_new_rust_file_comes_in", "test_a_rust_file_that_moves_is_new")),
+    # The weekly merge of upstream is refused for upstream's own files.
+    ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN}", "{*old_files, *BEFORE_THE_BAN}",
+     "test_source_language", "test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in"),
     # A call of rustc or cargo is found, and the check is green all the same.
     ("scripts/rustc_uses.py", "    if found:\n", "    if False:\n",
      "test_rustc_uses", "test_one_call_anywhere_fails_and_is_named"),
