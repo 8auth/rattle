@@ -14,7 +14,6 @@ use mir_library::Bodies;
 use mir_optimizer::{Budget, Outgrown};
 use o3_worker::Worker;
 use pool::Pool;
-use rewrite::Rewrite;
 
 /// A copy that may never run mustn't fail the build, so this tries again with fewer, and then none.
 pub(crate) fn compile(
@@ -29,6 +28,11 @@ pub(crate) fn compile(
     let crates = match &settled {
         Some(settled) => settled.as_slice(),
         None => crates,
+    };
+    let again = settle_again(crate_id, crates, budget, limits, workers, pool);
+    let (whole, crates) = match &again {
+        Some(again) => (crates, again.as_slice()),
+        None => (crates, crates),
     };
     let error = match attempt(crate_id, crates, budget, limits, workers, pool) {
         Ok(compiled) => return Ok(compiled),
@@ -53,12 +57,36 @@ pub(crate) fn compile(
         free_copies: 0,
         ..smaller
     };
-    let mut compiled = attempt(crate_id, crates, shared, limits, workers, pool)?;
+    let mut compiled = attempt(crate_id, whole, shared, limits, workers, pool)?;
     compiled.retries.push(Retry {
         without: GivenUp::Copies,
         error,
     });
     Ok(compiled)
+}
+
+/// The crates with the copies that a first run of the optimizer makes, and without the tests for a panic that those
+/// don't need. It is `None` if they have no such tests. Every attempt starts from it, so that run is made only once.
+fn settle_again(
+    crate_id: ItemId,
+    crates: &[Bodies],
+    budget: Budget,
+    limits: CompilationConfig,
+    workers: &[Worker],
+    pool: &Pool,
+) -> Option<Vec<Bodies>> {
+    if !unwinding::is_in(crates) {
+        return None;
+    }
+    // Only the last run lists what pointers lead to.
+    let first = Budget {
+        specializes_pointers: false,
+        ..budget
+    };
+    let profile = Worker::profile_of(workers);
+    let id = crate_id.child("settled");
+    let rewrite = rewrite_crate_by(id, crates, limits, first, &profile, &Outgrown::none(), pool)?;
+    settle_copies(crates, &rewrite, pool)
 }
 
 /// Again while functions turn out to have grown too much.
@@ -91,26 +119,10 @@ fn attempt_once(
     workers: &mut Vec<Worker>,
     pool: &Pool,
 ) -> Result<Compiled, BuildError> {
-    let profile = Worker::profile_of(workers);
-    // Only the last run lists what pointers lead to.
-    let first = Budget {
-        specializes_pointers: false,
-        ..budget
-    };
-    let run = |id: ItemId, crates: &[Bodies], budget: Budget| -> Option<Rewrite> {
-        rewrite_crate_by(id, crates, limits, budget, &profile, outgrown, pool)
-    };
-    let mut settled = None;
-    if unwinding::is_in(crates) {
-        let rewrite = run(crate_id.child("settled"), crates, first).ok_or(BuildError::NoMain)?;
-        settled = settle_copies(crates, &rewrite, pool);
-    }
-    let crates = match &settled {
-        Some(settled) => settled.as_slice(),
-        None => crates,
-    };
     let (own, below) = crates.split_first().ok_or(BuildError::NoMain)?;
-    let rewrite = run(crate_id, crates, budget).ok_or(BuildError::NoMain)?;
+    let profile = Worker::profile_of(workers);
+    let rewrite = rewrite_crate_by(crate_id, crates, limits, budget, &profile, outgrown, pool);
+    let rewrite = rewrite.ok_or(BuildError::NoMain)?;
 
     let mut fallbacks = Vec::new();
     let pieces = compile_crate_noting(crates, &rewrite, true, &mut fallbacks, workers, pool)?;

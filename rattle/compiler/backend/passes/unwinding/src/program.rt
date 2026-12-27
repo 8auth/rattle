@@ -30,10 +30,13 @@ pub fn settle(crates: &[Bodies], pool: &Pool) -> Option<Vec<Bodies>> {
     let names = Names::new();
     let mut functions: Vec<&PackedFunction> = Vec::new();
     let mut positions: HashMap<u64, u32> = HashMap::new();
+    let mut all: Vec<u32> = Vec::new();
     for bodies in crates {
         for it in bodies.functions() {
             if let Some(source) = &it.source {
-                positions.insert(it.id.to_bits(), functions.len() as u32);
+                let position = u32::try_from(functions.len()).ok()?;
+                positions.insert(it.id.to_bits(), position);
+                all.push(position);
                 functions.push(&source.function);
             }
         }
@@ -49,7 +52,7 @@ pub fn settle(crates: &[Bodies], pool: &Pool) -> Option<Vec<Bodies>> {
         is_whole: crates.len() == 1,
         may_set: vec![false; functions.len()],
     };
-    find_setters(&functions, &mut known);
+    find_setters(&functions, all, &mut known);
 
     let known = &known;
     let mut settled = Vec::with_capacity(crates.len());
@@ -80,15 +83,14 @@ fn impls_of(crates: &[Bodies]) -> HashMap<u64, Vec<base::ItemId>> {
 }
 
 /// Takes each function to set nothing until it is found to, and then looks at its callers again.
-fn find_setters(functions: &[&PackedFunction], known: &mut Known) {
+/// At first `left` holds the positions of them all.
+fn find_setters(functions: &[&PackedFunction], mut left: Vec<u32>, known: &mut Known) {
     let mut callers: Vec<Vec<u32>> = Vec::with_capacity(functions.len());
-    let mut left: Vec<u32> = Vec::with_capacity(functions.len());
     // A function that called several of these would otherwise be in `left` once for each, and then come back twice
     // as often after every look.
     let mut waits = vec![true; functions.len()];
-    for index in 0..functions.len() {
+    for _ in functions {
         callers.push(Vec::new());
-        left.push(index as u32);
     }
     'left: while let Some(position) = left.pop() {
         let index = position as usize;

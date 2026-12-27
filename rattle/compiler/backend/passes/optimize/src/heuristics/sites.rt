@@ -559,9 +559,7 @@ impl Survey {
     {
         while let Some(statement) = &body.next() {
             let seen = self.watch.see(statement);
-            if seen != Seen::Step {
-                self.weigh(statement, around);
-            }
+            self.weigh(statement, around, seen);
             self.statement(statement, around);
             if holds_bodies(statement) {
                 let ending = around.ending_after(statement, body.clone());
@@ -588,9 +586,12 @@ impl Survey {
         inside
     }
 
-    fn weigh(&mut self, statement: &Statement<'_>, around: Around)
+    fn weigh(&mut self, statement: &Statement<'_>, around: Around, seen: Seen)
         ensures { self.new.origins ≡ self.old.origins }
     {
+        if seen == Seen::Step {
+            return;
+        }
         self.statements = self.statements.saturating_add(1);
         if around.home > 0 && !around.is_cold {
             self.turns
