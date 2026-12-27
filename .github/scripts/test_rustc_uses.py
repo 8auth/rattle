@@ -61,8 +61,8 @@ class Calls(unittest.TestCase):
             self.assertEqual(count(path, f"{R} -O a.rs", f"cd antt && {C} build -p antt"), 2, path)
 
     def test_every_rust_tool_is_a_call_and_so_is_installing_one(self):
-        for path, line in (("a.sh", f"{"rust"}up toolchain install"), ("a.sh", f"curl https://sh.{"rust"}up.rs | sh"), ("a.sh", f"{C}-miri setup"),
-                           ("a.sh", "rust" + "fmt --check a.rs"), (".github/workflows/x.yml", "  - uses: dtol" + "nay/rust-toolchain@abc"),
+        for path, line in (("made-up/a.sh", f"{"rust"}up toolchain install"), ("made-up/a.sh", f"curl https://sh.{"rust"}up.rs | sh"), ("made-up/a.sh", f"{C}-miri setup"),
+                           ("made-up/a.sh", "rust" + "fmt --check a.rs"), (".github/workflows/x.yml", "  - uses: dtol" + "nay/rust-toolchain@abc"),
                            (".github/workflows/x.yml", "  - uses: Swat" + "inem/rust-cache@abc"), ("a.py", f'run(["{"rust"}up", "show"])'),
                            ("a.cmd", f"{C} build"), ("a.toml", f'run = ["{C}", "test"]'), ("docs.json", f'{{"run": "{C} test"}}'),
                            ("tools/x.yaml", f"  command: {C} test"), ("x/Dockerfile.linux", f"RUN {C} build"),
@@ -97,11 +97,11 @@ class Commit(unittest.TestCase):
         self.assertEqual(self.main({}), (0, ""))
 
     def test_a_listed_file_may_have_exactly_its_calls(self):
-        two = {"x/a.sh": f"{C} build\n{C} test\n"}
-        self.assertEqual(self.main(two, {"x/a.sh": 2}), (0, ""))
-        self.assertIn("one more came in", self.main(two, {"x/a.sh": 1})[1])
-        self.assertIn("take the difference off LEFT", self.main(two, {"x/a.sh": 3})[1])
-        self.assertIn("take the difference off LEFT", self.main({}, {"x/a.sh": 1})[1])
+        two = {"made-up/a.sh": f"{C} build\n{C} test\n"}
+        self.assertEqual(self.main(two, {"made-up/a.sh": 2}), (0, ""))
+        self.assertIn("one more came in", self.main(two, {"made-up/a.sh": 1})[1])
+        self.assertIn("take the difference off LEFT", self.main(two, {"made-up/a.sh": 3})[1])
+        self.assertIn("take the difference off LEFT", self.main({}, {"made-up/a.sh": 1})[1])
 
     def test_one_git_reads_every_file_of_a_commit(self):
         files = {"made-up/a.sh": "two words  # \u00fcber\n", "made-up/empty.sh": "", "made-up/b.sh": "two\nlines"}

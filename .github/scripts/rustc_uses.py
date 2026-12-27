@@ -36,7 +36,6 @@ LEFT = {
     "README.md": 1,
     "REDTEST-CHECKLIST.yaml": 2,
     "arm64-model/test/hardware/README.md": 1,
-    "ptx-model/antt/README.md": 1,
     "rattle/.bazelrc": 1,
     "rattle/MODULE.bazel": 1,
     "rattle/README.md": 1,
