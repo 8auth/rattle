@@ -1,0 +1,40 @@
+"""The reference compiler reads the library and the compiler first in a build from source: no const parameter but `usize`.
+
+A pull request's checks start from a finished compiler, so without this test only the daily build from source would show it.
+"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LIBRARY = ("core", "os", "access", "heap", "global", "alloc", "std")
+PARAMETER = re.compile(r"[<,]\s*const\s+(\w+)\s*:\s*(\w+)\s*(?=[,>=])")
+
+
+def others(text):
+    code = "\n".join(line.split("//")[0] for line in text.split("\n"))
+    return [f"{name}: {kind}" for name, kind in PARAMETER.findall(code) if kind != "usize"]
+
+
+def sources(root):
+    for crate in LIBRARY:
+        yield from sorted((root / "rattle/library" / crate / "src").rglob("*.rt"))
+    for path in sorted((root / "rattle/compiler").rglob("*.rt")):
+        parts = path.relative_to(root).parts
+        if "src" in parts and "tests" not in parts:
+            yield path
+
+
+class LibraryConsts(unittest.TestCase):
+    def test_a_parameter_of_another_type_is_found(self):
+        self.assertEqual(others("fn a<T, const N: usize, const S: i32>() {}\n// <const X: u8>\nstruct B<const C: bool = true>;"),
+                         ["S: i32", "C: bool"])
+
+    def test_every_const_parameter_is_a_usize(self):
+        found = [(path, name) for path in sources(ROOT) for name in others(path.read_text(encoding="utf-8"))]
+        self.assertEqual([f"{path.relative_to(ROOT)}: {name}: write `usize`; rattle/reference reads no other type"
+                          for path, name in found], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
