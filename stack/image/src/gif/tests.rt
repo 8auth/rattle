@@ -1,0 +1,3 @@
+#![dialect(Rust)]
+
+// Tests for GIF reading live here.

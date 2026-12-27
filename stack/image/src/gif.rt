@@ -11,6 +11,8 @@
 //! a frame outside the logical screen, or more pixels than `MAX_PIXELS` are
 //! all refused before memory is taken for them.
 
+#![dialect(Rust)]
+
 use crate::{Error, Image, MAX_PIXELS, check_size};
 
 /// The six bytes of a GIF signature.
