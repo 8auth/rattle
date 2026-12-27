@@ -312,9 +312,10 @@ class Sweep(unittest.TestCase):
         runs = [a_run(1, sha="gone"), a_run(2, sha="gone", status="completed")]
         self.assertEqual(planned(runs, own=1), {})
 
-    def fake(self, runs, still=(), open_prs=(), closed_prs=(), caches=()):
+    def fake(self, runs, still=(), open_prs=(), closed_prs=(), caches=(), jobless=()):
         """An API with `runs` active; after the cancels only `still` are."""
         calls, state = [], {"runs": runs}
+        self.reads = []
         quiet = mock.patch.object(Q, "log", lambda msg: None)   # not into the job's summary
         quiet.start()
         self.addCleanup(quiet.stop)
@@ -333,6 +334,9 @@ class Sweep(unittest.TestCase):
                 return {}
             if path.endswith("/jobs?per_page=100"):
                 return {"jobs": []}
+            if path.endswith("/jobs?per_page=1"):   # does the run have a job at all?
+                self.reads.append(int(path.split("/")[-2]))
+                return {"total_count": 0 if self.reads[-1] in jobless else 1}
             return list(closed_prs)
 
         def sleep(seconds):
@@ -388,7 +392,7 @@ class Sweep(unittest.TestCase):
         fake = self.fake([old])[1]
         with mock.patch.object(Q, "log", said.append):
             self.assertEqual(Q.sweep(REPO, False, **fake), 0)
-        self.assertIn("1 old run(s)", "\n".join(said))
+        self.assertIn("1 run(s) of 20 December 2026 wait for GitHub", "\n".join(said))
 
     def test_a_run_of_any_workflow_left_queued_for_a_day_fails_the_sweep(self):
         lost = dict(a_run(5, "schedule", "main", minutes=-60 * 24), status="queued")
@@ -397,7 +401,49 @@ class Sweep(unittest.TestCase):
         fake = self.fake([lost, waiting])[1]
         with mock.patch.object(Q, "log", said.append):
             self.assertEqual(Q.sweep(REPO, True, **{**fake, "now": NOW + dt.timedelta(days=4)}), 1)
-        self.assertIn("1 run(s) queued for over", "\n".join(said))
+        text = "\n".join(said)
+        self.assertIn("1 run(s) queued for over 24 hours", text)
+        self.assertIn("check suites", text)
+        self.assertIn("5187676", text)
+        self.assertNotIn("Community", text)
+
+    def test_a_run_queued_for_an_hour_with_no_jobs_fails_the_sweep(self):
+        # Made on 21 December, after the known batch, and read 70 minutes later.
+        now = Q.LOST_KNOWN_BEFORE + dt.timedelta(minutes=70)
+        made = {"minutes": (NOW - Q.LOST_KNOWN_BEFORE).total_seconds() / 60}
+        runs = [a_run(n, "schedule", "main", **made) for n in range(1, Q.MAX_ORPHAN_READS + 4)]
+        for dry_run in (True, False):
+            self.assertEqual(Q.sweep(REPO, dry_run, **{**self.fake(runs, jobless=[2])[1], "now": now}), 1)
+            self.assertEqual(len(self.reads), Q.MAX_ORPHAN_READS)
+        said = []
+        fake = self.fake(runs, jobless=[2])[1]
+        with mock.patch.object(Q, "log", said.append):
+            Q.sweep(REPO, True, **{**fake, "now": now})
+        self.assertIn("1 run(s) queued for over 60 minutes with no jobs, such as 2:", "\n".join(said))
+        # The same runs with a job each only wait for a machine; a younger one without a job may still get it.
+        self.assertEqual(Q.sweep(REPO, True, **{**self.fake(runs)[1], "now": now}), 0)
+        soon = Q.LOST_KNOWN_BEFORE + dt.timedelta(minutes=50)
+        self.assertEqual(Q.sweep(REPO, True, **{**self.fake(runs, jobless=[2])[1], "now": soon}), 0)
+
+    def test_the_report_lists_each_lost_run_with_its_check_suite(self):
+        lost = [dict(a_run(n, "schedule", "main", minutes=-60 * 24 + n), check_suite_id=900 + n) for n in range(1, 61)]
+        rows = Q.lost_report(lost)
+        self.assertEqual(rows[0], ("60", "960", lost[-1]["created_at"], ".github/workflows/antt.yml", "main"))
+        self.assertEqual(len(rows), 60)
+        said = []
+        fake = self.fake(lost)[1]
+        with mock.patch.object(Q, "log", said.append):
+            Q.sweep(REPO, True, **{**fake, "now": NOW + dt.timedelta(days=4)})
+        text = "\n".join(said)
+        self.assertIn("| 60 | 960 |", text)
+        self.assertEqual(text.count("| 9"), Q.MAX_REPORT_ROWS)
+        self.assertIn("60 in all", text)
+
+    def test_the_known_batch_fails_the_sweep_after_its_end_date(self):
+        old = dict(a_run(3, "dynamic", "main"), path="dynamic/github-code-scanning/codeql")
+        fake = self.fake([old])[1]
+        for when, failed in ((Q.LOST_KNOWN_UNTIL - dt.timedelta(minutes=1), 0), (Q.LOST_KNOWN_UNTIL, 1)):
+            self.assertEqual(Q.sweep(REPO, True, **{**fake, "now": when}), failed)
 
     def test_caches_of_closed_pull_requests_are_deleted(self):
         caches = [{"id": 1, "ref": "refs/pull/7/merge"}, {"id": 2, "ref": "refs/pull/8/merge"},

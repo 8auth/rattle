@@ -430,6 +430,9 @@ enforcement:
   - gate:.github/scripts/ci_queue.py
   - test:.github/scripts/test_ci_queue.py::test_default_setup_turned_on_again_fails_the_sweep_and_old_runs_are_said
   - test:.github/scripts/test_ci_queue.py::test_a_run_of_any_workflow_left_queued_for_a_day_fails_the_sweep
+  - test:.github/scripts/test_ci_queue.py::test_a_run_queued_for_an_hour_with_no_jobs_fails_the_sweep
+  - test:.github/scripts/test_ci_queue.py::test_the_report_lists_each_lost_run_with_its_check_suite
+  - test:.github/scripts/test_ci_queue.py::test_the_known_batch_fails_the_sweep_after_its_end_date
   sweep-cancelled-runs-that-held-machines:
   - test:.github/scripts/test_ci_slots.py::test_a_run_that_holds_a_machine_ends_only_for_a_contributor_who_waits
   - test:.github/scripts/test_ci_slots.py::test_the_sweep_leaves_a_run_with_machines_while_no_contributor_waits
@@ -959,9 +962,9 @@ lessons:
     prevention: The sweep opens one issue titled Merging has stalled when a pull request the gate would merge has waited stall_hours with no merge, updates it instead of opening more and closes it at the next merge; ci-report.yml keeps one issue that shows daily who and what used the machines
     guards: [.github/scripts/test_ci_slots.py alarm and report tests and their planted bugs in ci_controls.py, ci_slots.py watch in .github/workflows/ci-sweep.yml, .github/workflows/ci-report.yml daily]
   stuck-scan-runs-left-unsaid:
-    cause: 'GitHub left 335 runs of CodeQL default setup queued, with no jobs, from 20 Dec 2026, and refuses to cancel, force-cancel or delete them; why is unknown. The sweep passed over them without a word, so nobody asked GitHub until the count looked like a stuck CI (25 Dec 2026)'
-    prevention: The sweep fails when a run of any workflow is still queued after ghost_after_hours, or default setup makes a new one, and says each time how many old ones nothing can end. Before a source of runs is turned off, its queued runs are cancelled
-    guards: [.github/workflows/ci-sweep.yml Sweep step, .github/scripts/test_ci_queue.py]
+    cause: 'GitHub started no job for the organization from 00:16 to 12:00 UTC on 20 Dec 2026, an hour after the repository moved into an organization made that evening, and left 335 runs queued with no jobs that refuse cancel, force-cancel and delete. GitHub Support said the check suites had got out of sync and completed 71 of them by hand (27 Dec 2026); why no job started it did not say. The sweep passed over the runs without a word and could not run during those hours itself, so nobody asked GitHub for five days, and we went on pushing into the hole'
+    prevention: 'Nothing of ours prevents it; only GitHub can complete such a check suite. The sweep fails when a run is queued for orphan_after_minutes with no jobs, or for ghost_after_hours at all, or when default setup makes a run. Its message says to stop pushing and gives the list of run and check suite ids to send. The route that worked is an answer on a support ticket where an engineer has already helped, or a ticket that names 5187676; a new ticket alone is closed on the Free plan and a Community discussion moved nothing. After a repository or organization is moved, one run started by hand must get a job before anyone pushes. The runs of 20 Dec are excused only until 25 Jan 2027'
+    guards: [.github/workflows/ci-sweep.yml Sweep step, .github/scripts/test_ci_queue.py, tools/gc/gc.py on maintainer desktops]
   sweep-cancelled-runs-that-held-machines:
     cause: 'The sweep cancelled every run beyond a pusher''s share, also when nobody waited for a machine, so one pull request''s test run was cancelled twice after 12 and 5 minutes of work (24 Dec 2026); it also counted a run that only waits for a Mac, which the admit step leaves out, so the sweep could cancel what admit had just let in'
     prevention: 'A run beyond the share that holds a machine is cancelled only while a person who is not a maintainer waits for one; admit and the sweep count the same runs'
