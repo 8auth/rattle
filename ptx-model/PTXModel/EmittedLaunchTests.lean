@@ -41,20 +41,27 @@ private def sums (cfg : Config) (expected : Array Float32) : Bool :=
 private def renamed := saved.replace "vector_add" "vector_param_add"
 private def renameCase := vector 2 2 #[1, 2, 3] #[10, 20, 30] #[0, 0, 0]
 
-#guard (match run saved "vector_add" renameCase, run renamed "vector_param_add" renameCase with
+private def keepsLaunch (entry : String) : Bool :=
+  match run saved "vector_add" renameCase, run (saved.replace "vector_add" entry) entry renameCase with
   | .ok plain, .ok named => plain.buffers == named.buffers && plain.trace == named.trace
-  | _, _ => false)
+  | _, _ => false
+
+#guard keepsLaunch "vector_param_add"
+#guard keepsLaunch "vector_param"
 
 -- Check both the declarations and the load operands against the entry ABI.
 #guard errorStarts (run (renamed.replace "vector_param_add_param_0" "other_param_0")
   "vector_param_add" renameCase) "wrong parameters: expected the declared entry ABI"
-#guard (["other_param_0", "vector_param_add_param_1_0", "vector_param_add_param_00",
+#guard (["other_param_0", "_param_0", "vector_param_add_param_1_0", "vector_param_add_param_00",
     "vector_param_add_param_", "vector_param_add_param_4"].all fun name =>
   errorStarts (run (renamed.replace "[vector_param_add_param_0]" s!"[{name}]") "vector_param_add"
     renameCase) "wrong parameters")
 #guard (["x_param_", "x_param_1_0", "x_param_00", "x_param_+1", "x_param_-1", "0"].all
   fun name => (PTXModel.Emitted.parameter name).isNone)
 #guard PTXModel.Emitted.parameter "vector_param_add_param_10" == some 10
+#guard PTXModel.Emitted.parameter "vector_param_param_10" == some 10
+-- The suffix reader gives the index. The launch reader checks the full ABI name.
+#guard PTXModel.Emitted.parameter "_param_0" == some 0
 
 private def sameStore := saved.replace "st.f32 [%rd22], %f2;" "st.f32 [%rd18], %f2;"
 

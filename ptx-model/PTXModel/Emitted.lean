@@ -159,12 +159,11 @@ def words (line : String) : List String :=
 def register (cls word : String) : Option Nat :=
   if word.startsWith cls then (word.drop cls.length).toNat? else none
 
-/-- The canonical decimal number after the last `_param_` in an emitted name. -/
+/-- The canonical decimal index in an emitted `_param_<index>` suffix. -/
 def parameter (word : String) : Option Nat := do
-  let _ :: suffixes := word.splitOn "_param_" | none
-  let suffix ← suffixes.getLast?
+  let suffix ← (word.splitOn "_").getLast?
   let index ← suffix.toNat?
-  if suffix == toString index then some index else none
+  if word.endsWith s!"_param_{index}" then some index else none
 
 def special : String → Option Special
   | "%ctaid.x" => some .ctaid
