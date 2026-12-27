@@ -23,7 +23,7 @@ pub struct Picture {
 }
 
 /// The words of a lightbox, in the user's language.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Words<'a> {
     /// What it is: "lightbox".
     pub kind: &'a str,

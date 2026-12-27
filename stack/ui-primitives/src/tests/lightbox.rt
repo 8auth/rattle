@@ -168,12 +168,17 @@ fn focus_is_trapped_inside_and_returned_to_the_small_picture_last_shown() {
 }
 
 #[test]
-fn a_lightbox_with_no_pictures_keeps_focus_on_itself() {
+fn a_lightbox_with_no_pictures_goes_to_the_first_button() {
     let mut lightbox = Lightbox::new("empty", Vec::new());
     let view = |lightbox: &Lightbox| node("div", &[], vec![lightbox.view("Photos", words()).unwrap()]);
     let at = vec![0];
-    let first = lightbox.open(&view(&lightbox), &at, 0, Vec::new());
-    assert_eq!(first, vec![0], "no stop inside: the dialog itself");
-    assert_eq!(lightbox.key(&view(&lightbox), &at, Some(&vec![0]), Key::Tab), Some(vec![0]));
-    assert_eq!(lightbox.close(), None);
+    // Opened against the page as rendered closed.
+    lightbox.open(&view(&lightbox), &at, 0, Vec::new());
+    // Reopened against the page as rendered open: the first button.
+    let open = view(&lightbox);
+    let mut fresh = Lightbox::new("empty", Vec::new());
+    let first = fresh.open(&open, &at, 0, Vec::new());
+    assert_eq!(first, vec![0, 0], "the previous button");
+    assert_eq!(fresh.key(&open, &at, Some(&first), Key::Tab), Some(vec![0, 1]));
+    assert_eq!(fresh.close(), None);
 }
