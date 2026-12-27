@@ -68,6 +68,19 @@ fn backspace_in_an_empty_box_selects_the_last_tag_then_removes_it() {
 }
 
 #[test]
+fn leaving_clears_the_tag_selected_by_backspace() {
+    let mut field = TagsInput::new("labels");
+    field.type_text("one");
+    field.key(Key::Enter);
+    field.type_text("two");
+    field.key(Key::Enter);
+    assert_eq!(field.backspace(), Reply::focus(Target::Item(1)));
+    field.leave();
+    // After leaving, the next Backspace selects the last tag again.
+    assert_eq!(field.backspace(), Reply::focus(Target::Item(1)));
+}
+
+#[test]
 fn each_remove_button_names_its_tag_and_changes_are_announced() {
     let mut field = TagsInput::new("labels");
     field.type_text("Berlin");

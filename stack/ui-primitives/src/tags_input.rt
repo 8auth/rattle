@@ -53,6 +53,12 @@ impl TagsInput {
         self.message.clear();
     }
 
+    /// Focus left the whole field: clears the tag selected by Backspace,
+    /// so the next Backspace starts from the last tag again.
+    pub fn leave(&mut self) {
+        self.active = None;
+    }
+
     /// Adds the current text as a tag. Empty and repeated tags are refused
     /// with a message.
     pub fn add(&mut self) -> Reply {
