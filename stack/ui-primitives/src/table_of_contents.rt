@@ -97,10 +97,11 @@ impl TableOfContents {
     /// The app passes the positions of the headings on the page.
     pub fn set_positions<P, I>(&mut self, positions: I)
     where
-        P: Into<u64>,
+        P: TryInto<u64>,
+        <P as TryInto<u64>>::Error: std::fmt::Debug,
         I: IntoIterator<Item = P>,
     {
-        let collected: Vec<u64> = positions.into_iter().map(Into::into).collect();
+        let collected: Vec<u64> = positions.into_iter().map(|value| value.try_into().unwrap()).collect();
         if collected.len() == self.headings.len() {
             self.positions = collected;
         } else if !collected.is_empty() {
@@ -119,7 +120,8 @@ impl TableOfContents {
     /// Alias for `set_positions`.
     pub fn positions_set<P, I>(&mut self, positions: I)
     where
-        P: Into<u64>,
+        P: TryInto<u64>,
+        <P as TryInto<u64>>::Error: std::fmt::Debug,
         I: IntoIterator<Item = P>,
     {
         self.set_positions(positions)
@@ -131,24 +133,30 @@ impl TableOfContents {
     }
 
     /// The app passes how far the page is scrolled.
-    pub fn set_scroll<P: Into<u64>>(&mut self, scroll: P) {
-        self.scroll = scroll.into();
+    pub fn set_scroll<P>(&mut self, scroll: P)
+    where
+        P: TryInto<u64>,
+        <P as TryInto<u64>>::Error: std::fmt::Debug,
+    {
+        self.scroll = scroll.try_into().unwrap();
         self.recompute();
     }
 
     /// Alias for `set_scroll`.
-    pub fn scroll_to<P: Into<u64>>(&mut self, scroll: P) {
+    pub fn scroll_to<P>(&mut self, scroll: P)
+    where
+        P: TryInto<u64>,
+        <P as TryInto<u64>>::Error: std::fmt::Debug,
+    {
         self.set_scroll(scroll)
     }
 
     pub fn update<P, I>(&mut self, scroll: P, positions: I)
     where
-        P: Into<u64>,
+        P: TryInto<u64>,
+        <P as TryInto<u64>>::Error: std::fmt::Debug,
         I: IntoIterator<Item = P>,
     {
-        // positions first or scroll? Allow both: if positions count matches, treat as positions.
-        // Here `positions` items are positions; scroll is scroll. But generic I Item=P=u64, conflict: positions items u64 too.
-        // We'll interpret first arg as scroll, second as positions.
         self.set_scroll(scroll);
         self.set_positions(positions);
     }
