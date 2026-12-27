@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::{attrs, parts, table::rows, texts, words};
 use crate::Scatter;
 

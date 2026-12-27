@@ -7,7 +7,6 @@ mod histogram;
 mod line;
 mod pie;
 mod scale;
-#[path = "tests/scatter.rt"]
 mod scatter;
 mod sparkline;
 mod table;

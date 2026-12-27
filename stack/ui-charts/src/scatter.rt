@@ -2,6 +2,8 @@
 //! scales. A missing x or y leaves the point out. Different series differ
 //! by their marks, not only by colour.
 
+#![dialect(Rust)]
+
 use crate::draw::{el, mark, num, series, swatch, words_at, Swatch};
 use crate::scale::Scale;
 use crate::{number, Words, LARGEST, UNSEEN};

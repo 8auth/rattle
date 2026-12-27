@@ -17,7 +17,6 @@ mod draw;
 mod histogram;
 mod line;
 mod pie;
-#[path = "scatter.rt"]
 mod scatter;
 mod sparkline;
 pub mod scale;
