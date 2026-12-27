@@ -51,7 +51,7 @@ pub fn arguments(words: &[String]) -> Result<Options, String> {
 fn read_under(root_dir: &Path, file: &Path) -> Result<Option<String>, String> {
     let real = match fs::canonicalize(file) {
         Ok(real) => real,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => return Ok(None),
         Err(error) => return Err(format!("{}: {error}", file.display())),
     };
     if !real.starts_with(root_dir) {
@@ -92,7 +92,8 @@ fn root(place: &Path) -> Result<(PathBuf, String), String> {
 
 pub fn generate(place: &Path) -> Result<write::Written, String> {
     let (file, name) = root(place)?;
-    let source_dir = file.parent().unwrap_or(Path::new("")).to_path_buf();
+    let raw_dir = file.parent().unwrap_or(Path::new(""));
+    let source_dir = fs::canonicalize(raw_dir).map_err(|error| format!("{}: {error}", raw_dir.display()))?;
     let written = write::header(&names::read_crate(&file, &|path| read_under(&source_dir, path))?, &name);
     if written.functions == 0 && written.left_out.is_empty() {
         return Err(format!("{}: it exports no function, which `#[unsafe(no_mangle)]` on an `extern \"C\" fn` does", place.display()));

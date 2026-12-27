@@ -501,7 +501,7 @@ fn a_module_path_stays_in_the_crate() {
         vec![("src/lib.rs", "#[path = \"sub/\"] mod x;")],
         vec![("src/lib.rs", "#[path = \"sub/..\"] mod x;")],
         vec![("src/lib.rs", "#[path = \"a//b.rs\"] mod x;")],
-        vec![("src/lib.rs", "#[path = r\"a\\0b.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"a\0b.rs\"] mod x;")],
         vec![("src/lib.rs", "#[path = r\"a\tb.rs\"] mod x;")],
         vec![("src/lib.rs", "#[path = r\"a\nb.rs\"] mod x;")],
     ];
