@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 files:
+  - {"path": "rattle/library/core/src/sync/atomic.rt", "change": "edited", "why": "`Atomic::from_ptr` (#2077)"}
   - {"path": "rattle/compiler/resolve/src/scope/bound/sharing.rt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
   - {"path": "rattle/compiler/resolve/src/scope/object.rt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
   - {"path": "rattle/compiler/resolve/proofs/Invariants/Scope/Bound/Sharing.antt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
