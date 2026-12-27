@@ -1,5 +1,17 @@
 # Emitted vector add
 
+The launcher must set the y and z dimensions of both grid and block to 1
+and launch at most 2³² threads. The kernel reads only x coordinates and its
+index arithmetic wraps at 32 bits. The saved-kernel examples exhibit collisions
+when the thread count exceeds 2³² and illustrate why equal x coordinates in
+different rows would collide.
+
+For a 32-bit length, aligned bases, valid cells and output disjoint from
+both inputs, the theorem proves that no turn fails in any finite sequence
+of turns within the grid. Different threads cannot access the same cell
+if either access is a write. When all threads return, each launched index
+below the length has its sum and nothing outside those output cells changes.
+
 `emitted/src/Emitted.antt` interprets the instruction forms in the saved `vector_add.ptx`. The table compares its interpreter with `PTXModel/Emitted.lean` at the base of this branch. Section numbers refer to the [PTX ISA 8.0 manual](https://docs.nvidia.com/cuda/archive/12.0.0/parallel-thread-execution/index.html).
 
 | Form | PTX ISA | Comparison with Lean |
@@ -7,8 +19,8 @@
 | `ldParam64` | 5.1.6, 9.7.8.8 | Same numbered parameter load. The AnTT ABI supplies a natural number and takes its remainder modulo 2⁶⁴. The Lean ABI supplies a `BitVec 64`. |
 | `ldParam32` | 5.1.6, 9.7.8.8 | Same numbered parameter load with the corresponding 32-bit representation. |
 | `movValues` | 9.7.8.3 | Same tagged local address at byte offset zero. |
-| `cvtaLocal` | 9.7.8.17 | Same identity on the tagged representation. It relies on the driver keeping global memory outside the local window. |
-| `st64` | 9.7.8.11 | Same store from a numerical wide register into an aligned, wholly contained cell of the lane's `values`. Wrong tags and offsets fail. |
+| `cvtaLocal` | 9.7.8.17 | AnTT preserves the local tag and refuses numeric inputs. Lean copies either representation. The saved instruction always follows a move of the local symbol. |
+| `st64` | 9.7.8.11 | Same store from a numerical wide register into an aligned, wholly contained cell of the thread's `values`. Wrong tags and offsets fail. |
 | `ld64` | 9.7.8.8 | Same aligned private-cell load into a numerical wide register. Wrong tags and offsets fail. |
 | `add64` | 9.7.1.1 | Same modulo-2⁶⁴ addition for numerical addresses, and offset addition without wrap for tagged local addresses. Both refuse a tagged right operand. |
 | `add64Imm` | 9.7.1.1 | Same 64-bit immediate conversion and the same two address addition cases. |
@@ -24,19 +36,64 @@
 | `stF32` | 9.7.8.11 | Same numerical address, float operand and next state. Both refuse the local address tag. |
 | `ret` | 9.7.11.6 | Same advance of the counter and halt of the entry thread. Later turns produce no accesses. |
 
-AnTT is parameterized by its float carrier. The original Lean interpreter starts float registers at zero. The new interpreter gets its dummy initial float from the mathematical memory function, without logging a load. The saved code fills each float register before using it. Both initialize other registers and local cells to zero. The three opcodes for SAXPY and the unconditional branch in Lean's wider instruction set are absent from this model.
+### Approximation at the PTX boundary
 
-Local tags abstract away the numeric generic addresses of the driver's local windows. In the saved kernel, all local accesses are the eight-byte spills at byte offsets 0, 8 and 16. The shared turn checks validity and 4-byte alignment for each float access. Both models treat the addressed word as one cell. The AnTT turn also logs the successful global access under the actual flattened thread identity. Its one-row launch uses actual schedule coordinates and requires the length to fit its u32 slot.
+The theorem works for any float type and a supplied addition. Applying
+it to PTX uses the device's `add.rn.f32` with its treatment of signed zero,
+subnormals and NaNs. The models give initial values to registers and local
+cells. The saved instruction list writes each register before using it and
+spills all three pointers before reloading them, so those initial values
+never affect kernel results.
+
+The numeric form of a wide register represents global addresses in the
+model. Real PTX also has address windows for other state spaces. The modeled
+launch supplies global buffers outside those windows. The only local addresses
+formed in the saved list come from `values` and use aligned eight-byte cells
+at offsets 0, 8 and 16. These facts about the instruction sequence are read
+from the same list matched by the guard. [PTX ISA 8.0, generic addressing](https://docs.nvidia.com/cuda/archive/12.0.0/parallel-thread-execution/index.html#generic-addressing)
+
+One turn issues one instruction against shared memory. A store is visible
+on later turns. The model checks validity and 4-byte alignment for each
+global access. The theorem concerns that model and the saved text.
 
 ## Connection to the saved file
 
-`PTXModel/EmittedVectorAddAnTT.lean` renders the 45 constructors and operands from Lean's `code`, including resolved branch targets and the special-register components. It checks that renderer output against the AnTT declaration after whitespace normalization. The test checks the saved PTX read, parameter types and local-memory size as well. The theorem checks how AnTT executes those constructors. The connection relies on the correctness of the Lean reader and renderer, the instruction interpretation above, the ABI and the separation of the local and global address windows. The check is against the saved compiler output. It takes no position on what a new run of the compiler emits.
+A clean `lake build` imports `PTXModel/EmittedVectorAddAnTT.lean`
+through the default library root. It renders the 45 constructors and
+operands that Lean reads from the saved PTX and compares them with the
+AnTT list. It also checks parameter types and the declared size of `values`.
+The opcode rules above were compared by hand. The guard relies on the Lean
+reader and renderer and compares the saved output of the compiler.
 
-The two input values in the lane replay can have any type and any bit pattern represented by that type. Applying it to GPU floats uses the GPU's `add.rn.f32` operation as the parameter, including its treatment of signed zero, subnormals and NaNs.
+| PTX declaration | What the guard checks |
+| --- | --- |
+| `.address_size` | The directive is outside the instruction list. Changing the declared address size can pass. |
+| `.align` on `values` | The guard checks the region's byte count. The alignment is outside the comparison. |
+| `.reg` | Register operands are checked in each instruction. The declarations, their sizes and the register counts are outside the comparison. |
+| `.version` | The directive is outside the instruction list. The AnTT rules are documented for PTX ISA 8.0. |
+| `.target` | The directive is outside the instruction list. The comparison makes no check of the chosen target. |
+
+The reader compares resolved branch targets and parameter types and numbers.
+Label spelling, parameter-name prefixes and other entry points are outside this check.
+
+## Reading guide
+
+Start with `Emitted.antt` for the instruction rules, `EmittedVectorAdd.antt`
+for the instruction list and turns, and `EmittedVectorAddStatement.antt`
+for the theorem. Read the Lean guard and this document for the connection
+to the saved file. Those five files are about 530 lines. The checker checks
+the proofs of the one-thread execution and of any sequence of turns. At
+the end of `EmittedVectorAddProof.antt`, check that
+`emitted-vector-add-every-order` has type `EveryOrder` and read the axiom report.
+`omega` generates proof terms that the kernel checks using the native
+natural-number extension. The extension's trusted computations are
+separate from the report's list of declared axioms.
 
 ## Running the checks
 
-From `ptx-model/antt/emitted`, use the pinned checker and resolved standard-library mounts:
+CI builds the Lean guard. It has no job that runs AnTT on `ptx-model/antt` or this project.
+For local changes to the included text, use a clean build in `ptx-model`
+so the guard is re-elaborated. From `ptx-model/antt/emitted`, use the pinned checker and resolved standard-library mounts:
 
 ```sh
 antt fmt --check src/Emitted*.antt src/EmittedVectorAddProof/*.antt
@@ -45,15 +102,7 @@ antt report --no-cache src/EmittedVectorAddProof.antt
 python3 -B ../check_emitted_controls.py /path/to/antt
 ```
 
-The control runner checks the clean files, then makes one change at a time in a temporary copy. The Lean guard requires Lean as pinned by `ptx-model/lean-toolchain`.
-
-## Weak memory
-
-`emitted/src/EmittedVectorAddWeak.antt` projects a completed execution to each lane's instructions. A load oracle records the value that each load saw. The lane interpreter checks its exact instruction stream and produces its read and write observations, including values, for every oracle. All lanes use the same initial memory and their own `values` storage.
-
-The corollary names two assumptions about an execution of the real PTX kernel:
-
-1. `LoadObservesInitialOrStore` means a load sees its cell's initial value or a value stored to that cell.
-2. `FinalObservesInitialOrStore` means a cell with no store keeps its initial value. A cell with a store ends with some value stored to it.
-
-The observations are from this kernel execution. The first assumption and separation force every input load to see its initial value. The second gives each output cell its computed sum and preserves other cells. AnTT proves cellwise equality with the final memory of any completed turn-by-turn schedule. Applying the corollary to a GPU assumes these observation rules for its aligned 4-byte accesses. PTX ISA 8.0 §8 describes the vendor's memory model.
+The control runner uses Lean as pinned by `ptx-model/lean-toolchain` and
+checks mutations in temporary copies. The two conflict examples in
+`EmittedVectorAddExamples.antt` satisfy the launch hypotheses and compute
+their conflicting access logs with `refl`.

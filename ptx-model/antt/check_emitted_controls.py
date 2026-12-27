@@ -16,6 +16,7 @@ CODE = Path("antt/emitted/src/EmittedVectorAdd.antt")
 REPLAY = "src/EmittedVectorAddProof/Solo.antt"
 EXAMPLES = "src/EmittedVectorAddExamples.antt"
 LEAN_CHECK = "PTXModel/EmittedVectorAddAnTT.lean"
+LISTING_REFUSAL = "anttCode anttSource"
 
 
 def replace_once(path, before, after):
@@ -50,7 +51,7 @@ def main():
     ant_check = [checker, "check", "--no-cache"]
     controls = [
         (
-            "block plus lane",
+            "block plus thread",
             CODE,
             "add32 5 3 4,",
             "add32 5 1 4,",
@@ -62,6 +63,14 @@ def main():
             CODE,
             "stF32 22 2,",
             "stF32 12 2,",
+            REPLAY,
+            "initial-replay",
+        ),
+        (
+            "read another thread's output",
+            CODE,
+            "ldF32 0 12,",
+            "ldF32 0 5,",
             REPLAY,
             "initial-replay",
         ),
@@ -85,32 +94,55 @@ def main():
     for module in (REPLAY, EXAMPLES, "src/EmittedVectorAddProof.antt"):
         checked(module, [*ant_check, module], MODEL / "antt/emitted")
 
+    lean = ["lean", LEAN_CHECK]
+    env = dict(os.environ)
+    if not options.antt_only:
+        # This build includes the guard through the default library root.
+        subprocess.run(["lake", "build"], cwd=MODEL, check=True, timeout=900)
+        env["LEAN_PATH"] = os.pathsep.join(
+            path for path in (str(MODEL / ".lake/build/lib/lean"), env.get("LEAN_PATH")) if path
+        )
+
     with tempfile.TemporaryDirectory(prefix="emitted-controls-") as directory:
         root = Path(directory)
         copied = root / "ptx-model"
+        emitted = copied / "antt/emitted"
         (root / "antt").symlink_to(MODEL.parent / "antt", target_is_directory=True)
         shutil.copytree(MODEL, copied, ignore=shutil.ignore_patterns(".lake", ".antt-cache", "__pycache__"))
+        if not options.antt_only:
+            checked("saved PTX and AnTT list", lean, copied, env=env)
+
         for label, file, before, after, module, refusal in controls:
             path = copied / file
             original = path.read_bytes()
             try:
                 replace_once(path, before, after)
-                checked(label, [*ant_check, module], copied / "antt/emitted", refusal=refusal)
+                checked(label, [*ant_check, module], emitted, refusal=refusal)
+                if file == CODE and not options.antt_only:
+                    checked(f"{label} in the Lean listing", lean, copied, refusal=LISTING_REFUSAL, env=env)
             finally:
                 path.write_bytes(original)
 
+        # Register 20 is dead once the local output pointer has been loaded.
+        # Reusing it instead of register 22 preserves the proof and all examples.
+        path = copied / CODE
+        original = path.read_bytes()
+        try:
+            replace_once(path, "add64 22 18 21,", "add64 20 18 21,")
+            replace_once(path, "stF32 22 2,", "stF32 20 2,")
+            checked("scratch register renumbered, AnTT still accepts", [*ant_check, "src"], emitted)
+            if not options.antt_only:
+                # The copy has no .lake directory. This tests the default
+                # library build, without invoking the guard file separately.
+                checked("scratch register renumbered, default Lake build",
+                        ["lake", "build"], copied, refusal=LISTING_REFUSAL)
+        finally:
+            path.write_bytes(original)
+
         if not options.antt_only:
-            # lake builds the clean imports. Running lean on the copy recompiles
-            # the guard while reusing those imports, including when the PTX differs.
-            subprocess.run(["lake", "build"], cwd=MODEL, check=True, timeout=900)
-            env = dict(os.environ)
-            env["LEAN_PATH"] = os.pathsep.join(
-                path for path in (str(MODEL / ".lake/build/lib/lean"), env.get("LEAN_PATH")) if path
-            )
-            lean = ["lean", LEAN_CHECK]
-            checked("saved PTX and AnTT list", lean, copied, env=env)
             replace_once(copied / "emitted/vector_add.ptx", "add.u32 %r5, %r3, %r4;", "add.u32 %r5, %r1, %r4;")
-            checked("saved PTX opcode only", lean, copied, refusal='decide (read ptxSource "vector_add" = some code)', env=env)
+            checked("saved PTX opcode only", lean, copied,
+                    refusal='decide (read ptxSource "vector_add" = some code)', env=env)
 
 
 if __name__ == "__main__":

@@ -109,8 +109,10 @@ exec add bytes env s (ldParam32 d k) =
 -- 9.7.8.3, 9.7.8.17. The tag survives conversion to a generic address.
 exec add bytes env s (movValues d) =
     some (next (record s { pc = s.pc + 1; rd = set s.rd d (loc 0) }))
-exec add bytes env s (cvtaLocal d src) =
-    some (next (record s { pc = s.pc + 1; rd = set s.rd d (s.rd src) }))
+exec add bytes env s (cvtaLocal d src) = elim (s.rd src) [
+  | num _ ↦ none
+  | loc offset ↦ some (next (record s { pc = s.pc + 1; rd = set s.rd d (loc offset) }))
+]
 -- 9.7.8.11, 9.7.8.8. Generic loads and stores routed to local memory.
 exec add bytes env s (st64 addr src) = elim (s.rd addr) [
   | loc o ↦ elim (s.rd src) [
