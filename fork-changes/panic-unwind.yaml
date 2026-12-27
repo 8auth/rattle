@@ -56,7 +56,6 @@ files:
   - {"path": "rattle/library/std/src/collections/btree_map/row.rt", "change": "edited", "why": "A panic in the caller's closure or comparison ends an unwinding process while a row is taken apart (#1162)"}
   - {"path": "rattle/library/std/src/collections/hash_map/growing.rt", "change": "edited", "why": "A panic in a hash ends an unwinding process while the table is spread (#1162)"}
   - {"path": "rattle/library/std/src/sync/keyed_mutex.rt", "change": "edited", "why": "A panic in the caller's closure ends an unwinding process while an entry is locked (#1162)"}
-  - {"path": "rattle/tests/unproved/run.sh", "change": "edited", "why": "Runs `unwinding_turns`, where a call panics at every turn (#1162)"}
   - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Runs `unwinding_turns`, where a call panics at every turn (#1162)"}
   - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
   - {"path": "rattle/compiler/elaborate/proofs/Invariants.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}

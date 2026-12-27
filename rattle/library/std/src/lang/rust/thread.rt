@@ -137,7 +137,7 @@ impl Builder {
         F: FnOnce() -> T + Unconditional + Send + Drop + 'scope,
         T: Send + Drop + 'scope,
     {
-        let (shared, copy) = Shared::pair(self.name, Owner::of(scope.threads.running));
+        let (shared, copy) = Shared::pair(self.name, Owner::of(scope.threads));
         let ending = scope.threads.try_spawn_to_end(self.stack_size, move || copy.run(work))?;
         Ok(ScopedJoinHandle { handle: JoinHandle { shared, ending }, scope: PhantomData })
     }
@@ -163,7 +163,7 @@ impl<'scope, 'env> Scope<'scope, 'env> {
         F: FnOnce() -> T + Unconditional + Send + 'scope,
         T: Send + Drop + 'scope,
     {
-        let (shared, copy) = Shared::pair(None, Owner::of(self.threads.running));
+        let (shared, copy) = Shared::pair(None, Owner::of(self.threads));
         let ending = self.threads.spawn_to_end(move || copy.run(work));
         ScopedJoinHandle { handle: JoinHandle { shared, ending }, scope: PhantomData }
     }

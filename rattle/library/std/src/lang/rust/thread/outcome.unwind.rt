@@ -27,8 +27,8 @@ impl Owner {
     }
 
     /// The scope with this count. It waits for its threads, so its flag outlasts their packets.
-    pub(super) fn of(running: *mut u32) -> Owner {
-        Owner(Some(unsafe { &(*(running as *const Counts)).failed }))
+    pub(super) fn of(threads: &crate::thread::Scope<'_>) -> Owner {
+        Owner(Some(unsafe { &(*(threads.running as *const Counts)).failed }))
     }
 }
 

@@ -20,7 +20,7 @@ impl Owner {
     }
 
     /// The scope with this count.
-    pub(super) fn of(_running: *mut u32) -> Owner {
+    pub(super) fn of(_threads: &crate::thread::Scope<'_>) -> Owner {
         Owner
     }
 }
