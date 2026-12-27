@@ -1,6 +1,6 @@
 # ui-charts
 
-Line, bar, pie, histogram, area and sparkline charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram, area, sparkline and time line charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
@@ -24,6 +24,9 @@ let histogram = chart.histogram(&ranges)?;
 let areas = chart.area(&words)?;
 let spark = SparklineWords { first: "First", last: "Last", lowest: "Lowest", highest: "Highest" };
 let sparkline = chart.sparkline(&words, &spark)?;
+let timed = Chart::new("temp", "Temperature", &["09:00", "10:00", "12:00"])
+    .series("Room", &[Some(20.0), Some(21.0), Some(22.0)]);
+let timeline = timed.time_line(&[0, 3_600, 10_800], &words)?;
 ```
 
 ## What it does
@@ -33,6 +36,7 @@ let sparkline = chart.sparkline(&words, &spark)?;
 | [`src/lib.rs`](src/lib.rs) | `Chart`: the labels and series, the title, the legend and the table |
 | [`src/scale.rs`](src/scale.rs) | `Scale`: round numbers around the data, also for no number, one number, and very large or nearly equal ones |
 | [`src/line.rs`](src/line.rs) | Lines with a mark at each number; a missing value leaves a gap |
+| [`src/time.rs`](src/time.rs) | Lines placed by their time; marks at round minutes, hours, days, months or years |
 | [`src/bar.rs`](src/bar.rs) | Bars side by side, always from zero, down for negative numbers |
 | [`src/pie.rs`](src/pie.rs) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |

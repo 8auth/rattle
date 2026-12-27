@@ -9,6 +9,7 @@ mod pie;
 mod scale;
 mod sparkline;
 mod table;
+mod time;
 
 use crate::{Chart, Words};
 use ui::element::{Element, Node};
