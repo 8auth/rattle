@@ -263,13 +263,15 @@ pub fn serve(listener: TcpListener, tls: Option<https::Tls>, config: Config, sto
 
 fn serve_on<T: server::Transport>(server: server::Server<T>, mut config: Config, store: Store) -> Result<(), Box<dyn std::error::Error>> {
     config.secure = config.secure || server.is_secure();
-    if let Some(signals) = config.signals.take() {
+    let signals = config.signals.take();
+    let app = app(config, store)?;
+    if let Some(signals) = signals {
         let stopper = server.stopper();
         signals.on_first(move || {
             stopper.stop(STOP_TIME);
         })?;
     }
-    server.serve(app(config, store)?)?;
+    server.serve(app)?;
     Ok(())
 }
 

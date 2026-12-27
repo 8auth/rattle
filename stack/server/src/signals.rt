@@ -27,6 +27,9 @@ impl StopSignals {
     /// 130 for SIGINT).
     ///
     /// Whoever sends the signal kills the program when it takes too long, so the deadline of a stop has to be shorter.
+    ///
+    /// It fails when the system has no thread to give. The signals stay blocked then and nobody reads them, so end the
+    /// program.
     pub fn on_first(self, stop: impl FnOnce() + Send + 'static) -> io::Result<()> {
         let signals = self.0;
         watch(move || signals.wait(), stop, |status| std::process::exit(status))

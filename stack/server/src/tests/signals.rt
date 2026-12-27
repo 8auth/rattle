@@ -73,7 +73,9 @@ fn signals_that_can_not_be_read_stop_the_server() {
 /// Each test runs in a process of its own, so the threads of the others do not count.
 #[test]
 fn the_signals_are_taken_only_before_the_first_thread() {
-    assert!(StopSignals::new().is_ok());
+    // (Windows has no SIGTERM to take.)
+    let expected = if std::env::consts::OS == "windows" { Err(ErrorKind::Unsupported) } else { Ok(()) };
+    assert_eq!(StopSignals::new().map(drop).map_err(|e| e.kind()), expected);
     std::thread::spawn(|| {}).join().unwrap();
     assert_eq!(StopSignals::new().err().unwrap().kind(), ErrorKind::Unsupported);
 }

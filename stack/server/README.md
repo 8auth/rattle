@@ -52,7 +52,7 @@ The same port speaks HTTP/2 with prior knowledge ([RFC 9113 section 3.3](https:/
 | `101`, or another status under 200 | 501: an interim answer can't be the last one, and there is no upgrade in HTTP/2. The one `101` that is served is the answer to a WebSocket's `CONNECT` ([below](#websockets-over-http2)) |
 | Handler panics | 500 on that stream; the connection goes on |
 | Protocol error by the client | `GOAWAY` and the connection ends. Requests that had arrived but were not answered yet are dropped, so the stream named in `last_stream` may not have been answered |
-| Stop | `GOAWAY` `NO_ERROR` once the request in hand is answered; the deadline cuts what is left. With a WebSocket open: [below](#websockets-over-http2) |
+| Stop | `GOAWAY` `NO_ERROR` once no request is in hand; the deadline cuts what is left. A request that the client starts on the open connection before that is still served. With a WebSocket open: [below](#websockets-over-http2) |
 | Idle for `TIMEOUT` with no request in progress (PING does not count) | `GOAWAY` `NO_ERROR`, then closed |
 | Request not complete `TIMEOUT` after its first frame | `RST_STREAM` `CANCEL` |
 
