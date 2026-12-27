@@ -204,7 +204,7 @@ def claim(issue, who, repo, *, call=gh, read=pages, dry=False, count=None):
             try:
                 _remove_assignee(call, repo, number, who, remove_label=False)
             except LabelCleanupError:
-                rollback_note = " The assignment was removed, but the `claimed` label could not be cleaned up."
+                rollback_note = " The assignment was removed, but the `claimed` label could not be cleaned up; please ask a maintainer to remove it."
             except Exception:
                 rollback_note = " The new assignment could not be removed automatically; please `/release` this issue."
         try:
@@ -223,7 +223,7 @@ def claim(issue, who, repo, *, call=gh, read=pages, dry=False, count=None):
             removed = _undo_claim(call, repo, number, who, added_assignment=added_assignment, added_label=added_label)
         except LabelCleanupError:
             removed = "assignment"
-            rollback_note = " The assignment was removed, but the `claimed` label could not be cleaned up."
+            rollback_note = " The assignment was removed, but the `claimed` label could not be cleaned up; please ask a maintainer to remove it."
         except Exception:
             removed = None
         try:
@@ -245,7 +245,7 @@ def claim(issue, who, repo, *, call=gh, read=pages, dry=False, count=None):
             try:
                 call("-X", "POST", path + "/comments",
                      body=("@%s this claim is over the limit of %d. The assignment was removed, but the `claimed` label "
-                           "could not be cleaned up automatically. Please `/release` this issue if needed.") % (who, LIMIT))
+                           "could not be cleaned up automatically. Please ask a maintainer to remove the `claimed` label.") % (who, LIMIT))
             except Exception:
                 pass
             raise
