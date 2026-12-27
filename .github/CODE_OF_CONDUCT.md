@@ -11,7 +11,7 @@ Be kind, talk about the work and not about the person, keep private things priva
 ## What we love to see
 
 - **Questions of every size.** Nobody has to apologize for being new.
-- **Patience.** English may not be their first language. If a message sounds rude, please assume first that it was not meant that way.
+- **Patience.** Everyone is different. Some people are very direct, others are careful or say little. If a message sounds rude, please assume first that it was not meant that way.
 - **Thanks and credit** for the people whose work or idea you build on.
 - **Open disagreement.** You are free to say that a design is wrong, that a proof is weak or that we should do something else, and we are glad when you do. Reasons and examples help most.
 
