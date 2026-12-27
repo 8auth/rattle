@@ -30,6 +30,7 @@ pub(crate) struct Names {
     take: ItemId,
     suspend: ItemId,
     end_program: ItemId,
+    end_destructor: ItemId,
     drop: ItemId,
 }
 
@@ -48,6 +49,7 @@ impl Names {
             take: of(b"take"),
             suspend: of(b"suspend"),
             end_program: of(b"end_program"),
+            end_destructor: of(b"end_destructor"),
             drop: ItemId::from_bits(hash_with(hash_with(core, b"ops"), b"Drop")),
         }
     }
@@ -69,7 +71,7 @@ impl Names {
             Some(Effect::Clears)
         } else if id == self.replace || id == self.begin {
             Some(Effect::MaySet)
-        } else if id == self.end_program {
+        } else if id == self.end_program || id == self.end_destructor {
             Some(Effect::NeverReturns)
         } else {
             None

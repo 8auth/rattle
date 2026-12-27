@@ -478,11 +478,14 @@ for level in --baseline "" -O3 "-O3 --whole-program"; do
         || { echo "$app: an overflow that leaves main gives $status and"; cat output errors; exit 1; }
     grep -q "add with overflow" errors || { echo "$app: the overflow has no message"; exit 1; }
 
-    # A panic may leave neither of these, so the program is aborted.
-    for case in destructor extern; do
+    # A panic may leave neither of these, so the program is aborted. For a destructor this differs from Rust on purpose,
+    # which unwinds out of one that no panic runs. RFC 2080 says so, and changes together with this.
+    for case in "destructor:: the destructor of Fails" "extern:"; do
+        name=${case%%:*}
         status=0
-        "./$app" $case > output 2> errors || status=$?
-        ((status > 128)) || { echo "$app: a panic that leaves $case gives $status"; exit 1; }
-        grep -q "cannot unwind" errors || { echo "$app $case: another message:"; cat errors; exit 1; }
+        "./$app" "$name" > output 2> errors || status=$?
+        ((status == 132)) || { echo "$app: a panic that leaves $name gives $status"; exit 1; }
+        grep -q "panic in a function that cannot unwind${case#*:}\$" errors \
+            || { echo "$app $name: another message:"; cat errors; exit 1; }
     done
 done

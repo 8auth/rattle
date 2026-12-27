@@ -367,6 +367,8 @@ enforcement:
   - test:.github/scripts/test_ci_queue.py::test_no_merge_waits_for_a_mac
   required-job-fetches-once:
   - test:.github/scripts/test_ci_queue.py::test_the_required_checks_try_a_download_again
+  rfc-and-code-disagreed-on-destructors:
+  - test:rattle/tests/unproved/BUILD.bazel::unwinding_std_test
   run-status-queued-read-as-not-started:
   - test:.github/scripts/test_ci_queue.py::test_queued_does_not_mean_not_started
   - test:.github/scripts/test_ci_queue.py::test_past_the_job_read_limit_a_run_counts_as_started
@@ -907,6 +909,10 @@ lessons:
     cause: The required repo checks download a tool and fetch the original repository with one try each, so one failed download turns every open pull request red
     prevention: A download in a required job is tried again, with a wait between the tries
     guards: [test_ci_queue.py]
+  rfc-and-code-disagreed-on-destructors:
+    cause: 'The design of unwinding said that a panic in a destructor ends the program only if another panic runs the destructor, as in Rust. The compiler ended it for every panic that leaves a destructor. Nothing compared the two, and the test accepted any message and any signal, so the difference was found only by reading the code.'
+    prevention: 'What a design says about behaviour that differs from Rust is written down as a difference, with a test that names the exact status and message, in the same change as the code.'
+    guards: [rattle/tests/unproved/unwinding_std.sh wants status 132 and the type's name after a panic that leaves a destructor]
   run-status-queued-read-as-not-started:
     cause: A workflow run reads queued again each time its next job waits for a runner, so a rule that cancels queued runs of main would have cancelled runs that were half done, and the merge bot needs finished runs of main
     prevention: Decide whether a run started from its jobs, never from the run's status, and when the jobs cannot be read count the run as started

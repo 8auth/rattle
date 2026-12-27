@@ -129,6 +129,16 @@ pub fn end_program() {
     crate::panicking::ending::end_program("panic in a function that cannot unwind")
 }
 
+/// What a panic calls if it would leave a destructor. The words are the start of its type's name, as bytes from the
+/// lowest up, and then zeros.
+#[cold]
+#[inline(never)]
+#[partial]
+pub fn end_destructor(first: u64, second: u64, third: u64, fourth: u64) {
+    take();
+    crate::panicking::ending::end_destructor([first, second, third, fourth])
+}
+
 /// Gives the pointer to the payload if the function panics.
 #[inline]
 #[partial]
