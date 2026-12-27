@@ -341,13 +341,15 @@ impl Durable {
             out.write_all(&record(&mark_body(4, self.next_id)))?;
             out.sync_all()
         })();
-        drop(out);
         if let Err(e) = write_res {
-            // Keep `tmp` in place rather than unlinking it after acquisition:
-            // the next `compact` reuses and truncates it, and a concurrent queue
-            // that opened the same path under a different lock never loses it.
+            // Keep `tmp` in place rather than unlinking it after acquisition so
+            // a concurrent queue never loses it, but truncate it to 0 bytes so a
+            // failed compaction (e.g. disk full) frees its space immediately.
+            let _ = out.set_len(0);
+            drop(out);
             return Err(Error::Io(e));
         }
+        drop(out);
         std::fs::rename(&tmp, &self.path)?;
         if let Err(e) = sync_directory(&self.path) {
             self.broken = true;
