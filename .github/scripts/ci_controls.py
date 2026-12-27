@@ -914,6 +914,15 @@ CONTROLS = [
     (Q, "forced = {run_id for run_id, _, force in todo if force is True}",
         "forced = {run_id for run_id, _, _ in todo}",
      "test_ci_queue", "test_a_run_on_main_is_never_force_cancelled"),
+    # A run with no job at all counts as one that waits for a machine, so the sweep says nothing for a day.
+    (Q, '.get("total_count") == 0]', '.get("total_count") is None]',
+     "test_ci_queue", "test_a_run_queued_for_an_hour_with_no_jobs_fails_the_sweep"),
+    # The runs of 20 December 2026 are excused for ever.
+    (Q, " < LOST_KNOWN_BEFORE and now < LOST_KNOWN_UNTIL]", " < LOST_KNOWN_BEFORE]",
+     "test_ci_queue", "test_the_known_batch_fails_the_sweep_after_its_end_date"),
+    # The list for GitHub Support lacks the check suites, which are what it can end.
+    (Q, 'str(r.get("check_suite_id"))', 'str(r.get("workflow_id"))',
+     "test_ci_queue", "test_the_report_lists_each_lost_run_with_its_check_suite"),
     # The merge bot inlines its run filter and forgets that a cancelled run
     # tested nothing, so a cancelled run decides whether main is red.
     (G, "    for run in runs:\n        if not says_something(run, repo):\n",
