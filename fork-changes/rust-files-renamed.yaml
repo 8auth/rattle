@@ -3,6 +3,7 @@
 
 files:
   - {"path": "rattle/compiler/driver/src/modules/asked.rt", "change": "edited", "why": "It names a test or file that became .rt, or was deleted with the last .rs tests (#2138)"}
+  - {"path": "rattle/compiler/driver/tests/src/macro_modules.rt", "change": "edited", "why": "It names a test or file that became .rt, or was deleted with the last .rs tests (#2138)"}
   - {"path": "rattle/compiler/proving/proof-terms/tests/examples/bounds/chains/src/lib.rs", "change": "renamed to rattle/compiler/proving/proof-terms/tests/examples/bounds/chains/src/lib.rt", "why": "Every file is Rattle: a test written in the Rust dialect is a .rt file that says so in its first line (#2138)"}
   - {"path": "rattle/compiler/proving/proof-terms/tests/examples/bounds/projected/compared/src/lib.rs", "change": "renamed to rattle/compiler/proving/proof-terms/tests/examples/bounds/projected/compared/src/lib.rt", "why": "Every file is Rattle: a test written in the Rust dialect is a .rt file that says so in its first line (#2138)"}
   - {"path": "rattle/compiler/proving/proof-terms/tests/examples/bounds/projected/inherited/src/lib.rs", "change": "renamed to rattle/compiler/proving/proof-terms/tests/examples/bounds/projected/inherited/src/lib.rt", "why": "Every file is Rattle: a test written in the Rust dialect is a .rt file that says so in its first line (#2138)"}

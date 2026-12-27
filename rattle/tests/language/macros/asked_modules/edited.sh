@@ -28,8 +28,10 @@ echo '#![conditional]
 macro_rules! declare { ($name:ident $($rest:item)*) => { mod $name; $($rest)* }; }
 declare!(named mod there;);
 pub fn get() -> u8 { named::pass(there::SEVEN) }' > "$work/top.rt"
-echo 'pub fn pass(value: u8) -> u8 { value }' > "$work/top/named.rt"
-echo 'pub const SEVEN: u8 = 7;' > "$work/top/there.rt"
+echo '#![conditional]
+pub fn pass(value: u8) -> u8 { value }' > "$work/top/named.rt"
+echo '#![conditional]
+pub const SEVEN: u8 = 7;' > "$work/top/there.rt"
 
 step logic "${logic[@]}"
 proving_step contracts "$work/app.rt"
