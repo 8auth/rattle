@@ -1,9 +1,17 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
 """source_language.py: each planted file or line in the wrong language is refused, and upstream's Rust is not."""
+import importlib.util
+import inspect
+import os
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 import source_language as S
+
+CONTROLS = Path(__file__).resolve().parents[2] / "stack/controls.py"
 
 BUILT = {"http", "ui"}
 GOOD = ["antt/crates/antt/src/lib.rs", "antt/Cargo.toml", "rattle/tests/dialect/unions/src/main.rs",
@@ -58,6 +66,53 @@ class Delta(unittest.TestCase):
         self.assertEqual(kinds(S.delta_problems([], [], old, more)), ["hidden-from-rattle"])
         self.assertEqual(S.delta_problems([], [], old, old), [])
         self.assertEqual(S.delta_problems([], [], more, old), [])
+
+    def test_a_file_of_rattle_is_counted_like_one_of_rust(self):
+        self.assertEqual(S.hidden({"stack/ui/src/tests.rs": S.HIDDEN, "stack/ui/src/more.rt": S.HIDDEN,
+                                   "stack/ui/README.md": S.HIDDEN}), {"ui": 2})
+
+    def test_every_spelling_of_the_mark_is_counted(self):
+        for line in (S.HIDDEN, '#[cfg(all(test, panic = "unwind"))]', '#[cfg(all(unix, panic = "unwind"), )]',
+                     '#[cfg(panic="unwind")]', '#[cfg(all(\n    test,\n    panic = "unwind",\n))]', '#![cfg(panic = "unwind")]'):
+            self.assertEqual(S.hidden({"stack/ui/src/tests.rs": f"{line}\nfn a() {{}}\n"}), {"ui": 1}, line)
+        two = f"{S.HIDDEN} fn a() {{}} {S.HIDDEN} fn b() {{}}\n"
+        self.assertEqual(S.hidden({"stack/ui/src/tests.rs": two}), {"ui": 2})
+        for line in ('#[cfg(not(panic = "unwind"))]', "#[cfg(test)]", '#[cfg(test)]\nconst A: &str = "unwind";'):
+            self.assertEqual(S.hidden({"stack/ui/src/tests.rs": f"{line}\nfn a() {{}}\n"}), {"ui": 0}, line)
+
+    def test_controls_py_and_this_check_find_the_same_marks(self):
+        spec = importlib.util.spec_from_file_location("stack_controls", CONTROLS)
+        controls = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(controls)
+        # What controls.py looks for. When it changes there, HIDES has to follow.
+        self.assertIn(r"""r'^ *#\[cfg\((?!not)[^\n]*panic = "unwind"[^\n]*\n(?:""", inspect.getsource(controls.Waiting.left_out))
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "ui/src").mkdir(parents=True)
+            (Path(folder) / "rattle.sh").write_text(
+                "".join(f"{name}=(\n)\n" for name in ("KNOWN_LIBRARY", "KNOWN_TESTS_DO_NOT_BUILD", "KNOWN_TEST_FAILS")))
+            for line in (S.HIDDEN, '#[cfg(all(test, panic = "unwind"))]', '#[cfg(all(unix, panic = "unwind"))]'):
+                text = f"{line}\n#[test]\nfn a() {{}}\n"
+                (Path(folder) / "ui/src/tests.rs").write_text(text)
+                self.assertEqual(controls.Waiting(folder).left_out("ui"), {"a"}, line)
+                self.assertEqual(S.hidden({"stack/ui/src/tests.rs": text}), {"ui": 1}, line)
+
+    def test_the_marks_are_read_from_a_commit(self):
+        before = os.getcwd()
+        with tempfile.TemporaryDirectory() as folder:
+            try:
+                os.chdir(folder)
+                texts = {"stack/ui/src/a.rs": S.HIDDEN + "\n", "stack/ui/src/b.rt": '#[cfg(all(test, panic = "unwind"))]\n',
+                         "stack/ui/src/c.rt": "fn c() {}\n"}
+                for path, text in texts.items():
+                    Path(path).parent.mkdir(parents=True, exist_ok=True)
+                    Path(path).write_text(text)
+                for args in (["init", "-q"], ["add", "."],
+                             ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "a"]):
+                    subprocess.run(["git", *args], check=True)
+                files, found = S.tree("HEAD")
+            finally:
+                os.chdir(before)
+        self.assertEqual((sorted(files), S.hidden(found)), (sorted(texts), {"ui": 2}))
 
     def test_a_mark_that_moves_inside_its_crate_is_no_news(self):
         old = S.hidden({"stack/ui/src/tests.rs": S.HIDDEN})
