@@ -3,7 +3,7 @@
 """Open a real window with examples/click.rt on Windows and use it as a person does: click its button twice with the
 mouse, then the X in its title bar. First the app sends its page a message, which must not count as a click, and the
 page tries to leave for another site. The window fills the screen before the clicks, and has to stay that way when the
-app calls `focus`. The mouse pointer is taken for a moment and put back. Then examples/window.rt changes the size and
+app calls `focus`. The mouse pointer is taken for a moment and put back. Then examples/window.rs changes the size and
 the colours of its own window, and has to hear of each.
 
     python -B stack/ui-desktop/click.py

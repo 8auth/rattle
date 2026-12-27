@@ -694,6 +694,6 @@ argument to `watchStream` accepts `onReady(name, host)` and
 `onError(name, error)` callbacks. Other regions remain interactive if a
 load or hydration fails.
 
-Run `python3 -B stack/ui-web/test_stream.py` for the [loopback server](tests/stream.rt)
+Run `python3 -B stack/ui-web/test_stream.py` for the [loopback server](tests/stream.rs)
 and [browser test](tests/check.js). The server releases the fast part only
 after Chrome sees the shell and the slow part only after a working fast click.

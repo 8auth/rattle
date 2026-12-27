@@ -93,7 +93,7 @@ class SharedFiles(unittest.TestCase):
     def test_only_the_crates_of_changed_controls_count(self):
         self.assertEqual(self.controls(CONTROLS), set())
         self.assertEqual(self.controls(CONTROLS.replace("\n]\n", "\n" + NEW_ROW)), {"ws"})
-        self.assertEqual(self.controls(CONTROLS.replace('lib.rs", "a", "b", "t"', 'lib.rs", "a", "c", "t"')), {"log"})
+        self.assertEqual(self.controls(CONTROLS.replace('lib.rt", "a", "b", "t"', 'lib.rt", "a", "c", "t"')), {"log"})
         self.assertEqual(self.controls(CONTROLS.replace("CONTROLS = [\n", "CONTROLS = [\n    # A comment.\n")), set())
 
     def test_a_removed_control_counts(self):
