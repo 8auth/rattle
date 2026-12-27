@@ -649,6 +649,17 @@ fn intrinsics() {
 }
 
 #[test]
+fn system_calls_have_a_crate_of_their_own() {
+    let text = "#[system_call = \"mmap\"] unsafe fn f(size: usize) -> isize;";
+    assert_refused(text, Error::OnlyInLibrary);
+    accepted("linux_calls", text, &[core()]);
+
+    // It has no other right of the library.
+    let (_definitions, errors) = resolve("linux_calls", "#[default_in_dyn] trait Shape {}", &[core()]);
+    assert_eq!(errors.first().map(|it| it.error), Some(Error::OnlyInLibrary));
+}
+
+#[test]
 fn only_core_reports() {
     let text = "#[system_call = \"report\"] unsafe fn f(text: *const u8, size: usize) -> isize;";
     assert_refused(text, Error::OnlyInCore);
