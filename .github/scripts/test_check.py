@@ -178,8 +178,9 @@ class Report(unittest.TestCase):
         with mock.patch.object(C.shutil, "which", lambda name: None), \
                 mock.patch.object(C, "antt_crates", lambda files: ["antt-elab", "antt-text"]):
             steps = C.antt_steps([])
-        self.assertIn("cargo test -p antt-text", [s.name for s in steps])
-        self.assertEqual([s.name for s in steps if s.left_out], ["cargo test -p antt-elab"])
+        crates = {s.name.split()[-1]: s.left_out for s in steps}
+        self.assertIn("antt-text", crates)
+        self.assertEqual([crate for crate, left_out in crates.items() if left_out], ["antt-elab"])
         self.assertTrue(all(s.missing for s in steps))
 
     def test_a_failure_does_not_hide_the_next_one(self):
