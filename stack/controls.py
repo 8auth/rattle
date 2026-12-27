@@ -16569,7 +16569,7 @@ class Waiting:
     def left_out(self, folder):
         """The functions of FOLDER under cfg(panic = "unwind"), and the tests of its modules under it."""
         names = set()
-        for path in glob.glob(os.path.join(self.stack, folder, "src", "**", "*.rs"), recursive=True):
+        for path in sorted(glob.glob(os.path.join(self.stack, folder, "src", "**", "*.r[st]"), recursive=True)):
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             for kind, name in re.findall(
@@ -16578,9 +16578,12 @@ class Waiting:
                     names.add(name)
                     continue
                 base = os.path.dirname(path)
-                if os.path.basename(path) not in ("lib.rs", "main.rs", "mod.rs"):
+                if os.path.splitext(os.path.basename(path))[0] not in ("lib", "main", "mod"):
                     base = os.path.splitext(path)[0]
-                with open(os.path.join(base, name + ".rs"), encoding="utf-8") as f:
+                # (a module is NAME.rs or NAME.rt, or a folder with mod.rs or mod.rt. One that is none of these stops the
+                # run: its tests would count as tests that a planted bug must fail)
+                modules = [os.path.join(base, name + end) for end in (".rs", ".rt", "/mod.rs", "/mod.rt")]
+                with open(next(filter(os.path.exists, modules), modules[0]), encoding="utf-8") as f:
                     names.update(re.findall(r"^ *#\[test\]\n(?: *#\[[^\n]*\n)* *fn (\w+)", f.read(), re.M))
         return names
 

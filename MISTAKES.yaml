@@ -53,6 +53,10 @@ enforcement:
   a-run-on-a-mac-kept-a-test-slot:
   - test:.github/scripts/test_ci_slots.py::test_a_run_with_only_mac_jobs_left_takes_no_slot
   - test:.github/scripts/test_ci_slots.py::test_the_pump_fills_the_slot_of_a_run_with_only_a_mac_left
+  a-second-proof-run-beside-one-going:
+  - test:.github/scripts/test_land_queue.py::test_no_run_starts_beside_one_that_goes_on_under_another_list_of_crates
+  - test:.github/scripts/test_landing_proofs.py::test_no_command_starts_a_crate_whose_run_still_goes_on
+  - gate:.github/scripts/ci_controls.py
   a-stopped-run-left-its-test-programs:
   - test:.github/scripts/test_stack_controls.py::test_a_run_that_is_told_to_stop_ends_its_test_programs_and_leaves_no_folder
   - test:.github/scripts/test_stack_controls.py::test_a_run_that_is_told_to_stop_ends_the_build_of_the_clean_code
@@ -605,6 +609,10 @@ lessons:
     cause: 'A run gave its test slot back while its last job waited for a Mac and took it again when the Mac started, and it kept the slot while only ci-ok was left; so on 24 Dec 2026 three runs that held no Linux machine took three of the four slots, and 15 runs waited'
     prevention: 'A run takes a slot only while a job other than ci-ok that runs on no Mac is unfinished; the admit step, the pump and the cancelling of the sweep all count with in_the_way of ci_slots.py, which reads the labels of the jobs'
     guards: [.github/scripts/test_ci_slots.py and its planted bugs in ci_controls.py in the repo checks job]
+  a-second-proof-run-beside-one-going:
+    cause: 'The landing check told a person to start a proof run also when one for the same crate and commit still went on, and the landing queue looked for such a run in its own way, by the whole list of crates. So proofs of an hour ran twice beside each other in December 2026'
+    prevention: 'One function finds the newest proof run of each crate at a commit (newest in landing_proofs.py). Whoever starts a run asks it first, and a crate whose run goes on or failed gets no command'
+    guards: [.github/scripts/landing_proofs.py newest and verdict]
   a-stopped-run-left-its-test-programs:
     cause: 'stack/controls.py starts each test program in a process group of its own, so the signal that stopped the run never reached them. Two test programs of a run of 23 Dec 2026 still ran four days later, and each stopped run left its copies of stack/ in the temporary folder'
     prevention: 'A tool that starts programs in groups of their own ends every one of those groups itself when it is told to stop (SIGTERM, SIGINT, SIGHUP), starts nothing more, and leaves through the code that takes its temporary folder away'

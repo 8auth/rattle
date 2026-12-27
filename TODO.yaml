@@ -29,3 +29,8 @@ items:
   done_when:
     command: "! grep -q '^EXEMPT' .github/scripts/rustc_uses.py"
   refs: [.github/scripts/rustc_uses.py, antt/README.md]
+- id: whole-program-build-once
+  task: Keep results across the two optimiser runs of a whole-program build, so that the fully optimised proof checker builds in minutes and not in 50. Today the optimiser runs twice over the whole program (25 and 10 minutes on 6 threads) and then compiles 170,575 changed functions (14 minutes) of which about 87,000 are in the output. Two smaller changes were measured and lost, a first run that only makes copies (out of memory at 14 GB) and half the inlining budget (no gain). The change touches proved code, so its loop invariants go into proofs/Invariants.
+  done_when:
+    command: "! grep -q 'fn settle_again' rattle/compiler/backend/build/objects/src/optimize.rt"
+  refs: [rattle/compiler/backend/build/objects/src/optimize.rt, rattle/compiler/backend/passes/optimize/src/heuristics/budget.rt]

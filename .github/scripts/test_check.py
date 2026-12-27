@@ -159,6 +159,29 @@ class Scope(unittest.TestCase):
 
 
 class Report(unittest.TestCase):
+    def test_a_step_that_a_runner_of_ci_could_not_start_fails_there(self):
+        steps = [C.Step("a", ["a"]), C.Step("b", ["b"], missing="cargo is not installed"),
+                 C.Step("c", ["c"], missing="long; run it yourself", left_out=True)]
+        said = []
+        self.assertEqual(C.report(steps, lambda s: (0, "", 0), said.append, in_ci=True), (["b"], ["c"]))
+        self.assertTrue(any(line.startswith("FAILED   b: cargo is not installed") for line in said), said)
+        self.assertEqual(C.report(steps, lambda s: (0, "", 0), said.append, in_ci=False), ([], ["b", "c"]))
+
+    def test_a_runner_of_ci_is_known_by_its_environment(self):
+        with mock.patch.dict(C.os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertEqual(C.report([C.Step("b", ["b"], missing="no b")], say=lambda line: None), (["b"], []))
+        with mock.patch.dict(C.os.environ, {"GITHUB_ACTIONS": ""}):
+            self.assertEqual(C.report([C.Step("b", ["b"], missing="no b")], say=lambda line: None), ([], ["b"]))
+
+    def test_only_the_long_tests_are_left_out_by_choice(self):
+        # (the names are given, so the test is the same in a tree without antt/)
+        with mock.patch.object(C.shutil, "which", lambda name: None), \
+                mock.patch.object(C, "antt_crates", lambda files: ["antt-elab", "antt-text"]):
+            steps = C.antt_steps([])
+        self.assertIn("cargo test -p antt-text", [s.name for s in steps])
+        self.assertEqual([s.name for s in steps if s.left_out], ["cargo test -p antt-elab"])
+        self.assertTrue(all(s.missing for s in steps))
+
     def test_a_failure_does_not_hide_the_next_one(self):
         steps = [C.Step("a", ["a"]), C.Step("b", ["b"]), C.Step("c", ["c"], missing="no c"), C.Step("d", ["d"])]
         codes = {"a": 1, "b": 0, "d": 1}
