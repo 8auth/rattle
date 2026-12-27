@@ -25,6 +25,7 @@ mod pagination;
 mod popover;
 mod progress;
 mod pull_to_refresh;
+mod range_slider;
 mod rating;
 mod resizable_panels;
 mod rich_text;

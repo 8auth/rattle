@@ -15,7 +15,7 @@ stack-was-rattle-in-name-only). This reads names and a few lines, builds nothing
 - not-built: a `.rs` file of stack/ outside a crate's src/ and outside WAITING;
 - two-files: NAME.rt beside NAME.rs or NAME/mod.rs in stack/, which Rattle refuses;
 and with --base REF, against that commit:
-- hidden-from-rattle: more `#[cfg(panic = "unwind")]` lines in a crate than before
+- hidden-from-rattle: more lines such as `#[cfg(panic = "unwind")]` in a crate than before
   (what it marks is in no build: Rattle ends a panic with an abort);
 - contracts-lost: NAME.rt gone and NAME.rs there in its place;
 - rust-comes-back: a `.rs` file or a Cargo.toml that the commit does not have, wherever it is. Rust only goes: a new file
@@ -55,6 +55,9 @@ BEFORE_THE_BAN = (
     "antt/crates/antt-elab/tests/syntax_beside_an_operator.rs",
 )
 HIDDEN = '#[cfg(panic = "unwind")]'
+# The same mark in each spelling, also with more conditions. stack/controls.py (Waiting.left_out) looks for it too, and
+# test_source_language.py holds the two together.
+HIDES = re.compile(r'#!?\[\s*cfg\s*\((?!not)(?:[^\n]*?|[^\]]*?)panic\s*=\s*"unwind"')
 ROOTS = ("src/lib.rs", "src/main.rs", "src/lib.rt", "src/main.rt")
 # Built and proved by crypto-proofs.yml instead of stack/rattle.sh.
 PROVED_ALONE = ("db-proofs",)
@@ -105,8 +108,8 @@ def hidden(texts):
     """crate -> how many lines hide a test or a module from the Rattle build."""
     count = {}
     for path, text in texts.items():
-        if path.endswith(".rs") and crate_of(path):
-            count[crate_of(path)] = count.get(crate_of(path), 0) + text.count(HIDDEN)
+        if path.endswith((".rs", ".rt")) and crate_of(path):
+            count[crate_of(path)] = count.get(crate_of(path), 0) + len(HIDES.findall(text))
     return count
 
 
@@ -116,7 +119,7 @@ def delta_problems(old_files, new_files, old_hidden, new_hidden):
     for crate in sorted(new_hidden):
         was, now = old_hidden.get(crate, 0), new_hidden[crate]
         if now > was:
-            out.append(f"hidden-from-rattle: stack/{crate}: {now} lines say {HIDDEN}, and {was} before. What it marks "
+            out.append(f"hidden-from-rattle: stack/{crate}: {now} lines like {HIDDEN}, and {was} before. What it marks "
                        "is in no build. Write the test so that Rattle runs it too")
     for f in sorted(set(old_files) - new):
         if f.endswith(".rt") and f.startswith(("stack/", "rattle/")) and f[:-3] + ".rs" in new:
@@ -143,9 +146,9 @@ def git(*args):
 
 
 def tree(ref):
-    """The paths of a commit, and the text of each stack/ file that has the mark."""
+    """The paths of a commit, and the text of each stack/ file that may have the mark."""
     files = [f for f in git("ls-tree", "-rz", "--name-only", ref).split("\0") if f]
-    marked = git("grep", "-lF", HIDDEN, ref, "--", "stack/").splitlines() if any(
+    marked = git("grep", "-lF", '"unwind"', ref, "--", "stack/*.rs", "stack/*.rt").splitlines() if any(
         f.startswith("stack/") for f in files) else []
     texts = {m.split(":", 1)[1]: git("show", m) for m in marked}
     return files, texts
