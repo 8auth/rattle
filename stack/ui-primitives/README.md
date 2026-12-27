@@ -102,7 +102,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Resizable panels | `drag` with the position of the pointer, and `resize` with the room for the panels, without the dividers |
 | Carousel | Pointer and focus going in and out, the time that passed (`tick`), whether the user asks for less motion, and clicks: `press_play`, `previous`, `next`, `show` |
 | Tree view | A click on a name (`click`) or beside it, where the stylesheet draws the open or closed mark (`toggle`) |
-| Tags input | The text of the box after each edit (`type_text`); focus going out (`leave`); keys pressed on a tag (Backspace removes it) |
+| Tags input | The text of the box after each edit (`type_text`); `leave` when focus leaves the whole field (not when it moves from the box to a tag); keys pressed on a tag (Backspace removes it) |
 
 ## One-time codes
 
