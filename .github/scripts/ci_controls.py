@@ -1113,7 +1113,8 @@ CONTROLS = [
     # An old red run beside a newer green one is left, and GitHub refuses the merge.
     ("../tools/maintainer/ci_ok.py", 'if now == "passed" and old:', "if False:",
      "test_land_pr", ("test_an_old_red_run_beside_a_green_one_judges_again",
-                      "test_a_run_that_never_starts_is_started_again")),
+                      "test_a_run_that_never_starts_is_started_again",
+                      "test_a_rerun_that_github_refused_is_asked_for_again")),
     # An old red run whose second start GitHub refused is never asked for again.
     ("../tools/maintainer/ci_ok.py", "                refused += 1\n", '                judged.add(old[0]["check_suite"]["id"])\n',
      "test_land_pr", "test_a_rerun_that_github_refused_is_asked_for_again"),
