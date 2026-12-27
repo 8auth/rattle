@@ -5,10 +5,10 @@ error: a `const` block can't use a variable from outside it
   |             ^^^^^^
 
 error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
- --> const_blocks.rt:11:21
-  |
+  --> const_blocks.rt:11:21
+   |
 11 |     const { assert!(N > 0) }
-  |                     ^
+   |                     ^
 
 error: computing this constant panics or allocates
   --> const_blocks.rt:14:1

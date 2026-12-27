@@ -6,10 +6,10 @@ load("//tests:defs.bzl", "program_test")
 [
     program_test(
         name = name,
-        srcs = [name + ".rs"],
+        srcs = [name + ".rt"],
         interpret = False,
         output = name + ".stdout",
-        root = name + ".rs",
+        root = name + ".rt",
         deps = ["//library/std"],
     )
     for name in [

@@ -1,8 +1,8 @@
 error: `u16` has no method `halved` in scope
- --> macro_places.rt:11:69
-  |
+  --> macro_places.rt:11:69
+   |
 11 |     ($($name:ident: $ty:ty),*) => { $(fn $name(it: $ty) -> $ty { it.halved() })* };
-  |                                                                     ^^^^^^
+   |                                                                     ^^^^^^
 note: in the macro call at macro_places.rt:14:1
    |
 14 | halves!(half: u16);

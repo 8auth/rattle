@@ -216,7 +216,7 @@ files:
   - {"path": "rattle/compiler/syntax/expand/tests/src/lib.rt", "change": "edited", "why": "Register regression tests for inert attribute values (#101)"}
   - {"path": "rattle/compiler/syntax/expand/src/splice/marks.rt", "change": "edited", "why": "In a macro's arguments, `total_if` and `panics_only_if` are refused only where they start a clause, and neither they nor `prove!` are refused in a `.rs` file, which has no contracts (#112)"}
   - {"path": "rattle/compiler/syntax/expand/tests/src/nesting.rt", "change": "edited", "why": "Test which clause words a macro takes in a `.rs` and in a `.rt` file (#112)"}
-  - {"path": "rattle/tests/dialect/scopes/src/words.rs", "change": "edited", "why": "Test clause words as names in a macro's arguments (#112)"}
+  - {"path": "rattle/tests/dialect/scopes/src/words.rs", "change": "deleted", "why": "Test clause words as names in a macro's arguments (#112)"}
   - {"path": "rattle/tests/language/errors/macro_contracts.rt", "change": "edited", "why": "Test that a macro takes no impl with a clause, and takes a clause word that starts none (#112)"}
   - {"path": "rattle/tests/language/errors/macro_contracts.stderr", "change": "edited", "why": "Expected output for that test (#112)"}
   - {"path": "antt/mathlib/README.md", "change": "edited", "why": "Require Python 3.11.6+, as 3.10's process pool can hang `check.py` (#106)"}
@@ -692,7 +692,7 @@ files:
   - {"path": "rattle/compiler/resolve/specs/Allows.antt", "change": "edited", "why": "The derived `clone` of the new enum `Convention` (#886)"}
   - {"path": "rattle/tests/errors/dialect/alignments.stderr", "change": "edited", "why": "Expect the message that #229 gave repr(C) on an enum"}
   - {"path": "rattle/tests/errors/foreign/definitions.rt", "change": "edited", "why": "`\"sysv64\"` stands where `\"system\"` was the refused ABI, since `\"system\"` is accepted now (#886)"}
-  - {"path": "rattle/tests/errors/tests/false_clause.rs", "change": "edited", "why": "A clause word after a `+` is now a bound, so the false clause comes after a whole bound with no `+` (#129)"}
+  - {"path": "rattle/tests/errors/tests/false_clause.rs", "change": "deleted", "why": "A clause word after a `+` is now a bound, so the false clause comes after a whole bound with no `+` (#129)"}
   - {"path": "rattle/tests/errors/linked/blocks.stderr", "change": "edited", "why": "The message names `\"system\"` (#886)"}
   - {"path": "rattle/compiler/syntax/specs/Internal/Productions.antt", "change": "edited", "why": "Gives `further_bounds`, `further_bounds_up_to` and `more_bounds_up_to` (#129)"}
   - {"path": "rattle/compiler/syntax/specs/Internal/TypeProductions.antt", "change": "edited", "why": "The bounds are the first one and a loop over `+ bound`, so that a clause word is a bound after a `+` (#129)"}

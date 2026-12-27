@@ -24,7 +24,6 @@ struct Nested<A = Pair<Pair<u8>>, B = [(u8, A); 2]> {
 struct Closed<T = Pair<u8>>(T);
 
 // So is the `=` with the bracket before it.
-#[rustfmt::skip]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 struct Bounded<T: Into<u16>= u8, U: PartialEq<Pair<T>>= Pair<T>>(T, U);
 

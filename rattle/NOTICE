@@ -136,7 +136,7 @@ MIT or Apache-2.0. Copyright (c) The Rust Project Contributors. See third_party/
 
 The Rust Programming Language (the book)
 MIT or Apache-2.0. Copyright (c) 2010 The Rust Project Developers. See third_party/rust-book.
-- A worker in tests/library/threads/dialect/channels.rs follows its thread pool's, and a trait in
+- A worker in tests/library/threads/dialect/channels.rt follows its thread pool's, and a trait in
   compiler/proving/proof-terms/tests/examples/dyns/src/states.rt follows its State.
 - Two tests have the names of its Coin, and tests/library/pointers/rc.rt resembles its list with a shared tail.
 
@@ -486,8 +486,8 @@ See third_party/rust.
   reference/src/Typing/Rules.antt, reference/tests/verdicts/impls/copy_ref.rt,
   reference/tests/verdicts/traits/dyn_default_self.rt, reference/tests/verdicts/typing/dyn_names_self.rt,
   reference/tests/verdicts/unbuilt/dyn_self_argument.rt, tests/dialect/elements/src/main.rt,
-  tests/dialect/late_temporaries/src/main.rs, tests/dialect/scopes/src/bodies.rs,
-  tests/errors/bindings/names.rt, tests/errors/bodies.rt, tests/errors/dialect/reprs.rs,
+  tests/dialect/scopes/src/bodies.rt,
+  tests/errors/bindings/names.rt, tests/errors/bodies.rt, tests/errors/dialect/reprs.rt,
   tests/errors/patterns.rt, tests/language/families/lending/src/lib.rt; in compiler/backend/abi/layout/src,
   fields.rt, variant.rt; in compiler/backend/abi/tables/runtime/src, Layouts/Plans.antt,
   Layouts/Variants.antt, Proofs/Shapes/Cases.antt, Proofs/Shapes/Enums.antt, Proofs/Shapes/Tagging.antt; in
@@ -539,13 +539,13 @@ See third_party/rust.
   reference/tests/verdicts/impls/inherent_ref.rt, reference/tests/verdicts/impls/member_missing.rt,
   reference/tests/verdicts/impls/member_self.rt, reference/tests/verdicts/impls/twice_member.rt,
   reference/tests/verdicts/program/constant_calls.rt, reference/tests/verdicts/traits/dyn_missing.rt,
-  reference/tests/verdicts/traits/infinite_type.rt, tests/dialect/conditions/gauges/misuses.rs,
+  reference/tests/verdicts/traits/infinite_type.rt, tests/dialect/conditions/gauges/misuses.rt,
   tests/dialect/constants/src/tables.rt, tests/dialect/kept_temporaries/src/main.rt,
   tests/dialect/last_semicolon/src/main.rt, tests/dialect/resetting_patterns/src/main.rt,
   tests/dialect/visible_in/src/main.rt, tests/errors/dialect/alignments.rt,
   tests/errors/lifetimes/projections/named_projection.rt,
   tests/errors/lifetimes/projections/undecided_result.rt, tests/errors/lifetimes/result_lifetime.rt,
-  tests/errors/lifetimes/unconstrained.rt, tests/errors/messages/reasons.rt, tests/errors/tests/malformed.rs,
+  tests/errors/lifetimes/unconstrained.rt, tests/errors/messages/reasons.rt, tests/errors/tests/malformed.rt,
   tests/errors/traits/const_arguments.rt, tests/errors/traits/defaults.rt,
   tests/language/constants/borrowed_values/errors/in_constants.rt,
   tests/language/families/errors/declarations.rt, tests/language/inference/src/main.rt, tools/format/src; in
@@ -628,7 +628,7 @@ See third_party/rust-analyzer.
   compiler/typeck/tests/cases/rejected.rt, reference/tests/programs/operators/constant_patterns.rt,
   reference/tests/programs/operators/slices.rt, reference/tests/verdicts/accepted/where_assoc.rt,
   reference/tests/verdicts/assumptions/where_super_assoc.rt, tests/dialect/late_casts/src/main.rt,
-  tests/dialect/module_paths/src/plain.rs, tests/dialect/scopes/shelf/src/lib.rt,
+  tests/dialect/scopes/shelf/src/lib.rt,
   tests/dialect/scopes/src/order.rt, tests/language/errors/macros.rt, tests/language/forms/rare/src/main.rt;
   in compiler/body/src, function, ranged/typing/calls.rt; in compiler/elaborate/src, closures, draft, walk,
   walk/patterns.rt; in compiler/interpreter/src, denotation, machine; in compiler/resolve/src, body/value.rt,
@@ -662,8 +662,8 @@ See third_party/rust.
   compiler/elaborate/tests/errors/guards.rt, compiler/elaborate/tests/errors/rows.rt,
   compiler/typeck/tests/cases/rejected.rt, reference/tests/verdicts/impls/copy_ref.rt,
   reference/tests/verdicts/traits/dyn_default_self.rt, reference/tests/verdicts/unbuilt/dyn_self_argument.rt,
-  tests/dialect/elements/src/main.rt, tests/dialect/scopes/src/bodies.rs, tests/errors/bindings/names.rt,
-  tests/errors/bodies.rt, tests/errors/dialect/reprs.rs.
+  tests/dialect/elements/src/main.rt, tests/dialect/scopes/src/bodies.rt, tests/errors/bindings/names.rt,
+  tests/errors/bodies.rt, tests/errors/dialect/reprs.rt.
 - Follows: compiler/borrowck/src/error.rt, compiler/borrowck/tests/blocks.rt,
   compiler/borrowck/tests/drops.rt, compiler/borrowck/tests/threads.rt,
   compiler/elaborate/tests/errors/exhaustive.rt, compiler/elaborate/tests/errors/promoted.rt,
@@ -697,7 +697,7 @@ MIT or Apache-2.0. See third_party/rustc-dev-guide.
 
 The Rust Programming Language
 See third_party/rust-book.
-- Close: tests/library/threads/dialect/channels.rs.
+- Close: tests/library/threads/dialect/channels.rt.
 
 The Rust blog
 MIT or Apache-2.0. See third_party/rust-blog.
@@ -836,7 +836,7 @@ MIT or Apache-2.0. See third_party/datafrog.
 
 downcast-rs 2.0.2
 MIT or Apache-2.0. See third_party/downcast-rs.
-- Close: tests/dialect/dyn_impls/src/main.rs.
+- Close: tests/dialect/dyn_impls/src/main.rt.
 
 egg
 See third_party/egg.

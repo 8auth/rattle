@@ -1,12 +1,12 @@
 error[borrow-conflict]: this is borrowed while it is mutably borrowed
- --> refused.rt:11:14
-  |
+  --> refused.rt:11:14
+   |
 11 |     all.push(all.len() + unsafe { other.read() }.len());
-  |              ^^^
+   |              ^^^
 note: the borrow is at refused.rt:11:5
-  |
+   |
 11 |     all.push(all.len() + unsafe { other.read() }.len());
-  |     ^^^
+   |     ^^^
 
 error[borrow-conflict]: this is borrowed while it is mutably borrowed
   --> refused.rt:15:75

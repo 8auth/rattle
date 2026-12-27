@@ -3,7 +3,7 @@
 
 #![dialect(Rust)]
 
-// By the tokens that we know, the first body would end only after `swallowed`.
+// By our tokens, the string of the first call ends only after `swallowed`.
 #[test]
 fn first() { call!(x#"say "hi"#); }
 

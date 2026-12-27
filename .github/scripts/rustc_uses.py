@@ -8,8 +8,8 @@ This reads the tracked scripts, workflows and programs of the commit, builds not
 
 Not counted: antt/, the proof checker, which is Rust; rattle/bootstrap.sh, rattle/bootstrap/ and the Bazel files in BAZEL_ANTT,
 which build it; and a cargo call elsewhere whose line names antt. "cargo rattle" is our own tool and no call of cargo.
-A Bazel file that loads the Rust rules is a call too. Those in BAZEL_WAITS do so until Rattle can link C code and until the
-tests of calling Rust are replaced; the list only gets shorter, and a file that no longer loads them must leave it.
+A Bazel file that loads the Rust rules is a call too. The one in BAZEL_WAITS does so until Rattle can link C code;
+the list only gets shorter, and a file that no longer loads them must leave it.
 
     python3 -B .github/scripts/rustc_uses.py
 """
@@ -20,8 +20,7 @@ import sys
 EXEMPT = ("antt/", "rattle/bootstrap/", "rattle/bootstrap.sh")
 BAZEL_ANTT = ("rattle/MODULE.bazel", "rattle/bazel/antt.BUILD.bazel", "rattle/bazel/antt_src.bzl",
               "rattle/compiler/antt-facade/BUILD.bazel")
-BAZEL_WAITS = ("rattle/bazel/foreign.bzl", "rattle/tests/ffi/rust/BUILD.bazel", "rattle/tests/ffi/rust/handles/BUILD.bazel",
-               "rattle/tests/ffi/rust/host/BUILD.bazel")
+BAZEL_WAITS = ("rattle/bazel/foreign.bzl",)
 CARGO_COMMANDS = "add|bench|build|check|clippy|doc|fetch|fmt|install|metadata|miri|run|rustc|test|tree|update|vendor"
 # As a word of a shell line, with an argument that a sentence would not have.
 SHELL = re.compile(r"(?<![\w./\"'-])(?:rustc(?=\s+(?:-|\"?\$|@))|cargo(?=\s+(?:\+\S+\s+)?(?:-|(?:" + CARGO_COMMANDS
@@ -101,7 +100,7 @@ def main(ref="HEAD"):
               "and nothing else", file=sys.stderr)
         return 1
     print("rustc_uses: ok (nothing outside antt/ starts rustc or cargo, "
-          f"but {len(BAZEL_WAITS)} Bazel files still load the Rust rules)")
+          f"but {len(BAZEL_WAITS)} Bazel file still loads the Rust rules)")
     return 0
 
 

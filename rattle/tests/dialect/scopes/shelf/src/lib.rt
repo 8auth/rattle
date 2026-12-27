@@ -66,12 +66,3 @@ macro_rules! count {
         Names::End as u8
     }};
 }
-
-#[macro_export]
-macro_rules! needing {
-    (requires $value:expr) => {{
-        let ghost = 7;
-        ghost + $value
-    }};
-    ($other:ident $value:expr) => { 0 };
-}

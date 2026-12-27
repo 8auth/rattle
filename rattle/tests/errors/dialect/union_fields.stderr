@@ -5,9 +5,9 @@ error: not supported yet: a union with no fields, a ghost or pinned field, or fi
   |       ^^^^^
 
 error: the name `whole` is already taken
- --> union_fields.rt:10:5
-  |
+  --> union_fields.rt:10:5
+   |
 10 |     whole: u8,
-  |     ^^^^^
+   |     ^^^^^
 
 found 2 errors

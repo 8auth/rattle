@@ -16,7 +16,6 @@ load("//tests:defs.bzl", "program_test")
     )
     for src in glob(
         [
-            "*.rs",
             "*.rt",
         ],
         exclude = ["raw_owners.rt"],
