@@ -127,8 +127,9 @@ schedule supplies a finishing example and agrees with the sequential run.
 
 Each instruction is indivisible, and all threads see each write at once.
 PTX's weaker memory ordering needs a separate proof. The AnTT theorems apply
-to the vector-add program in this model. The proof for the saved
-`emit_ptx` text under every sufficiently long order of turns is in
+to the vector-add program in this model. The Lean proof for the saved
+`emit_ptx` text requires at least 45 turns for each thread in the launch
+grid. The turns can arrive in any order. See
 [EmittedVectorAddProof.lean](../PTXModel/EmittedVectorAddProof.lean).
 
 ## Native computation and semantic limits
