@@ -167,7 +167,7 @@ rows:
     rust: "asm!, core::arch"
     openrattle: "No"
     issue: 230
-    reason: "REFERENCE.md lists both as missing. SIMD and GPU work want core::arch."
+    reason: "REFERENCE.md lists both as missing. std::arch has a few x86-64 functions in portable code, so that code with a path for them builds (#2077). SIMD and GPU work want core::arch."
   - id: lang-include-bytes
     area: language
     feature: "include_bytes! and include_str!"
@@ -281,7 +281,7 @@ rows:
     rust: "DWARF from rustc -g"
     openrattle: "No"
     issue: 234
-    reason: "REFERENCE.md: `rattle build --unproved -g` maps each function to the line of its `fn`, but not the statements inside; no unwind tables, and proved builds have no line tables."
+    reason: "REFERENCE.md: `rattle build --unproved -g` maps each function to the line of its `fn` and gives the types of its parameters and result, but does not map the statements inside or give local variables; no unwind tables, and proved builds have no line tables."
   - id: compiler-clear-diagnostics
     area: compiler
     feature: "Error messages that name the cause and where"
@@ -319,8 +319,8 @@ rows:
     area: compiler
     feature: "A stack overflow prints a message instead of a bare trap"
     rust: "thread main has overflowed its stack"
-    openrattle: "No"
-    issue: 126
+    openrattle: "Others"
+    reason: "No write before the trap can be proved to come back, so the runtime stays silent (RFC 1309). `cargo rattle run`, `test` and `bench` say after the program what a trap without a panic message probably means."
   - id: compiler-large-returns
     area: compiler
     feature: "Large return values as cheap as in Rust"
@@ -2742,9 +2742,9 @@ rows:
     rust: "Rust UI libraries: window-size and media-query hooks"
     openrattle: "No"
     issue: 882
-    reason: "Part done, desktop on macOS and Windows only: stack/ui-desktop feeds the window's size, dark or light and reduced motion to stack/ui-state's signals (stack/ui-desktop/test.py and click.py). In a browser and on Linux nothing does yet."
-    done_steps: [the signals in the shared code, macOS - the window feeds them, Windows - the window feeds them]
-    open_steps: [Web - the page feeds them, Linux - the window feeds them]
+    reason: "Part done: stack/ui-desktop feeds the window's size, dark or light and reduced motion to stack/ui-state's signals on macOS and Windows, and stack/ui-web does the same in a browser. On Linux nothing does yet."
+    done_steps: [the signals in the shared code, macOS - the window feeds them, Windows - the window feeds them, Web - the page feeds them]
+    open_steps: [Linux - the window feeds them]
   - id: ui-translations
     area: frontend
     feature: "Translations for apps in several languages"
@@ -3799,7 +3799,7 @@ rows:
     openrattle: "Yes"
     issue: 1467
     origin: fork
-    evidence: [stack/ui-state/src/window.rs, stack/ui-web/src/window.rs]
+    evidence: [stack/ui-state/src/window.rs, stack/ui-web/src/environment.rs]
     test_file: stack/ui-web/test_theme.py
     test_name: run
     achieved_at: 2026-12-23
@@ -4128,7 +4128,9 @@ rows:
     rust: "Rust GPU and Python crates"
     openrattle: "No"
     issue: 1440
-    reason: "Not built yet."
+    reason: "The rustc-built host matched the CPU on one and two RTX 3090s. Rattle cannot yet link the GPU host against the driver."
+    done_steps: [split an array across devices and gather in order, test the split without a GPU]
+    open_steps: [link the host with Rattle, test that build on two GPUs]
   - id: compute-multi-tpu
     area: compute
     feature: "Use several TPU or Trainium chips at once"
@@ -4163,9 +4165,14 @@ rows:
     area: compute
     feature: "A formal model of SPIR-V, for proofs about kernels"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
     issue: 1441
-    reason: "Not built yet."
+    origin: fork
+    evidence: [spirv-model/SPIRVModel/Kernel.lean, spirv-model/README.md]
+    test_file: spirv-model/cosim/run.py
+    test_name: test_vector_vulkan
+    reason: "The Lean subset covers integer operations, storage buffers and invocation IDs. Vector addition was checked against Vulkan on Apple M1 with MoltenVK."
+    achieved_at: 2026-12-25
   - id: compute-model-stablehlo
     area: compute
     feature: "A formal model of StableHLO, for proofs about programs"
@@ -4519,7 +4526,9 @@ rows:
     rust: "Rust GPU and Python crates"
     openrattle: "No"
     issue: 1440
-    reason: "Not built yet."
+    reason: "The rustc-built host matched the CPU with an RTX 3090 and an RTX 5090 on separate machines. Rattle cannot yet link the GPU host against the driver."
+    done_steps: [send parts over TCP and check each reply, test the exchange over loopback]
+    open_steps: [link the host with Rattle, test that build across two machines]
   - id: compute-package
     area: compute
     feature: "A ready-made package for GPUs and accelerators"
