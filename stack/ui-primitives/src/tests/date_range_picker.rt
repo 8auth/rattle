@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::calendar::{date, with_words};
 use super::{attr, with_role};
 use crate::calendar::Calendar;

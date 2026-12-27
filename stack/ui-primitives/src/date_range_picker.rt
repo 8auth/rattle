@@ -4,6 +4,8 @@
 //! calendar and gives focus back to the button, as Escape does after giving
 //! back the old range. Down on the button opens it too.
 
+#![dialect(Rust)]
+
 use crate::calendar::{Calendar, Words};
 use crate::part::{bool_text, open_text, Part};
 use crate::{Key, Reply, Target};
