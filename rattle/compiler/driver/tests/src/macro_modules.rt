@@ -152,7 +152,8 @@ fn a_file_with_conditions_is_led_to_and_one_with_contracts_is_not() {
         let mut found = paths(&session);
         found.sort();
         assert_eq!(found.join(" "), read);
-        assert_eq!(checked(&mut session).is_ok(), found.len() == 3);
+        let has_all = found.len() == 3;
+        assert_eq!(checked(&mut session).is_ok(), has_all);
     }
 }
 

@@ -475,3 +475,5 @@ files:
   - {"path": "rattle/third_party/rust/tests/dialect/late_temporaries/src/main.rs", "change": "deleted", "why": "Every file is Rattle: this tested how a .rs file or an older Rust edition is read, and there are none any more (#2138)"}
   - {"path": "rattle/third_party/rust/tests/dialect/scopes/src/bodies.rs", "change": "renamed to rattle/third_party/rust/tests/dialect/scopes/src/bodies.rt", "why": "Every file is Rattle: a test written in the Rust dialect is a .rt file that says so in its first line (#2138)"}
   - {"path": "rattle/third_party/rust/tests/errors/dialect/reprs.rs", "change": "renamed to rattle/third_party/rust/tests/errors/dialect/reprs.rt", "why": "Every file is Rattle: a test written in the Rust dialect is a .rt file that says so in its first line (#2138)"}
+  - {"path": "rattle/tests/expansion/macro_writers.stdout", "change": "edited", "why": "The program prints line numbers, and its marker line moves them by two (#2138)"}
+  - {"path": "rattle/tests/library/text/columns.stdout", "change": "edited", "why": "The program prints line numbers, and its marker line moves them by two (#2138)"}
