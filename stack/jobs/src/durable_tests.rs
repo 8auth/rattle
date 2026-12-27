@@ -671,3 +671,24 @@ fn compaction_truncates_reused_scratch_file_before_writing() {
     assert_eq!(reopened.pending(), 1);
     assert!(std::fs::metadata(&path).unwrap().len() < 4096);
 }
+
+#[cfg(unix)]
+#[test]
+fn compaction_refuses_hard_linked_read_only_scratch() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir("compact-hardlink-ro");
+    let path = dir.join("queue.log");
+    let mut q = Durable::open(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    q.enqueue("a", b"keep", 1).unwrap();
+    let other = dir.join("other.txt");
+    std::fs::write(&other, b"do-not-overwrite").unwrap();
+    std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".compact");
+    let tmp = PathBuf::from(name);
+    std::fs::hard_link(&other, &tmp).unwrap();
+    assert!(q.compact().is_err());
+    assert_eq!(std::fs::read(&other).unwrap(), b"do-not-overwrite");
+    assert_eq!(std::fs::symlink_metadata(&other).unwrap().permissions().mode() & 0o777, 0o400);
+}

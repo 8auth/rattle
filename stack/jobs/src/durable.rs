@@ -483,8 +483,13 @@ fn no_follow_flag() -> i32 {
 /// without risking exposure or truncating an unrelated file before refusing it.
 /// If opening a leftover file for write fails with `PermissionDenied` on Unix
 /// (e.g. mode `0400`), a no-follow read-only handle verifies it is a safe
-/// regular file, adds owner-write (`0o200`) only, and reopens with matching
-/// `(dev, ino)` before truncating.
+/// single-link regular file (`nlink() == 1`), adds owner-write (`0o200`) only,
+/// and reopens with matching `(dev, ino)` before truncating.
+///
+/// Limitation: on Unix filesystems with POSIX access ACLs, group mode bits
+/// reflect the ACL mask rather than the owning group's grant; pure `std`
+/// metadata cannot inspect extended ACL entries, so callers relying on POSIX
+/// ACLs should keep the queue directory restricted to authorized principals.
 fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
@@ -534,6 +539,12 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
                             "compact path is not a regular file",
                         ));
                     }
+                    if ro_meta.nlink() > 1 {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "compact file has multiple hard links",
+                        ));
+                    }
                     let existing_mode = ro_meta.permissions().mode() & 0o777;
                     if source_mode & 0o070 != 0 && ro_meta.gid() != source_gid && (existing_mode & 0o077) != 0 {
                         return Err(std::io::Error::new(
@@ -574,8 +585,14 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
             }
             mode &= !0o070;
         }
+        // Clear any leftover bytes while the file still has its restricted mode,
+        // before widening permissions via fchmod.
+        if reused {
+            file.set_len(0)?;
+        }
         file.set_permissions(std::fs::Permissions::from_mode(mode))?;
     }
+    #[cfg(not(unix))]
     if reused {
         file.set_len(0)?;
     }
