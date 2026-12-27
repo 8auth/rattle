@@ -70,6 +70,9 @@ impl DateRangePicker {
 
     /// A click landed outside the button and the calendar.
     pub fn click_outside(&mut self) {
+        if !self.open {
+            return;
+        }
         self.restore();
         self.open = false;
     }
@@ -147,6 +150,7 @@ impl DateRangePicker {
     fn sync_calendar(&mut self) {
         let range = self.range().or(self.pending.map(|day| (day, day)));
         self.calendar.set_range(range);
+        self.calendar.clear();
     }
 
     /// The button, named by `label` and what it shows (the chosen range, or
