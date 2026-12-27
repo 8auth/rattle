@@ -1,6 +1,8 @@
 //! Heat maps: a grid of cells, one for each series and label, shaded by
 //! value. A missing value has no fill, so it is easy to tell apart.
 
+#![dialect(Rust)]
+
 use crate::draw::{el, num, series, words_at};
 use crate::scale::Scale;
 use crate::{Chart, Words};

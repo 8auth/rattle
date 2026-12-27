@@ -39,7 +39,7 @@ let heat = chart.heatmap(&words)?;
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
 | [`src/area.rs`](src/area.rs) | Filled areas under a line, down to zero; a missing value leaves a gap |
 | [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
-| [`src/heatmap.rs`](src/heatmap.rs) | A grid of shaded cells, one for each series and label; a missing value is left clear |
+| [`src/heatmap.rt`](src/heatmap.rt) | A grid of shaded cells, one for each series and label; a missing value is left clear |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
 
