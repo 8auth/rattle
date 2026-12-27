@@ -606,4 +606,17 @@ fn compaction_preserves_journal_permissions_and_reuses_leftover_file() {
     let link_meta = std::fs::symlink_metadata(&link).unwrap();
     assert!(!link_meta.file_type().is_symlink());
     assert_eq!(link_meta.permissions().mode() & 0o777, 0o600);
+    // Fresh-file 0660: created without group bits and restored via fchmod so
+    // umask cannot strip group write when groups match (and group bits stay off
+    // if the directory/process group differs).
+    use std::os::unix::fs::MetadataExt;
+    let grp_path = dir.join("grp.log");
+    let mut gq = Durable::open(&grp_path).unwrap();
+    std::fs::set_permissions(&grp_path, std::fs::Permissions::from_mode(0o660)).unwrap();
+    let src_gid = std::fs::symlink_metadata(&grp_path).unwrap().gid();
+    gq.enqueue("a", b"grp", 1).unwrap();
+    gq.compact().unwrap();
+    let grp_meta = std::fs::symlink_metadata(&grp_path).unwrap();
+    let expected = if grp_meta.gid() == src_gid { 0o660 } else { 0o600 };
+    assert_eq!(grp_meta.permissions().mode() & 0o777, expected);
 }

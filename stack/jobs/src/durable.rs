@@ -474,8 +474,11 @@ fn no_follow_flag() -> i32 {
 
 /// Opens `path` for writing a compacted journal without following symlinks
 /// and without removing any pre-existing file. On Unix, a newly created or
-/// reused file inherits the permission bits of the open journal `source`
-/// (via `fstat`, never a symlink's mode) so compaction never widens access.
+/// reused file inherits the exact permission bits of the open journal `source`
+/// (via `fstat` and `fchmod`, never a symlink's mode) so compaction never
+/// widens access or loses bits to `umask`. Group bits are only applied when
+/// the target file's group matches the journal's group; mismatched reused
+/// files are refused and mismatched fresh files omit group bits.
 fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
@@ -485,13 +488,15 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
         create.custom_flags(no_follow_flag());
         let meta = source.metadata()?;
         let mode = meta.permissions().mode() & 0o777;
-        create.mode(mode);
+        // Start without group bits until the created file's group is verified
+        // against the journal's group, then apply the exact mode via fchmod.
+        create.mode(mode & !0o070);
         (mode, meta.gid())
     };
     #[cfg(not(unix))]
     let _ = source;
-    match create.open(path) {
-        Ok(file) => Ok(file),
+    let (file, reused) = match create.open(path) {
+        Ok(file) => (file, false),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             let meta = std::fs::symlink_metadata(path)?;
             if !meta.file_type().is_file() {
@@ -507,23 +512,28 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
                 use std::os::unix::fs::OpenOptionsExt;
                 reuse.custom_flags(no_follow_flag());
             }
-            let file = reuse.open(path)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                if source_mode & 0o070 != 0 && file.metadata()?.gid() != source_gid {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::PermissionDenied,
-                        "compact file group does not match journal",
-                    ));
-                }
-                use std::os::unix::fs::PermissionsExt;
-                file.set_permissions(std::fs::Permissions::from_mode(source_mode))?;
-            }
-            Ok(file)
+            (reuse.open(path)?, true)
         }
-        Err(e) => Err(e),
+        Err(e) => return Err(e),
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let mut mode = source_mode;
+        if source_mode & 0o070 != 0 && file.metadata()?.gid() != source_gid {
+            if reused {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "compact file group does not match journal",
+                ));
+            }
+            mode &= !0o070;
+        }
+        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
     }
+    #[cfg(not(unix))]
+    let _ = reused;
+    Ok(file)
 }
 
 /// Makes the creation or renaming of `path` durable. Only Unix can open a
