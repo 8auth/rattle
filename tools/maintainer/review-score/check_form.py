@@ -9,6 +9,8 @@
 Exit code: 0 the form is right, 1 it is not, 2 the check could not run.
 """
 import argparse
+import hashlib
+import itertools
 import json
 import re
 import subprocess
@@ -68,7 +70,7 @@ def visible(text):
         elif mark:
             fence = mark[1]
         else:
-            rest = "\n".join(given[number + 1:]).split("\n\n", 1)[0]
+            rest = "\n".join(itertools.takewhile(str.strip, itertools.islice(given, number + 1, None)))
             line, hidden = without_comments(line, rest)
             lines.append(line.rstrip())
     return lines
@@ -145,6 +147,11 @@ def check(text, head, count):
 def from_info(info):
     sides = {"head": info["files"], "main": info.get("main_files", {})}
     return info["head"], lambda side, file: sides[side].get(file)
+
+
+def set_of(infos):
+    """A name for a set of cases, from what is known of each, so that answers can say which set they belong to."""
+    return hashlib.sha256(json.dumps(infos, sort_keys=True).encode()).hexdigest()
 
 
 def line_count(data):

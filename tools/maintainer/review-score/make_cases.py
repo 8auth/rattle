@@ -26,6 +26,8 @@ import re
 import secrets
 import sys
 
+import check_form
+
 DEFECTS = 10, 16  # of 24 cases. The seed draws the number, so that nobody can count on it.
 FUNCTION = re.compile(r"( *)(?:pub(?:\([a-z ]+\))? )?(?:(?:const|async|unsafe) )*fn (\w+)")
 DESCRIPTION = """Commit: `{head}`
@@ -111,6 +113,8 @@ def make(checkout, wanted, seed, cases=24, defects=None):
     controls, pool, skipped = list(rows(source)), [], []
     for entry in wanted:
         try:
+            if any(item["file"] == f"stack/{entry[0]}" for item in pool):
+                raise ValueError("the pool has another row for this file")
             pool.append(candidate(stack, controls, entry))
         except (ValueError, OSError) as error:
             skipped.append(f"{entry[0]}: {error}")
@@ -153,21 +157,22 @@ def write(path, text):
 
 def new_places(parser, args):
     out, answers = (os.path.realpath(os.path.expanduser(path)) for path in (args.out, args.answers))
-    if os.path.commonpath([out, answers]) == out:
-        parser.error("the answers must be outside of the folder with the cases")
+    if os.path.commonpath([out, answers]) in (out, answers):
+        parser.error("the answers must be a file outside of the folder with the cases")
     if os.path.exists(out) or os.path.exists(answers):
         parser.error("--out and --answers must be new")
     return out, answers
 
 
 def save(out, answers, made, about):
+    os.umask(0o077)  # nobody else on this machine reads them
     for folder in (os.path.join(out, "review"), os.path.join(out, "check"), os.path.dirname(answers)):
         os.makedirs(folder, exist_ok=True)
     for case, parts in made.items():
         write(os.path.join(out, "review", case + ".md"), f"{parts['description']}\n{fenced(parts['diff'])}")
         write(os.path.join(out, "check", case + ".json"), json.dumps(parts["check"], indent=1) + "\n")
+    about["set"] = check_form.set_of({case: parts["check"] for case, parts in made.items()})
     write(answers, json.dumps(about, indent=1) + "\n")
-    os.chmod(answers, 0o600)
     print(f"{len(made)} cases in {out}")
 
 

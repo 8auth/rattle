@@ -142,11 +142,14 @@ def main():
     parser.add_argument("--judged", help="the judge's replies")
     parser.add_argument("--json", action="store_true", help="print the whole result")
     args = parser.parse_args()
-    answers = json.loads(read(args.answers))["cases"]
+    about = json.loads(read(args.answers))
+    answers = about["cases"]
     judged = json.loads(read(args.judged)) if args.judged else {}
     if not isinstance(judged, dict) or not set(judged.values()) <= {"yes", "no"}:
         parser.error('a reply is "yes" or "no"; leave a pair out if you can\'t tell')
     infos = {case: json.loads(read(os.path.join(args.cases, "check", case + ".json"))) for case in answers}
+    if about.get("set") != check_form.set_of(infos):
+        parser.error("these answers belong to another set of cases")
     diffs = {case: new_lines(read(os.path.join(args.cases, "review", case + ".md"))) for case in answers}
     paths = {case: os.path.join(args.reviews, case + ".md") for case in answers}
     reviews = {case: read(path) for case, path in paths.items() if os.path.exists(path)}
@@ -155,6 +158,7 @@ def main():
     if unknown:
         print(f"{len(unknown)} replies fit no pair and were not used", file=sys.stderr)
     if args.pairs:
+        os.umask(0o077)  # they tell the defects
         with open(args.pairs, "w", encoding="utf-8") as file:
             json.dump(pairs, file, indent=1)
     if args.json:

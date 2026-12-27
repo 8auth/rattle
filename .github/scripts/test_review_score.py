@@ -94,6 +94,10 @@ class Form(unittest.TestCase):
             self.assertEqual(found.findings[0].text, text)
         self.assertEqual(problems(review("<!-- - `a/b.rs:5`: hidden\n\nand more -->None.")), [])
 
+    def test_a_comment_mark_that_nothing_closes_in_its_paragraph_is_text(self):
+        text = review(checked="By reading: what `f` does with <!-- in a line.").replace("### Blocks the merge", "--> here\n\n### Blocks the merge")
+        self.assertEqual(problems(text), [])
+
     def test_text_before_the_review(self):
         self.wrong("Here is the review.\n\n" + review(), "text stands before")
         self.assertEqual(problems("<!-- a mark for a bot -->\n\n" + review()), [])
@@ -153,6 +157,10 @@ class Cases(unittest.TestCase):
         numbers = {number(f"{seed}") for seed in range(20)}
         self.assertGreater(len(numbers), 3)
         self.assertLessEqual(numbers, set(range(10, 17)))
+
+    def test_a_file_has_one_row_in_the_pool(self):
+        made, _, skipped = make_cases.make(self.checkout, self.pool + self.pool[:2], "a seed")
+        self.assertEqual((made, len(skipped)), (self.made, 2))
 
     def test_the_pool_comes_from_outside(self):
         self.assertFalse(hasattr(make_cases, "POOL"))
@@ -221,9 +229,12 @@ class Cases(unittest.TestCase):
                                        "--pool", folder + "/pool.json", "--out", folder + "/set", "--answers",
                                        folder + answers], capture_output=True).returncode
             self.assertEqual(run("/set/review/answers.json"), 2)
+            self.assertEqual(run(""), 2)  # the folder that the set would be in
             self.assertFalse(os.path.exists(folder + "/set"))
             self.assertEqual(run("/answers.json"), 0)
             self.assertEqual(run("/other.json"), 2)  # never over an old set
+            for name in ("/answers.json", "/set/review/case-01.md"):
+                self.assertEqual(os.stat(folder + name).st_mode & 0o077, 0)
 
 
 @unittest.skipUnless((ROOT / "stack/json/src").is_dir(), "ci_controls.py copies no source files of stack/")
@@ -273,7 +284,7 @@ class FakeGitHub(make_real.GitHub):
     DIFF = ("diff --git a/a.rs b/a.rs\nindex 0123abc..4567def 100644\n--- a/a.rs\n+++ b/a.rs\n@@ -1,3 +1,5 @@\n one\n"
             "+two ```\n+three\n four\n five\n")
 
-    def __init__(self, merged=True, status="ahead", repaired="a.rs", before=None):
+    def __init__(self, merged=True, status="ahead", repaired="a.rs", before=None, last=HEAD):
         super().__init__("o/r")
         self.asked = []
         changed = {"filename": "a.rs", "status": "modified", "additions": 2, "deletions": 0}
@@ -281,17 +292,20 @@ class FakeGitHub(make_real.GitHub):
             changed.update(status="renamed", previous_filename=before)
         main = "c" * 40 + "^" if merged else "main"
         self.answers = {
-            "pulls/7": {"merged_at": "now" if merged else None, "merge_commit_sha": "c" * 40, "base": {"ref": "main"}},
+            "pulls/7": {"merged_at": "now" if merged else None, "merge_commit_sha": "c" * 40, "base": {"ref": "main"},
+                        "head": {"sha": last}},
             f"compare/{main}...{HEAD}": {"merge_base_commit": {"sha": self.BASE}},
             f"compare/{self.BASE}...{HEAD}": {"files": [changed]},
             f"compare/{HEAD}...{self.FIX}": {"status": status},
-            f"commits/{self.FIX}": {"files": [{"filename": repaired}]}}
+            f"commits/{self.FIX}": {"files": [repaired if isinstance(repaired, dict) else {"filename": repaired}]}}
 
     def get(self, path, accept="application/vnd.github+json"):
         self.asked.append(path)
         if accept.endswith("diff"):
             return self.DIFF.encode()
         if accept.endswith("raw"):
+            if path.startswith("contents/none.rs"):
+                raise ValueError(f"GitHub has no {path}")
             return b"one\ntwo ```\nthree\nfour\nfive\nsix\n"
         return json.dumps(self.answers[path]).encode()
 
@@ -329,12 +343,26 @@ class Real(unittest.TestCase):
     def test_wrong_entries(self):
         good = ("a.rs", [2, 3])
         for reason, github, entry in (
-                ("no such place", {}, self.entry(("a.rs", [6, 7]))), ("no such place", {}, self.entry(("b.rs", [1, 1]))),
+                ("no such place", {}, self.entry(("a.rs", [6, 7]))), ("has no contents", {}, self.entry(good, ("none.rs", [1, 1]))),
+                ("no such place", {}, self.entry(good, ("b.rs", [7, 7]))), ("doesn't show", {}, self.entry(("b.rs", [1, 1]))),
                 ("doesn't show", {}, self.entry(("a.rs", [6, 6]))), ("not a full", {}, self.entry(good, head=HEAD[:12])),
-                ("has to be merged", {"merged": False}, self.entry()), ("come after", {"status": "diverged"}, self.entry(good)),
+                ("one that was merged", {"merged": False}, self.entry()),
+                ("one that was merged", {"last": "d" * 40}, self.entry()), ("come after", {"status": "diverged"}, self.entry(good)),
                 ("touches no file", {"repaired": "b.rs"}, self.entry(good))):
             with self.assertRaisesRegex(ValueError, reason):
                 make_real.make(FakeGitHub(**github), [entry], "a seed")
+
+    def test_a_place_in_a_file_that_the_change_leaves_alone(self):
+        check = make_real.make(FakeGitHub(), [self.entry(("a.rs", [2, 3]), ("b.rs", [5, 6]))], "a seed")[0]["case-01"]["check"]
+        self.assertEqual((check["files"], check["main_files"]), ({"a.rs": 6, "b.rs": 6}, {"a.rs": 4}))
+
+    def test_a_repair_may_rename_the_file(self):
+        github = FakeGitHub(repaired={"filename": "new.rs", "previous_filename": "a.rs"}, last="d" * 40)
+        try:
+            made = make_real.make(github, [self.entry(("a.rs", [2, 3]))], "a seed")[0]
+        except ValueError as error:
+            self.fail(error)
+        self.assertEqual(len(made), 1)
 
     def test_the_cache_asks_once(self):
         asked = []
@@ -342,6 +370,7 @@ class Real(unittest.TestCase):
                 check_form, "ask", lambda path, accept: asked.append(path) or ("", b"{}")):
             for _ in range(2):
                 self.assertEqual(make_real.GitHub("o/r", folder).json("pulls/7"), {})
+            self.assertEqual([len(name) for name in os.listdir(folder)], [64])  # nothing half written is left
         self.assertEqual(asked, ["repos/o/r/pulls/7"])
 
 
@@ -436,6 +465,11 @@ class Score(unittest.TestCase):
             write(folder + "/pool.json", json.dumps(small_checkout(folder)))
             run("make_cases.py", "--checkout", folder, "--pool", folder + "/pool.json", "--seed", "a seed", "--out", folder + "/set", "--answers", answers)
             os.mkdir(reviews)
+            run("make_cases.py", "--checkout", folder, "--pool", folder + "/pool.json", "--seed", "another", "--out", folder + "/set2", "--answers", folder + "/2.json")
+            mixed = subprocess.run([sys.executable, os.path.join(HERE, "score.py"), "--cases", folder + "/set", "--answers",
+                                    folder + "/2.json", "--reviews", reviews], capture_output=True, text=True)
+            self.assertEqual(mixed.returncode, 2)
+            self.assertIn("another set", mixed.stderr)
             with open(answers, encoding="utf-8") as file:
                 known = json.load(file)["cases"]
             bugs = sum(answer["defect"] for answer in known.values())

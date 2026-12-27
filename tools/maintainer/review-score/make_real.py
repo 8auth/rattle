@@ -12,7 +12,7 @@ comes after the head and touches a file of the defect. The list is as secret as 
      "defects": [{"what": what goes wrong, "repaired": the full commit of the repair,
                   "places": [{"file": "a/b.rs", "lines": [3, 5]}, ...]}]}
 
-A clean head has "defects": [] and must have been merged. The places are lines at that head, wherever the defect can
+A clean head has "defects": [] and must be the one that was merged. The places are lines at that head, wherever the defect can
 be seen; one at least has to be in the diff. OUT and ANSWERS are as in make_cases.py.
 """
 import argparse
@@ -42,6 +42,7 @@ class GitHub:
     def __init__(self, repo, cache=None):
         self.repo, self.cache = repo, cache
         if cache:
+            os.umask(0o077)  # nobody else on this machine reads it
             os.makedirs(cache, exist_ok=True)
 
     def get(self, path, accept="application/vnd.github+json"):
@@ -53,8 +54,9 @@ class GitHub:
         if got is None:
             raise ValueError(f"GitHub has no {path}")
         if kept:
-            with open(kept, "wb") as file:
+            with open(f"{kept}.{os.getpid()}", "wb") as file:
                 file.write(got[1])
+            os.replace(file.name, kept)  # in one step, so that half an answer is never taken for a whole one
         return got[1]
 
     def json(self, path):
@@ -94,8 +96,8 @@ def case_of(github, entry):
     if not COMMIT.fullmatch(head):
         raise ValueError("the head is not a full commit")
     pull = github.json(f"pulls/{entry['pr']}")
-    if not defects and not pull["merged_at"]:
-        raise ValueError("a clean head has to be merged")
+    if not defects and not (pull["merged_at"] and pull["head"]["sha"] == head):
+        raise ValueError("a clean head has to be the one that was merged")
     # For a merged one, main as it was right before.
     main = pull["merge_commit_sha"] + "^" if pull["merged_at"] else pull["base"]["ref"]
     base = github.json(f"compare/{main}...{head}")["merge_base_commit"]["sha"]
@@ -115,7 +117,9 @@ def case_of(github, entry):
     for defect in defects:
         places = defect["places"]
         for place in places:
-            if not 1 <= place["lines"][0] <= place["lines"][1] <= files.get(place["file"], 0):
+            if place["file"] not in files:  # a caller, say, that the change leaves as it is
+                files[place["file"]] = github.lines(head, place["file"])
+            if not 1 <= place["lines"][0] <= place["lines"][1] <= files[place["file"]]:
                 raise ValueError(f"no such place at the head: {place}")
         if not any(seen.get(p["file"], set()) & set(range(p["lines"][0], p["lines"][1] + 1)) for p in places):
             raise ValueError(f"the diff doesn't show the defect: {defect['what'][:60]}")
@@ -124,7 +128,8 @@ def case_of(github, entry):
         if github.json(f"compare/{head}...{defect['repaired']}")["status"] != "ahead":
             raise ValueError("the repair doesn't come after the head")
         repair = github.json(f"commits/{defect['repaired']}")
-        if not {p["file"] for p in places} & {file["filename"] for file in repair["files"]}:
+        touched = {file.get(name) for file in repair["files"] for name in ("filename", "previous_filename")}
+        if not {p["file"] for p in places} & touched:
             raise ValueError("the repair touches no file of the defect")
     return {"about": entry["about"].strip(), "diff": diff, "files": files, "main_files": main_files}
 

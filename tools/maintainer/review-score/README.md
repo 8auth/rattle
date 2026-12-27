@@ -23,7 +23,7 @@ The tests are `.github/scripts/test_review_score.py`, where CI runs them.
 
 The pool is a JSON list of at least 24 rows, `["crate/src/file.rs", "part of the old text", "part of the new text"]`. Each has to fit exactly one row of `controls.py`, one for each file. Pick bugs that can be seen in the function alone, that keep the number of lines, and whose text doesn't look planted (no `if false`). Leave out security code.
 
-**Real defects.** Each case is the whole diff of a pull request at a head where a review found a defect that the author then repaired, or at a clean head that was merged. `make_real.py --help` shows the form of the list. Write what goes wrong from the repairing commit, name every place where it can be seen, and describe the change without a hint. The script checks that the places exist, that the diff shows one, and that the repair comes later and touches a file of the defect.
+**Real defects.** Each case is the whole diff of a pull request at a head where a review found a defect that the author then repaired, or the clean head that was merged. `make_real.py --help` shows the form of the list. Write what goes wrong from the repairing commit, name every place where it can be seen, and describe the change without a hint. The script checks that the places exist, that the diff shows one, and that the repair comes later and touches a file of the defect.
 
 **What it can't show**
 
