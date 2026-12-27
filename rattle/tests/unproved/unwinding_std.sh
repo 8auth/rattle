@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Checks that a panic unwinds in a build with `--panic unwind`: each function drops what it holds, and `catch_unwind` or
-# the end of `main` stops it. It builds the standard library from its sources and runs the program, so it needs a
-# sandbox.
+# the end of `main` or of a thread stops it. Whoever joins that thread, or takes a lock that it held, hears of it. This
+# builds the standard library from its sources and runs the program, so it needs a sandbox.
 set -euo pipefail
 
 rattle=$(realpath -s "$RATTLE")
@@ -18,6 +18,9 @@ cat > app.rt << 'END'
 
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, TryLockError};
+use std::thread;
 
 /// Writes its letter when it is dropped.
 struct Note<'a>(&'a RefCell<String>, char);
@@ -136,6 +139,156 @@ fn steps() -> u8 {
     0
 }
 
+/// Notes whether a panic drops it.
+struct Asks<'a>(&'a RefCell<String>);
+
+impl Drop for Asks<'_> {
+    fn drop(&mut self) {
+        self.0.borrow_mut().push(if thread::panicking() { 'p' } else { 'q' });
+    }
+}
+
+/// Counts up under the lock when it is dropped.
+struct Counts<'a>(&'a Mutex<u32>);
+
+impl Drop for Counts<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    }
+}
+
+fn thread_steps() -> u8 {
+    if thread::spawn(|| fails("").len()).join().ok() != Some(1) {
+        return 21;
+    }
+    let joined = thread::spawn(|| fails("in a thread")).join();
+    let message = joined.err().and_then(|payload| payload.downcast_ref::<String>().cloned());
+    if message.as_deref() != Some("failed: in a thread") {
+        return 22;
+    }
+
+    // A scope waits for the others, whoever panics.
+    let done = AtomicUsize::new(0);
+    let left = caught(|| thread::scope(|scope| {
+        scope.spawn(|| done.fetch_add(1, Ordering::Relaxed));
+        fails("in a scope");
+    }));
+    if !is_failure(left, "failed: in a scope") || done.load(Ordering::Relaxed) != 1 {
+        return 23;
+    }
+    let unjoined = caught(|| thread::scope(|scope| {
+        scope.spawn(|| fails("not joined"));
+        scope.spawn(|| done.fetch_add(1, Ordering::Relaxed));
+    }));
+    if unjoined.is_ok() || done.load(Ordering::Relaxed) != 2 {
+        return 24;
+    }
+    let seen = caught(|| thread::scope(|scope| scope.spawn(|| fails("joined")).join().is_err()));
+    if seen != Ok(true) {
+        return 25;
+    }
+
+    let log = RefCell::new(String::new());
+    drop(Asks(&log));
+    let _ = caught(|| {
+        let _asks = Asks(&log);
+        fails("asked")
+    });
+    if log.take() != "qp" || thread::panicking() {
+        return 26;
+    }
+    0
+}
+
+fn lock_steps() -> u8 {
+    let shared = Arc::new(Mutex::new(1));
+    let copy = shared.clone();
+    let holder = thread::spawn(move || {
+        let mut held = copy.lock().unwrap();
+        *held = 2;
+        fails("holding a lock");
+    });
+    if holder.join().is_ok() || !shared.is_poisoned() {
+        return 31;
+    }
+    match shared.lock() {
+        Ok(_) => return 32,
+        Err(error) => {
+            if *error.into_inner() != 2 {
+                return 33;
+            }
+        }
+    }
+    if !matches!(shared.try_lock(), Err(TryLockError::Poisoned(_))) {
+        return 34;
+    }
+    shared.clear_poison();
+    if shared.is_poisoned() || shared.lock().is_err() {
+        return 35;
+    }
+
+    // A lock that a destructor takes during a panic is given back whole.
+    let count = Mutex::new(0);
+    let _ = caught(|| {
+        let _counts = Counts(&count);
+        fails("counted")
+    });
+    if count.is_poisoned() || *count.lock().unwrap() != 1 {
+        return 36;
+    }
+
+    let lock = RwLock::new(5);
+    let _ = caught(|| {
+        let _reader = lock.read().unwrap();
+        fails("reading")
+    });
+    if lock.is_poisoned() {
+        return 37;
+    }
+    let _ = caught(|| {
+        let _writer = lock.write().unwrap();
+        fails("writing")
+    });
+    if !lock.is_poisoned() || lock.read().is_ok() || lock.write().is_ok() {
+        return 38;
+    }
+    if lock.into_inner().map_err(PoisonError::into_inner) != Err(5) {
+        return 39;
+    }
+
+    // Whoever waits for a condition hears of it too.
+    let pair = Arc::new((Mutex::new(false), Condvar::new()));
+    let copy = pair.clone();
+    let guard = pair.0.lock().unwrap();
+    let teller = thread::spawn(move || {
+        let mut told = copy.0.lock().unwrap();
+        *told = true;
+        copy.1.notify_one();
+        fails("telling");
+    });
+    let mut waited = Ok(guard);
+    loop {
+        match waited {
+            Ok(guard) => {
+                if *guard {
+                    return 40;
+                }
+                waited = pair.1.wait(guard);
+            }
+            Err(error) => {
+                if !*error.into_inner() {
+                    return 41;
+                }
+                break;
+            }
+        }
+    }
+    if teller.join().is_ok() {
+        return 42;
+    }
+    0
+}
+
 struct Says(&'static str);
 
 impl Drop for Says {
@@ -168,7 +321,10 @@ fn main() -> std::process::ExitCode {
         Some("extern") => {
             let _ = caught(|| for_c());
         }
-        _ => return std::process::ExitCode::from(steps()),
+        _ => {
+            let wrong = [steps(), thread_steps(), lock_steps()];
+            return std::process::ExitCode::from(wrong.into_iter().find(|step| *step != 0).unwrap_or(0));
+        }
     }
     std::process::ExitCode::from(20)
 }

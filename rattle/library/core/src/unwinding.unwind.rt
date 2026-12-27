@@ -13,6 +13,10 @@ use crate::sync::atomic::AtomicUsize;
 #[thread_local]
 static WORD: AtomicUsize;
 
+/// How many of this thread's panics wait while a function drops what it holds.
+#[thread_local]
+static WAITING: AtomicUsize;
+
 #[inline]
 fn replace(new: *mut u8) -> *mut u8 {
     unsafe {
@@ -52,12 +56,28 @@ pub struct Suspended(*mut u8);
 
 #[inline]
 pub fn suspend() -> Suspended {
+    count(1);
     Suspended(take())
+}
+
+/// Whether this runs in a destructor because of a panic.
+#[inline]
+pub fn is_panicking() -> bool {
+    unsafe { *(&raw const WAITING as *const usize) != 0 }
+}
+
+#[inline]
+fn count(more: usize) {
+    unsafe {
+        let waiting = &raw const WAITING as *mut usize;
+        *waiting = (*waiting).wrapping_add(more);
+    }
 }
 
 impl Drop for Suspended {
     #[inline]
     fn drop(&mut self) {
+        count(!0);
         replace(self.0);
     }
 }

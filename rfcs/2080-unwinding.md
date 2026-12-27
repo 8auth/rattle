@@ -87,7 +87,7 @@ A call gets no test if the callee is an intrinsic, a foreign function or marked 
 
 ## The library
 
-`core`, `alloc` and `std` are built a second time from the same source, for this mode only. The source changes in `panic`, `thread`, `rt` and the locks, under `cfg(panic = "unwind")`.
+`core`, `alloc` and `std` are built a second time from the same source, for this mode only. Where the source differs, in `panic`, `thread`, `rt` and the locks, a file `NAME.unwind.rt` stands in for `NAME.rt`, so that the proved source stays as it is.
 
 The hard part is unsafe code that calls something the user wrote: a comparison in a sort, a closure in `Vec::retain`, a `Clone` that fills an array. It was written for a world where nothing comes back from a panic, and a value could be dropped twice or never. Each such place has to hold when that call panics. They are found by listing the functions with an `unsafe` block that call through a type parameter, and each gets a test in which the call panics at every turn and each value counts its drops. Until a function has that test, it ends the process if the call panics. That is safe, and it is what happens today.
 

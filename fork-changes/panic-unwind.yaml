@@ -30,3 +30,21 @@ files:
   - {"path": "rattle/library/std/src/panic/hook.rt", "change": "edited", "why": "A hook stays set if the program goes on (#1162)"}
   - {"path": "rattle/library/std/src/rt.rt", "change": "edited", "why": "How a program ends has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/README.md", "change": "edited", "why": "Say when `catch_unwind` gives an `Err` (#1162)"}
+  - {"path": "rattle/library/std/proofs/Concurrency/Thread/ScopedDialect.antt", "change": "edited", "why": "`scope` moved to a file of its own (#1162)"}
+  - {"path": "rattle/library/std/proofs/Lib.antt", "change": "edited", "why": "`scope` moved to a file of its own (#1162)"}
+  - {"path": "rattle/library/std/src/lang/rust/sync.rt", "change": "edited", "why": "The module that knows of poisoned locks (#1162)"}
+  - {"path": "rattle/library/std/src/lang/rust/thread.rt", "change": "edited", "why": "What a thread leaves and `scope` have twins for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/sync.rt", "change": "edited", "why": "The module `raw`, which has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/sync/mutex/at_once.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/sync/mutex/condvar/timed.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/sync/mutex/object.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/sync/rw_lock/guards.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/sync/rw_lock/object.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/std/src/thread.rt", "change": "edited", "why": "`panicking` has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/lang/rust/sync/condvar.rt", "change": "edited", "why": "A lock tells whether a panic left it, in a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/lang/rust/sync/mutex.rt", "change": "edited", "why": "A lock tells whether a panic left it, in a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/lang/rust/sync/mutex/object.rt", "change": "edited", "why": "A lock tells whether a panic left it, in a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/lang/rust/sync/rw_lock.rt", "change": "edited", "why": "A lock tells whether a panic left it, in a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/lang/rust/sync/rw_lock/object.rt", "change": "edited", "why": "A lock tells whether a panic left it, in a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/sync/mutex.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
+  - {"path": "rattle/library/third_party/rust/std/src/sync/rw_lock.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
