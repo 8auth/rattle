@@ -1,6 +1,6 @@
 # Emitted vector add
 
-`src/Emitted.antt` interprets the instruction forms in the saved `vector_add.ptx`. The table compares its interpreter with `PTXModel/Emitted.lean` at the base of this branch. Section numbers refer to the [PTX ISA 8.0 manual](https://docs.nvidia.com/cuda/archive/12.0.0/parallel-thread-execution/index.html).
+`emitted/src/Emitted.antt` interprets the instruction forms in the saved `vector_add.ptx`. The table compares its interpreter with `PTXModel/Emitted.lean` at the base of this branch. Section numbers refer to the [PTX ISA 8.0 manual](https://docs.nvidia.com/cuda/archive/12.0.0/parallel-thread-execution/index.html).
 
 | Form | PTX ISA | Comparison with Lean |
 | --- | --- | --- |
@@ -26,4 +26,23 @@
 
 AnTT is parameterized by its float carrier. The original Lean interpreter starts float registers at zero. The new interpreter gets its dummy initial float from the mathematical memory function, without logging a load. The saved code fills each float register before using it. Both initialize other registers and local cells to zero. The three opcodes for SAXPY and the unconditional branch in Lean's wider instruction set are absent from this model.
 
-Local tags abstract away the numeric generic addresses of the driver's local windows. In the saved kernel, all local accesses are the eight-byte spills at byte offsets 0, 8 and 16. The shared turn checks validity and 4-byte alignment for each float access. Both models treat the addressed word as one cell. The AnTT turn also logs the successful global access under the actual flattened thread identity. Its one-row launch uses actual schedule coordinates and treats oversized u32 lengths and block widths as unrepresentable.
+Local tags abstract away the numeric generic addresses of the driver's local windows. In the saved kernel, all local accesses are the eight-byte spills at byte offsets 0, 8 and 16. The shared turn checks validity and 4-byte alignment for each float access. Both models treat the addressed word as one cell. The AnTT turn also logs the successful global access under the actual flattened thread identity. Its one-row launch uses actual schedule coordinates and requires the length to fit its u32 slot.
+
+## Connection to the saved file
+
+`PTXModel/EmittedVectorAddAnTT.lean` renders the 45 constructors and operands from Lean's `code`, including resolved branch targets and the special-register components. It checks that renderer output against the AnTT declaration after whitespace normalization. The test checks the saved PTX read, parameter types and local-memory size as well. The theorem checks how AnTT executes those constructors. The connection relies on the correctness of the Lean reader and renderer, the instruction interpretation above, the ABI and the separation of the local and global address windows. The check is against the saved compiler output. It takes no position on what a new run of the compiler emits.
+
+The two input values in the lane replay can have any type and any bit pattern represented by that type. Applying it to GPU floats uses the GPU's `add.rn.f32` operation as the parameter, including its treatment of signed zero, subnormals and NaNs.
+
+## Running the checks
+
+From `ptx-model/antt/emitted`, use the pinned checker and resolved standard-library mounts:
+
+```sh
+antt fmt --check src/Emitted*.antt src/EmittedVectorAddProof/*.antt
+antt check --no-cache src
+antt report --no-cache src/EmittedVectorAddProof.antt
+python3 -B ../check_emitted_controls.py /path/to/antt
+```
+
+The control runner checks the clean files, then makes one change at a time in a temporary copy. The Lean guard requires Lean as pinned by `ptx-model/lean-toolchain`.
