@@ -13,7 +13,9 @@ mod subscribe;
 mod unix;
 
 use crate::error::Error;
+use crate::pool::{Pool, PoolError};
 use crate::resp::{command, Limits, Parser, Value};
+use crate::reuse::PoolOptions;
 use crate::{Config, Connection, Options};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -1234,4 +1236,278 @@ fn a_large_reply_in_many_pieces_is_read_once() {
     assert_eq!(values.len(), 200_000);
     assert_eq!(values[199_999], Value::Integer(199_999));
     assert!(!parser.has_pending());
+}
+
+// ---- the pool ----
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+
+struct Many {
+    port: u16,
+    accepted: Arc<AtomicUsize>,
+    ended: Arc<AtomicUsize>,
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<Vec<JoinHandle<()>>>,
+}
+
+impl Many {
+    fn start(ended: &Arc<AtomicUsize>, script: impl Fn(usize, &mut Peer) + Send + Sync + 'static) -> Many {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (accepted, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+        let script = Arc::new(script);
+        let (a, s) = (accepted.clone(), stop.clone());
+        let thread = std::thread::spawn(move || {
+            let mut scripts = Vec::new();
+            loop {
+                let (stream, _) = listener.accept().unwrap();
+                if s.load(Ordering::SeqCst) {
+                    return scripts;
+                }
+                let n = a.fetch_add(1, Ordering::SeqCst);
+                let script = script.clone();
+                scripts.push(std::thread::spawn(move || {
+                    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+                    let _ = stream.set_nodelay(true);
+                    script(n, &mut Peer::new(stream));
+                }));
+            }
+        });
+        Many { port, accepted, ended: ended.clone(), stop, thread }
+    }
+
+    fn serving() -> Many {
+        let ended = Arc::new(AtomicUsize::new(0));
+        let count = ended.clone();
+        Many::start(&ended, move |_, p| {
+            loop {
+                let cmd = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command())) {
+                    Ok(c) => c,
+                    Err(_) => break,
+                };
+                if cmd.is_empty() {
+                    break;
+                }
+                if cmd[0] == b"GET" {
+                    p.send(&bulk(b"value"));
+                } else {
+                    p.send(&simple("OK"));
+                }
+            }
+            count.fetch_add(1, Ordering::SeqCst);
+        })
+    }
+
+    fn config(&self) -> Config {
+        Config::new("127.0.0.1", self.port)
+    }
+
+    fn accepted(&self) -> usize {
+        self.accepted.load(Ordering::SeqCst)
+    }
+
+    fn wait_ended(&self, n: usize) {
+        let until = Instant::now() + Duration::from_secs(5);
+        while self.ended.load(Ordering::SeqCst) < n {
+            assert!(Instant::now() < until, "the server saw {} ends, wanted {n}", self.ended.load(Ordering::SeqCst));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn finish(self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(("127.0.0.1", self.port));
+        for script in self.thread.join().unwrap() {
+            let _ = script.join();
+        }
+    }
+}
+
+fn pool_of(many: &Many, max_size: usize) -> Pool {
+    Pool::new(&many.config(), &options(), &PoolOptions { max_size, checkout_timeout: Duration::from_secs(5), max_lifetime: None, max_idle_age: None }).unwrap()
+}
+
+fn one_get(db: &mut Connection) {
+    assert_eq!(db.get("k").unwrap(), Some(b"value".to_vec()));
+}
+
+#[test]
+fn a_returned_connection_is_used_again_with_one_connection() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 4);
+    assert_eq!(pool.stats().open, 0);
+    for _ in 0..3 {
+        let mut db = pool.get().unwrap();
+        one_get(&mut db);
+    }
+    assert_eq!(many.accepted(), 1);
+    let stats = pool.stats();
+    assert_eq!((stats.open, stats.idle, stats.max_size, stats.closed), (1, 1, 4, false));
+    let (mut a, mut b) = (pool.get().unwrap(), pool.get().unwrap());
+    one_get(&mut a);
+    one_get(&mut b);
+    assert_eq!((many.accepted(), pool.stats().open, pool.stats().idle), (2, 2, 0));
+    drop((a, b));
+    assert_eq!(pool.stats().idle, 2);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn get_waits_at_most_the_checkout_timeout_and_says_so() {
+    let many = Many::serving();
+    let pool = Pool::new(&many.config(), &options(), &PoolOptions { max_size: 1, checkout_timeout: Duration::from_millis(250), ..PoolOptions::default() }).unwrap();
+    let held = pool.get().unwrap();
+    let start = Instant::now();
+    let error = pool.get().unwrap_err();
+    let took = start.elapsed();
+    match &error {
+        PoolError::Timeout { waited, max_size } => {
+            assert_eq!(*max_size, 1);
+            assert!(*waited >= Duration::from_millis(200), "waited {waited:?}");
+        }
+        other => panic!("wanted a timeout, got {other:?}"),
+    }
+    assert!(took >= Duration::from_millis(200) && took < Duration::from_secs(3), "took {took:?}");
+    let text = error.to_string();
+    assert!(text.contains("all 1 are in use") && text.contains("max_size"), "{text}");
+    assert_eq!((pool.stats().open, many.accepted()), (1, 1));
+    drop(held);
+    one_get(&mut pool.get().unwrap());
+    assert_eq!(many.accepted(), 1);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_waiting_get_is_woken_when_a_connection_comes_back() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    let held = pool.get().unwrap();
+    let giver = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(held);
+    });
+    let start = Instant::now();
+    let mut db = pool.get().expect("the connection came back in time");
+    let took = start.elapsed();
+    assert!(took >= Duration::from_millis(100) && took < Duration::from_secs(3), "took {took:?}");
+    one_get(&mut db);
+    giver.join().unwrap();
+    drop(db);
+    assert_eq!(many.accepted(), 1);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn many_threads_share_a_small_pool_and_never_exceed_it() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 3);
+    let in_use = Arc::new(AtomicUsize::new(0));
+    let most = Arc::new(AtomicUsize::new(0));
+    let threads: Vec<_> = (0..8)
+        .map(|_| {
+            let (pool, in_use, most) = (pool.clone(), in_use.clone(), most.clone());
+            std::thread::spawn(move || {
+                for _ in 0..15 {
+                    let mut db = pool.get().unwrap();
+                    let now = in_use.fetch_add(1, Ordering::SeqCst) + 1;
+                    most.fetch_max(now, Ordering::SeqCst);
+                    one_get(&mut db);
+                    std::thread::sleep(Duration::from_millis(1));
+                    in_use.fetch_sub(1, Ordering::SeqCst);
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+    assert!(most.load(Ordering::SeqCst) <= 3, "{} in use at once", most.load(Ordering::SeqCst));
+    assert!(many.accepted() <= 3, "{} sessions were opened", many.accepted());
+    let stats = pool.stats();
+    assert_eq!((stats.open, stats.idle), (many.accepted(), many.accepted()), "everything is back");
+    pool.close();
+    many.wait_ended(many.accepted());
+    many.finish();
+}
+
+
+#[test]
+fn a_connection_that_failed_is_closed_and_never_handed_out_again() {
+    let ended = Arc::new(AtomicUsize::new(0));
+    let count = ended.clone();
+    let many = Many::start(&ended, move |n, p| {
+        if n == 0 {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command()));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.stream.cut()));
+        } else {
+            loop {
+                let cmd = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command())) {
+                    Ok(c) => c,
+                    Err(_) => break,
+                };
+                if cmd.is_empty() {
+                    break;
+                }
+                p.send(&bulk(b"value"));
+            }
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let pool = Pool::new(&many.config(), &options(), &PoolOptions { max_size: 1, ..PoolOptions::default() }).unwrap();
+    let mut db = pool.get().unwrap();
+    let err = db.get("k").unwrap_err();
+    assert!(!err.leaves_connection_usable(), "{err:?}");
+    assert!(!db.is_usable());
+    drop(db);
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.wait_ended(1);
+    many.finish();
+}
+
+#[test]
+fn a_connection_with_a_half_read_answer_is_closed_and_never_handed_out_again() {
+    let ended = Arc::new(AtomicUsize::new(0));
+    let count = ended.clone();
+    let many = Many::start(&ended, move |n, p| {
+        if n == 0 {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command()));
+            p.send(&bulk(b"value"));
+            p.send(&bulk(b"extra"));
+        } else {
+            loop {
+                let cmd = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.read_command())) {
+                    Ok(c) => c,
+                    Err(_) => break,
+                };
+                if cmd.is_empty() {
+                    break;
+                }
+                p.send(&bulk(b"value"));
+            }
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let pool = Pool::new(&many.config(), &options(), &PoolOptions { max_size: 1, ..PoolOptions::default() }).unwrap();
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert!(db.is_usable());
+    assert!(db.has_pending());
+    drop(db);
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.wait_ended(1);
+    many.finish();
 }

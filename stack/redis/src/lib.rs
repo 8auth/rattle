@@ -38,12 +38,16 @@
 
 mod collections;
 pub mod error;
+pub mod pool;
 pub mod resp;
+pub mod reuse;
 pub mod subscribe;
 
 pub use collections::Scan;
 pub use error::Error;
+pub use pool::{Pool, PoolError, PooledConnection, Stats};
 pub use resp::{Limits, Parser, Value};
+pub use reuse::PoolOptions;
 pub use subscribe::{Message, QueueLimits};
 pub use x509::trust::Roots;
 
@@ -690,6 +694,12 @@ impl Connection {
     /// Whether the connection can run another command.
     pub fn is_usable(&self) -> bool {
         !self.unusable
+    }
+
+    /// Whether a reply is only partly read: bytes are still pending in the
+    /// parser. Such a connection is not safe to hand to another caller.
+    pub fn has_pending(&self) -> bool {
+        self.wire.parser.has_pending()
     }
 
     /// Ends the connection.
