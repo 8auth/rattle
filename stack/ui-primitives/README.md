@@ -14,7 +14,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/tabs.rs`](src/tabs.rs) | Tabs: Left/Right select and go round, only the selected tab takes Tab, other panels hidden |
 | [`src/accordion.rs`](src/accordion.rs) | Headings with buttons that show or hide named regions, one or several open |
 | [`src/slider.rs`](src/slider.rs) | A whole-number slider: arrows, Page Up/Down, Home/End, clamped and snapped to steps |
-| [`src/range_slider.rs`](src/range_slider.rs) | Two slider thumbs for a low and a high value: each has its own label and limits, they can meet but not cross |
+| [`src/range_slider.rt`](src/range_slider.rt) | Two slider thumbs for a low and a high value: each has its own label and limits, they can meet but not cross |
 | [`src/switch.rs`](src/switch.rs) | An on/off switch: Space or Enter flips it |
 | [`src/tooltip.rs`](src/tooltip.rs) | A tip shown on focus or hover that describes its trigger; Escape hides it |
 | [`src/hover_card.rs`](src/hover_card.rs) | A link with a panel about where it leads: opens on hover after a rest or on focus at once, stays while the pointer or focus is on it, Escape closes it |
