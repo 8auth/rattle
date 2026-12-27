@@ -158,8 +158,9 @@ def main():
     if unknown:
         print(f"{len(unknown)} replies fit no pair and were not used", file=sys.stderr)
     if args.pairs:
+        os.umask(0o077)  # they tell the defects, so a new file is closed to others from the start
         with open(args.pairs, "w", encoding="utf-8") as file:
-            os.fchmod(file.fileno(), 0o600)  # they tell the defects; the file may have been there, open to all
+            os.fchmod(file.fileno(), 0o600)  # and one that was there before anything is written
             json.dump(pairs, file, indent=1)
     if args.json:
         print(json.dumps(result, indent=1))
