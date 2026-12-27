@@ -2101,10 +2101,10 @@ rows:
     feature: "Editions 2015, 2018 and 2021 for .rs files"
     rust: "edition in Cargo.toml, rustc --edition"
     openrattle: "No"
-    evidence: [rattle/tests/dialect/README.md, rattle/tests/dialect/late_temporaries/BUILD.bazel, rattle/tests/dialect/edition_2018/BUILD.bazel, rattle/tests/dialect/edition_2021/BUILD.bazel, rattle/tests/dialect/expr_2021/BUILD.bazel, rattle/tests/dialect/older_panics/BUILD.bazel, rattle/tests/dialect/older_c_strings/BUILD.bazel, rattle/tests/dialect/older_paths/BUILD.bazel, rattle/tests/dialect/older_fragments/BUILD.bazel, rattle/tests/dialect/older_captures/BUILD.bazel, rattle/tests/dialect/older_never/BUILD.bazel]
+    evidence: [rattle/tests/dialect/README.md, rattle/tests/dialect/expr_2021/BUILD.bazel]
     issue: 1500
     reason: "Refused: `use *` for the whole root in 2015, and syntax that only 2015 has, such as `async` as a name; a difference that rattle/tests/dialect/README.md (Older editions) doesn't list follows 2024."
-    done_steps: [the drop order of temporaries, what a closure captures, into_iter on arrays and boxed slices, the traits of the prelude, the type after a panic, panic! with one argument, C strings in macros and the paths of 2015, each with a test program]
+    done_steps: [the drop order of temporaries, what a closure captures, into_iter on arrays and boxed slices, the traits of the prelude, the type after a panic, panic! with one argument, C strings in macros and the paths of 2015]
     open_steps: [use * for the root in 2015, names of 2015 that are keywords since]
   - id: lang-type-aliases
     area: language
@@ -2587,7 +2587,7 @@ rows:
     issue: 1152
     origin: fork
     achieved_at: 2026-12-23
-    evidence: [rattle/library/std/src/env/changes.rt, rattle/tests/library/process/changed_variables.rs]
+    evidence: [rattle/library/std/src/env/changes.rt, rattle/tests/library/process/changed_variables.rt]
     test_file: rattle/tests/ffi/doubled_variables/src/main.rt
     test_name: "fn are_listed"
   - id: lib-ffi-strings
@@ -2833,7 +2833,7 @@ rows:
     rust: "std::os::unix::net"
     openrattle: "Yes"
     origin: upstream
-    evidence: [rattle/library/std/src/os/unix/net.rt, rattle/tests/library/net/unix_sockets.rs, .github/workflows/rattle-programs.yml]
+    evidence: [rattle/library/std/src/os/unix/net.rt, rattle/tests/library/net/unix_sockets.rt, .github/workflows/rattle-programs.yml]
     achieved_at: 2026-12-23
   - id: lib-fs-directories-metadata
     area: library
