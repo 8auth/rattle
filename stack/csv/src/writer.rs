@@ -92,7 +92,7 @@ impl Writer {
 
 /// Does `field` start with a character a spreadsheet evaluates as a formula?
 fn starts_formula(field: &str) -> bool {
-    if matches!(field.chars().next(), Some('=' | '+' | '-' | '@' | '\t' | '\r' | '\n')) {
+    if matches!(field.chars().next(), Some('\t' | '\r' | '\n')) {
         return true;
     }
     let trimmed = field.trim_start_matches(|c: char| matches!(c, ' ' | '\x0b' | '\x0c' | '\u{feff}'));
