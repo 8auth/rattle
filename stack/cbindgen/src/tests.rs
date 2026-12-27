@@ -12,7 +12,27 @@ use crate::write::{self, Written};
 /// The crate whose files are these, the root first.
 fn read(files: &[(&str, &str)]) -> Result<Crate, String> {
     let files: BTreeMap<PathBuf, String> = files.iter().map(|(name, text)| (PathBuf::from(name), text.to_string())).collect();
-    names::read_crate(Path::new("src/lib.rs"), &|file: &Path| Ok(files.get(file).cloned()))
+    let resolve = |file: &Path| -> Option<PathBuf> {
+        let mut out = PathBuf::new();
+        for component in file.components() {
+            match component {
+                std::path::Component::CurDir => {}
+                std::path::Component::ParentDir => {
+                    // Only collapse `dir/..` when `dir` actually exists in the fake crate.
+                    let exists = files.keys().any(|known| known.starts_with(&out) && known != &out);
+                    if !exists || !out.pop() {
+                        return None;
+                    }
+                }
+                other => out.push(other),
+            }
+        }
+        Some(out)
+    };
+    names::read_crate(Path::new("src/lib.rs"), &|file: &Path| {
+        let Some(real) = resolve(file) else { return Ok(None) };
+        Ok(files.get(&real).cloned())
+    })
 }
 
 fn header_of(files: &[(&str, &str)]) -> Written {
@@ -463,7 +483,7 @@ fn a_module_path_stays_in_the_crate() {
     let b = "#[unsafe(no_mangle)] extern \"C\" fn b() {}";
     for files in [
         vec![("src/lib.rs", "mod a;"), ("src/a/mod.rs", "#[path = \"../shared.rs\"] mod s;"), ("src/shared.rs", shared)],
-        vec![("src/lib.rs", "#[path = \"a/../b.rs\"] mod b;"), ("src/b.rs", b)],
+        vec![("src/lib.rs", "#[path = \"a/../b.rs\"] mod b;"), ("src/a/mod.rs", ""), ("src/b.rs", b)],
         vec![("src/lib.rs", "#[path = \"./b.rs\"] mod b;"), ("src/b.rs", b)],
         vec![("src/lib.rs", "mod outer { mod inner; }"), ("src/outer/inner.rs", "#[path = \"../shared.rs\"] mod s;"), ("src/shared.rs", shared)],
     ] {
@@ -509,6 +529,30 @@ fn a_module_path_stays_in_the_crate() {
         let error = read(&files).err().unwrap_or_default();
         assert!(error.contains("leaves the crate"), "{:?}: {error}", files);
     }
+}
+
+#[test]
+fn a_missing_parent_in_module_path_is_not_collapsed() {
+    struct Guard(PathBuf);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let root = folder("missing-parent");
+    let _guard = Guard(root.clone());
+    let src = root.join("src");
+    fs::write(src.join("b.rt"), "#[unsafe(no_mangle)] extern \"C\" fn b() {}").unwrap();
+    fs::create_dir(src.join("a")).unwrap();
+
+    fs::write(src.join("lib.rt"), "#[path = \"a/../b.rt\"] mod b;").unwrap();
+    let written = run::generate(&root).unwrap();
+    has(&written.header, "void b(void);");
+
+    fs::write(src.join("lib.rt"), "#[path = \"missing/../b.rt\"] mod b;").unwrap();
+    let error = run::generate(&root).err().unwrap_or_default();
+    assert!(error.contains("no "), "{error}");
 }
 
 #[cfg(unix)]

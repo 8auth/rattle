@@ -184,16 +184,26 @@ pub fn read_crate(root: &Path, read: &dyn Fn(&Path) -> Result<Option<String>, St
                 (None, Some(place)) => {
                     let parts = resolve_module_path(&next.file_rel, &place)
                         .map_err(|reason| format!("{}: `#[path = \"{}\"]` {reason}", next.file.display(), place))?;
+                    // Join as OsString so Windows verbatim paths do not collapse `missing/..` inside PathBuf::push.
+                    let mut raw_lookup = next.file.parent().unwrap_or(root_dir).as_os_str().to_os_string();
+                    for part in place.split('/') {
+                        let bytes = raw_lookup.as_encoded_bytes();
+                        if !bytes.is_empty() && !bytes.ends_with(b"/") && !bytes.ends_with(b"\\") {
+                            raw_lookup.push(std::path::MAIN_SEPARATOR_STR);
+                        }
+                        raw_lookup.push(part);
+                    }
+                    let lookup = PathBuf::from(raw_lookup);
                     let mut file = root_dir.to_path_buf();
                     for part in &parts {
                         file.push(part);
                     }
                     let file_rel = parts[..parts.len() - 1].to_vec();
                     let folder = file.parent().unwrap_or(root_dir).to_path_buf();
-                    match read(&file)? {
+                    match read(&lookup)? {
                         Some(text) => (parsed(&file, &text)?, file, folder, file_rel.clone(), file_rel),
                         None if condition.is_some() => continue,
-                        None => return Err(format!("module {}: no {}", child.name, file.display())),
+                        None => return Err(format!("module {}: no {}", child.name, lookup.display())),
                     }
                 }
                 (None, None) => {

@@ -48,12 +48,46 @@ pub fn arguments(words: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
+fn resolve_stepwise(root_dir: &Path, file: &Path) -> Result<Option<PathBuf>, String> {
+    let mut cur = PathBuf::new();
+    for component in file.components() {
+        let is_cur = matches!(component, std::path::Component::CurDir)
+            || matches!(component, std::path::Component::Normal(s) if s == ".");
+        let is_parent = matches!(component, std::path::Component::ParentDir)
+            || matches!(component, std::path::Component::Normal(s) if s == "..");
+        if is_cur {
+            continue;
+        }
+        if is_parent {
+            // Resolve before stepping up so Windows does not collapse missing or symlinked directories lexically.
+            let parent = match fs::canonicalize(&cur) {
+                Ok(parent) => parent,
+                Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => return Ok(None),
+                Err(error) => return Err(format!("{}: {error}", file.display())),
+            };
+            if !parent.starts_with(root_dir) {
+                return Err(format!("{}: leaves the crate", file.display()));
+            }
+            if !fs::metadata(&parent).map_err(|error| format!("{}: {error}", file.display()))?.is_dir() {
+                return Ok(None);
+            }
+            cur = parent;
+            if !cur.pop() {
+                return Ok(None);
+            }
+        } else {
+            cur.push(component);
+        }
+    }
+    match fs::canonicalize(&cur) {
+        Ok(real) => Ok(Some(real)),
+        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Ok(None),
+        Err(error) => Err(format!("{}: {error}", file.display())),
+    }
+}
+
 fn read_under(root_dir: &Path, file: &Path) -> Result<Option<String>, String> {
-    let real = match fs::canonicalize(file) {
-        Ok(real) => real,
-        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => return Ok(None),
-        Err(error) => return Err(format!("{}: {error}", file.display())),
-    };
+    let Some(real) = resolve_stepwise(root_dir, file)? else { return Ok(None) };
     if !real.starts_with(root_dir) {
         return Err(format!("{}: leaves the crate", file.display()));
     }
