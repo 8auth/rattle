@@ -16,9 +16,7 @@ files:
   - {"path": "rattle/compiler/syntax/expand/src/conditions.rt", "change": "edited", "why": "Conditions keep their edition in a field (#2138)"}
   - {"path": "rattle/compiler/syntax/expand/src/lib.rt", "change": "edited", "why": "The message names `#![conditional]` (#2138)"}
   - {"path": "rattle/compiler/syntax/expand/src/splice.rt", "change": "edited", "why": "Conditions keep their edition in a field (#2138)"}
-  - {"path": "rattle/compiler/syntax/expand/tests/src/attributes.rt", "change": "edited", "why": "Conditions keep their edition in a field (#2138)"}
   - {"path": "rattle/compiler/syntax/expand/tests/src/nesting.rt", "change": "edited", "why": "Conditions keep their edition in a field (#2138)"}
-  - {"path": "rattle/compiler/syntax/expand/tests/src/settings.rt", "change": "edited", "why": "Conditions keep their edition in a field (#2138)"}
   - {"path": "rattle/compiler/syntax/expand/tests/src/table_rows.rt", "change": "edited", "why": "Conditions keep their edition in a field (#2138)"}
   - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "Say what `#![conditional]` does (#2138)"}
   - {"path": "rattle/docs/THREAT_MODEL_DETAILS.md", "change": "edited", "why": "Name `#![conditional]` beside `.rs` files (#2138)"}
