@@ -73,6 +73,8 @@ A proved build that passes usually prints nothing. Its verdict prints any axioms
 
 In `rattle build --unproved`, `as` keeps the low bits of a number that doesn't fit, as Rust does: `300u32 as u8` is 44, and `-1i64 as u32` is 4294967295. A float that is cast to an integer saturates, as with `FloatCast`. A step does the same in the crate that `--lossy-casts CRATE` names, and a step that makes or checks a proof refuses that option. A proved build is unchanged: there you prove that the number fits, as for the other [operators that need a proof](#operators-need-a-proof), which no build checks at run time.
 
+A panic ends the process, and `cfg(panic = "abort")` says so. A program with no verdict can be built with `--panic unwind`, and then `cfg(panic = "unwind")` holds instead. So far that is all it changes: a panic still ends the process. [RFC 2080](https://github.com/openrattleorg/rattle/pull/2080) says how it is to unwind. Every step for one program needs the same choice, so a file that was built with the other one is refused. A step that makes or checks a proof refuses `--panic unwind`.
+
 [`#[test]` functions](../tests/runner/README.md) are proved like any other, by every build of a proved crate, unless its rule lists their module in `unproved_tests`. Crates that only tests use go in `test_deps`. To call a function with `io` clauses, [a test writes `always io { ⊤ }`](../tests/runner/README.md#tests-that-do-io).
 
 ### A rule's attributes
@@ -608,7 +610,7 @@ No other step warns. It only parses the crate, so it needs no `--interface`. A n
 
 ## What is missing
 
-- **Some of the language.** There is no 128-bit `repr` on an enum, `asm!` or `core::arch`, and no procedural macro or build script. `cargo rattle` packs crates into archives, but there is no full package manager with an index and dependency resolution yet. `GlobalAlloc`, `#[link]` and statics in `extern` blocks other than `extern "C"` are refused too.
+- **Some of the language.** There is no 128-bit `repr` on an enum, `asm!` or `core::arch` (`std::arch` has only a few of x86-64's functions, in portable code), and no procedural macro or build script. `cargo rattle` packs crates into archives, but there is no full package manager with an index and dependency resolution yet. `GlobalAlloc`, `#[link]` and statics in `extern` blocks other than `extern "C"` are refused too.
 - **Non-ASCII identifiers.** Identifiers use ASCII letters, digits and `_` only. A non-ASCII character where a token starts has its own error. Unicode `XID_Start` and `XID_Continue` names aren't supported yet.
 - **A full standard library.** It has most of the usual types, but lacks their rarer methods, and can't start a process. `Vec`, `Box` and `BinaryHeap` take an allocator, but `String`, the maps, `VecDeque`, `Rc` and `Arc` don't. `os::linux` has only some system calls, and not `mmap`, `mprotect`, `sigaltstack` or `io_uring`.
 - **Contracts for most of that library.** It is proved safe, but for a few modules that its READMEs name. Nothing yet says what some iterators yield, or what the collections' rarer methods do. So you can't prove a claim that depends on those.

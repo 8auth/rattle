@@ -201,6 +201,10 @@ CONTROLS = [
      "test_stack_controls", "test_the_tests_of_a_crate_run_side_by_side_and_are_told_in_order"),
     ("../stack/rattle.sh", "only_tests=$STACK_DIRTY; fi", "only_tests=; fi",
      "test_stack_controls", "test_the_one_crate_that_changed_is_built_once_with_its_tests_and_without_its_program"),
+    ("../stack/rattle.sh", "RANDOM % 12000", "RANDOM % 20000",
+     "test_stack_controls", "test_notes_listens_below_the_ports_that_the_kernel_gives_out"),
+    ("scripts/test_stack_controls.py", "missing.append(f", "missing.count(f",
+     "test_stack_controls", "test_every_module_that_is_named_has_its_file"),
     ("../stack/controls.py", "    return package if there else None", "    return package",
      "test_stack_controls", "test_a_package_that_is_not_there_is_an_error"),
     (ANTT, "          STACK_RATTLE: ${{ runner.temp }}/rattle/package\n        run: |\n          # shellcheck disable=SC2086 # CRATES is split into words on purpose\n          python3 -B stack/controls.py",
@@ -1225,6 +1229,9 @@ CONTROLS = [
     ("scripts/prove_crates.py", "return {crate: found.get(crate, nothing) for group in machines(crates) for crate in group}",
      "return found",
      "test_prove_crates.Report", "test_a_machine_that_died_is_listed_and_red"),
+    # A run that no landing will count looks like one that it will.
+    ("scripts/prove_crates.py", "if not counts(", "if False and not counts(",
+     "test_prove_crates.Plan", "test_a_run_that_no_landing_counts_says_so"),
     # The proofs of another commit count.
     ("scripts/prove_crates.py", 'if file["commit"] != commit:', "if False:",
      "test_prove_crates.Report", "test_a_result_of_another_commit_is_none"),
