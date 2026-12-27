@@ -922,7 +922,8 @@ impl Connection {
         let mut wire = Wire { transport, decoder: Decoder::new(self.options.max_message) };
         wire.write(&frontend::cancel_request(*pid, key), deadline)?;
         match wire.read_message(deadline) {
-            Err(Error::Io(_)) => Ok(()),
+            // Only an orderly end says that the server has taken it. After a reset it may still be on its way.
+            Err(Error::Io(io::ErrorKind::UnexpectedEof)) => Ok(()),
             Err(e) => Err(e),
             Ok(_) => Err(Error::Protocol("an answer to CancelRequest")),
         }

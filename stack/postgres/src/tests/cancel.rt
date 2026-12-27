@@ -133,6 +133,22 @@ fn a_server_that_answers_the_request_is_not_trusted_to_have_taken_it() {
     fake.finish();
 }
 
+/// A socket that is closed with bytes still unread sends a reset, which does not say that the request was taken.
+#[test]
+fn a_reset_does_not_count_as_the_end_of_the_cancel() {
+    let fake = listening(|listener| {
+        let mut session = busy(accept(listener));
+        let mut second = accept(listener);
+        assert_eq!(hex(&second.read_exact(8)), REQUEST[..16]);
+        drop(second);
+        session.answer(&[("slow", 25)], &[vec![Some(b"done")]], "SELECT 1", b'I');
+    });
+    let mut conn = start(&fake.config(), &short());
+    assert_eq!(conn.query("SELECT slow()", &[]), Err(Error::Timeout));
+    assert!(!conn.is_usable());
+    fake.finish();
+}
+
 #[test]
 fn a_statement_that_a_cancel_does_not_end_is_given_up_after_the_second_wait() {
     let fake = listening(|listener| {
