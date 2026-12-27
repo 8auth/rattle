@@ -196,7 +196,9 @@ python3 -B cosim/fresh_emitted.py --rattle /path/to/rattle --emit-ptx /path/to/e
 ```
 
 The driver compiles two Rattle sources in a temporary directory and submits
-each generated PTX module to the model. The command passes when the correct
+each generated PTX module unchanged to `ptx-cosim --emitted`. The model expects
+the emitter's `vector_add_param_0` through `vector_add_param_3` names, in order,
+with types `u64`, `u64`, `u64` and `u32`. The command passes when the correct
 kernel returns 11, 22 and 33 with the sentinel intact and the racy kernel is
 refused with both writers identified. The planted store uses the lane's index
 within its block, so threads `(0,0)` and `(1,0)` both write the first output
@@ -205,9 +207,11 @@ launch. `--core` and `--model` can point to a different copy of the core source
 or the built model.
 
 Each run covers two blocks of two threads, a count of three and the buffers
-supplied by the driver. An instruction outside the model's subset is a
-refusal. These runs check the modeled launches with their particular values,
-sizes and memory and do not establish a claim about other launches.
+supplied by the driver. The model refuses unsupported instructions and ABI
+mismatches. Neither refusal counts as a race. The check covers the NVIDIA
+Rattle-to-PTX step of `compute-race-check` for these launches. The checklist
+still calls for the corresponding emission and model checks for other GPU
+vendors. Device execution and other launch dimensions are outside this check.
 
 ## Limits
 

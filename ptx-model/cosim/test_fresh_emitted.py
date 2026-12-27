@@ -29,6 +29,10 @@ class FreshEmittedTest(unittest.TestCase):
         self.assertFalse(expected_result("clean", outcome(1, refusal)))
         self.assertFalse(expected_result("race", outcome(1, refusal)))
 
+    def test_an_abi_refusal_is_not_a_race(self):
+        refusal = {"ok": False, "error": "wrong parameters: expected the declared entry ABI"}
+        self.assertFalse(expected_result("race", outcome(1, refusal)))
+
     def test_the_driver_fails_if_the_model_passes_the_planted_race(self):
         success = {"ok": True, "events": 9, "buffers": EXPECTED}
         argv = ["fresh_emitted.py", "--rattle", "unused", "--emit-ptx", "unused"]
