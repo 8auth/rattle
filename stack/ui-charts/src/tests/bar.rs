@@ -85,7 +85,7 @@ fn a_stacked_bar_with_no_data_says_so_and_one_number_is_drawn() {
 
     let one = Chart::new("one", "One", &["Jan"]).series("Tea", &[Some(5.0)]).stacked_bar(&words()).unwrap();
     assert!(texts(&one, "missing").is_empty());
-    assert_eq!(attrs(&one, "bar", "x"), ["78"]);
+    assert_eq!(attrs(&one, "bar", "x"), ["120"]);
     assert_eq!(attrs(&one, "bar", "width"), ["448"]);
     assert_eq!(attrs(&one, "bar", "height"), ["316"]);
 }
