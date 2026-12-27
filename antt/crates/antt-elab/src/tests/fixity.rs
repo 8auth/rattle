@@ -27,8 +27,8 @@ struct Operator {
 struct Table {
     ops: Vec<Operator>,
     patterns: Vec<Vec<PatElem>>,
-    /// an operator that is offered with several fixities (its own is then none), and these
-    offered: Option<(OpId, Vec<Fixity>)>,
+    /// the operators that are offered with several fixities (their own is then none), and these
+    offered: Vec<(OpId, Vec<Fixity>)>,
 }
 
 impl Table {
@@ -37,7 +37,7 @@ impl Table {
         Table {
             ops,
             patterns,
-            offered: None,
+            offered: Vec::new(),
         }
     }
 }
@@ -93,9 +93,9 @@ impl Operators for Table {
     }
 
     fn fixities(&self, op: OpId) -> Vec<Fixity> {
-        match &self.offered {
-            Some((it, all)) if *it == op => all.clone(),
-            _ => self.fixity(op).into_iter().collect(),
+        match self.offered.iter().find(|(it, _)| *it == op) {
+            Some((_, all)) => all.clone(),
+            None => self.fixity(op).into_iter().collect(),
         }
     }
 
@@ -1323,7 +1323,7 @@ fn a_barred_operator_reads_what_it_read_before() {
     );
 }
 
-/// A barred operator that is offered with two fixities is found wherever it would be found with one of them; and where the text has it once at most, only there.
+/// A barred operator that is offered with two fixities is found where it is found with one of them, and only there.
 #[test]
 fn a_barred_operator_with_two_fixities_reads_what_it_reads_with_either() {
     let mut rng = Seeded(0x5eed_0003);
@@ -1346,26 +1346,95 @@ fn a_barred_operator_with_two_fixities_reads_what_it_reads_with_either() {
             second_reads(&ops, &src) == Some(Some(it))
         };
         let (with_one, with_other) = (found_with(one), found_with(other));
-        ops[g].fixity = None;
-        let name = ops[g].name.clone();
-        let mut table = Table::new(ops);
-        table.offered = Some((it, vec![one, other]));
+        let said = format!("{} at {one:?} and {other:?}: {src}", ops[g].name);
+        let table = offered_with(ops, g, &[one, other]);
         let with_both = second_reads_over(&table, &src) == Some(Some(it));
-        let first = name.split('◌').find(|part| !part.is_empty());
-        let times = (src.split_whitespace()).filter(|word| Some(*word) == first);
-        let said = format!("{name} at {one:?} and {other:?}: {src}");
-        if with_one || with_other {
-            assert!(with_both, "{said}");
-            by_one_alone += usize::from(with_one != with_other);
-        } else if times.count() <= 1 {
-            assert!(!with_both, "{said}");
-            by_neither += 1;
-        }
+        assert_eq!(with_both, with_one || with_other, "{said}");
+        by_one_alone += usize::from(with_one != with_other);
+        by_neither += usize::from(!with_both);
     }
     assert!(
         by_one_alone > 0 && by_neither > 0,
         "{by_one_alone} by one alone, {by_neither} by neither"
     );
+}
+
+/// The table of `ops`, of which the one at `barred` is barred and offered with each of `all`.
+fn offered_with(mut ops: Vec<Operator>, barred: usize, all: &[Fixity]) -> Table {
+    ops[barred].barred = true;
+    ops[barred].fixity = match all {
+        [its_own] => Some(*its_own),
+        _ => None,
+    };
+    let mut table = Table::new(ops);
+    table.offered.push((OpId(barred as u32), all.to_vec()));
+    table
+}
+
+fn accepts(table: &Table, src: &str) -> bool {
+    let mut ast = Ast::default();
+    let its = items(&mut ast, &table.ops, src);
+    let whole = Span::new(0, src.split_whitespace().count() * 10);
+    let stack = antt_terms::StackBudget::UNLIMITED;
+    resolve(&mut ast, table, its, whole, stack).is_ok()
+}
+
+/// What another fixity makes possible at a place must not hide what the first one reads there.
+#[test]
+fn another_fixity_hides_no_reading_of_a_barred_operator() {
+    use Assoc::{Left, Non, Right};
+    let at = |assoc, level| Fixity { assoc, level };
+    // `(a !) - (- (b ∶ c))` with `-◌` at 4: at 7 it could be the operand of `◌!◌`
+    let minus = vec![
+        mk("-◌", None, 0),
+        mk("◌-◌", Some((Right, 3)), 1),
+        mk("◌!", Some((Left, 6)), 2),
+        mk("◌!◌", Some((Left, 6)), 3),
+        mk("◌∶◌", Some((Non, 6)), 4),
+    ];
+    // the operators that are not barred read this one whole
+    let closed = vec![
+        mk("-◌;◌", None, 0),
+        mk("-◌;", Some((Non, 3)), 1),
+        mk("◌-", Some((Left, 3)), 2),
+        mk("-◌", Some((Non, 3)), 3),
+        mk("◌;", Some((Right, 7)), 4),
+    ];
+    for (ops, src, [one, other]) in [
+        (minus, "a ! - - b ∶ c", [at(Right, 4), at(Right, 7)]),
+        (closed, "- - a ; - ; a ; ;", [at(Left, 6), at(Right, 3)]),
+    ] {
+        let found = |all: &[Fixity]| {
+            let table = offered_with(ops.clone(), 0, all);
+            assert!(!accepts(&table, src), "{all:?}: {src}");
+            second_reads_over(&table, src) == Some(Some(OpId(0)))
+        };
+        assert!(found(&[one]) || found(&[other]), "{src}");
+        assert!(found(&[one, other]) && found(&[other, one]), "{src}");
+    }
+}
+
+/// Seven barred operators with two fixities each have 128 ways to be read: too many to try, so the text is refused for the first of them.
+#[test]
+fn too_many_ways_to_read_barred_operators_are_a_refusal() {
+    let words = ["+", "*", "∷", "≡", "∘", "⋆", "∙"];
+    for many in [6, 7] {
+        let names = words[..many].iter().map(|word| format!("◌{word}◌"));
+        let mut ops = Vec::from_iter(names.zip(0..).map(|(name, k)| mk(&name, None, k)));
+        ops.iter_mut().for_each(|op| op.barred = true);
+        let mut table = Table::new(ops);
+        for k in 0..many as u32 {
+            let all = [4, 5].map(|level| Fixity {
+                assoc: Assoc::Left,
+                level,
+            });
+            table.offered.push((OpId(k), all.to_vec()));
+        }
+        // (an operator at the end has no operand after it, so there is no reading of any kind)
+        let src = format!("a {} a {}", words[..many].join(" a "), words[0]);
+        let expected = (many == 7).then_some(Some(OpId(0)));
+        assert_eq!(second_reads_over(&table, &src), expected, "{src}");
+    }
 }
 
 /// Resolve `src` over `ops`, showing the reading or giving the refusal.
