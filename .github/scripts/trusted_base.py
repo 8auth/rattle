@@ -229,7 +229,12 @@ def review_holds(head):
 
 
 def unproved(base, head):
-    """1 when landing_proofs.py holds the PR that $PR names: a proof has not passed, or is dropped unsaid. Else 0."""
+    """1 when landing_proofs.py holds the PR that $PR names: a proof has not passed, or is dropped unsaid. Else 0.
+
+    In the merge queue it is read on top of the change ahead ($AHEAD), which has main in it: a theorem that the change
+    ahead adds is not on main yet, and dropping it would not show.
+    """
+    base = os.environ.get("AHEAD") or base
     files = changed_files(base, head)
     if files is None:
         return 0  # judge() has refused it: it does not merge

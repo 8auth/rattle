@@ -81,6 +81,17 @@ class MergeResult(unittest.TestCase):
                 with mock.patch.dict(os.environ, AHEAD=ahead, PR_BODY=""), contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(T.judge(["main", "HEAD"], lambda sha: []), code)
 
+    def test_the_proofs_are_judged_on_top_of_what_is_ahead(self):
+        """A theorem that only the change ahead adds is on neither side of a comparison with main."""
+        def asked(repo, branch, base, head, merged, files, soundness):
+            return [base, merged, files] == ["AHEAD", "tree of AHEAD", ["theorem of AHEAD"]]
+        with mock.patch.multiple(T, changed_files=lambda onto, head: [f"theorem of {onto}"],
+                                 merged_tree=lambda onto, head: f"tree of {onto}"), \
+                mock.patch.object(T.landing_proofs, "main", asked):
+            for ahead, code in (("", 0), ("AHEAD", 1)):
+                with mock.patch.dict(os.environ, AHEAD=ahead, PR="7", PR_BODY=""):
+                    self.assertEqual(T.unproved("main", "HEAD"), code)
+
     def test_a_conflict_is_refused(self):
         repo = Repo()
         self.addCleanup(repo.tmp.cleanup)

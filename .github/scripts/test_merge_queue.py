@@ -121,6 +121,23 @@ esac
         # Outside the queue the label holds the bot and not the check: it says nothing about the change.
         self.assertEqual(self.read("7/merge", event_name="pull_request", number="7", labels='[{"name": "hold"}]')[0], 0)
 
+    def test_a_hold_put_on_while_the_checks_run_fails_the_last_of_them(self):
+        """trusted-base read the labels an hour ago, and the job that takes it out may still wait for a machine."""
+        text = self.texts["antt.yml"]
+        job = text[text.index("\n  ci-ok:\n"):]
+        self.assertIn("        if: startsWith(github.ref_name, 'gh-readonly-queue/')\n",
+                      job[job.index("- id: hold\n"):job.index("- name: Every needed job")])
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp, "gh")
+            stub.write_text('#!/bin/sh\n[ "$2" = repos/o/r/pulls/7 ] && echo "$ANSWER"\n')
+            stub.chmod(0o755)
+            for answer, code in (('{"labels": []}', 0), ('{"labels": [{"name": "on hold?"}]}', 0),
+                                 ('{"labels": [{"name": "bug"}, {"name": "Hold"}]}', 1), ("{}", 1), ("", 1)):
+                env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", RUNNER_TEMP=tmp, GITHUB_REPOSITORY="o/r", REF=REF,
+                           ANSWER=answer)
+                said = subprocess.run(["bash", "-e", "-c", step_script("antt.yml", "hold")], env=env, capture_output=True)
+                self.assertEqual(said.returncode, code, answer)
+
     def test_the_label_hold_starts_the_job_that_takes_it_out(self):
         texts = workflow_texts()
         tells, bot = texts["queue-hold.yml"], texts["automerge.yml"]

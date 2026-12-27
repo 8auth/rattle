@@ -731,6 +731,8 @@ CONTROLS = [
     # A hold put on after the pass of the bot does not stop the merge.
     ("workflows/trusted-base.yml", "if [ -n \"${QUEUED:-}\" ] && jq", "if false && jq",
      "test_merge_queue", "test_a_hold_put_on_in_the_queue_fails_the_required_check"),
+    ("workflows/antt.yml", '.name | ascii_downcase != "hold")', '.name | ascii_downcase != "held")',
+     "test_merge_queue", "test_a_hold_put_on_while_the_checks_run_fails_the_last_of_them"),
     # A hold waits for the next pass of the bot.
     ("workflows/automerge.yml", "    workflows: [antt, trusted-base, queue-hold]\n", "    workflows: [antt, trusted-base]\n",
      "test_merge_queue", "test_the_label_hold_starts_the_job_that_takes_it_out"),
@@ -743,6 +745,9 @@ CONTROLS = [
                            "test_the_owners_paths_are_judged_on_what_is_ahead")),
     ("scripts/trusted_base.py", "files = files_to_judge(argv[0], argv[1])", "files = changed_files(argv[0], argv[1])",
      "test_trusted_base", "test_the_owners_paths_are_judged_on_what_is_ahead"),
+    # A theorem that the change ahead adds is dropped unseen.
+    ("scripts/trusted_base.py", "    base = os.environ.get(\"AHEAD\") or base\n", "",
+     "test_trusted_base", "test_the_proofs_are_judged_on_top_of_what_is_ahead"),
     ("workflows/trusted-base.yml", """          AHEAD: ${{ steps.pr.outputs.ahead }}
           GH_TOKEN: ${{ github.token }}
 """, "          GH_TOKEN: ${{ github.token }}\n",
