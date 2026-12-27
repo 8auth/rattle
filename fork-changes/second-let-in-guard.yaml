@@ -3,6 +3,7 @@
 
 files:
   - {"path": "rattle/compiler/cli/src/messages/compile.rt", "change": "edited", "why": "The message for several `let`s in a guard after alternatives is gone, since the guard is compiled now (#2077)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk/Guards.antt", "change": "edited", "why": "Names the new file with the proof of `share_lets` (#2077)"}
   - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk/Guards/ImplWalkAShareLet.antt", "change": "edited", "why": "`share_let` takes its pattern as a parameter, so a name in its proof is shorter (#2077)"}
   - {"path": "rattle/compiler/elaborate/proofs/Invariants.antt", "change": "edited", "why": "List the loop invariant of `share_lets` (#2077)"}
   - {"path": "rattle/compiler/elaborate/proofs/Invariants/Walk/Guards.antt", "change": "edited", "why": "The loop invariant of `share_lets` (#2077)"}
