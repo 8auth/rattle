@@ -25,6 +25,7 @@ pub struct Calendar {
     closed: Vec<Weekday>,
     taken: Vec<Date>,
     week_start: Weekday,
+    range: Option<(Date, Date)>,
 }
 
 /// The words of a calendar, in the user's language.
@@ -52,6 +53,7 @@ impl Calendar {
             closed: Vec::new(),
             taken: Vec::new(),
             week_start: first_day(locale),
+            range: None,
         };
         match (Date::new(1, 1, 1), Date::new(9999, 12, 31)) {
             (Some(first), Some(last)) => everything.between(first, last),
@@ -82,6 +84,15 @@ impl Calendar {
 
     pub fn chosen(&self) -> Option<Date> {
         self.chosen
+    }
+
+    pub fn range(&self) -> Option<(Date, Date)> {
+        self.range
+    }
+
+    /// Sets the highlighted range, or clears it. The range is kept as given.
+    pub fn set_range(&mut self, range: Option<(Date, Date)>) {
+        self.range = range;
     }
 
     pub fn focused(&self) -> Date {
@@ -201,15 +212,36 @@ impl Calendar {
     }
 
     fn cell(&self, day: Date, today: Date, words: &Words) -> Result<Element, BuildError> {
+        let selected = match self.range {
+            Some((start, end)) => day >= start && day <= end,
+            None => self.chosen == Some(day),
+        };
+        let state = self.range_state(day);
         Part::new("td", "day")
             .attr("role", "gridcell")
             .attr("tabindex", if day == self.focused { "0" } else { "-1" })
             .attr("aria-label", (words.day)(day))
-            .attr("aria-selected", bool_text(self.chosen == Some(day)))
+            .attr("aria-selected", bool_text(selected))
             .attr_if(self.is_disabled(day), "aria-disabled", "true")
             .attr_if(day == today, "aria-current", "date")
+            .attr_if(state.is_some(), "data-state", state.unwrap_or_default())
             .text(&day.day().to_string())
             .build()
+    }
+
+    fn range_state(&self, day: Date) -> Option<&'static str> {
+        let (start, end) = self.range?;
+        if day == start && day == end {
+            Some("start-end")
+        } else if day == start {
+            Some("start")
+        } else if day == end {
+            Some("end")
+        } else if day > start && day < end {
+            Some("in-range")
+        } else {
+            None
+        }
     }
 }
 

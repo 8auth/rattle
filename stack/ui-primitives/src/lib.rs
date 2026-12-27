@@ -1,6 +1,6 @@
 //! Accessible primitive components: dialog, alert dialog, popover, hover
 //! card, menu, context menu, tabs, accordion, slider, switch, tooltip,
-//! select, combobox, number field, calendar, date picker, colour picker,
+//! select, combobox, number field, calendar, date picker, date range picker, colour picker,
 //! toggle group, toolbar, navigation menu, sidebar, data table, tree view,
 //! virtual list, scroll area, pull to refresh, resizable panels, carousel,
 //! toast, progress, loading, avatar, badge, separator, breadcrumb,
@@ -31,6 +31,7 @@ pub mod combobox;
 pub mod context_menu;
 pub mod data_table;
 pub mod date_picker;
+pub mod date_range_picker;
 pub mod dialog;
 pub mod hover_card;
 pub mod key;

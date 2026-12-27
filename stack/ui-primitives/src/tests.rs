@@ -13,6 +13,7 @@ mod combobox;
 mod context_menu;
 mod data_table;
 mod date_picker;
+mod date_range_picker;
 mod dialog;
 mod hover_card;
 mod loading;
