@@ -18,6 +18,7 @@ files:
   - {"path": "rattle/compiler/syntax/expand/src/conditions.rt", "change": "edited", "why": "`cfg(panic = \"unwind\")` holds in a build that unwinds (#1162)"}
   - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Test `--panic unwind` (#1162)"}
   - {"path": "rattle/docs/REFERENCE.md", "change": "edited", "why": "Say what `--panic unwind` does (#1162)"}
+  - {"path": "rattle/compiler/driver/src/back/mentions.rt", "change": "edited", "why": "A codegen interface describes the thread locals that a body names (#1162)"}
   - {"path": "rattle/compiler/driver/src/evaluate/program.rt", "change": "edited", "why": "A thread-local static that MIR reads is a dependency (#1162)"}
   - {"path": "rattle/compiler/driver/src/modules/again.rt", "change": "edited", "why": "`NAME.unwind.rt` takes the place of `NAME.rt` (#1162)"}
   - {"path": "rattle/compiler/elaborate/src/context.rt", "change": "edited", "why": "Know whether a crate unwinds (#1162)"}
