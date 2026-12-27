@@ -13,3 +13,4 @@ files:
   - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk/Calls.antt", "change": "edited", "why": "A new call starts with no reserved borrow (#2077)"}
   - {"path": "rattle/library/std/src/shared.rt", "change": "edited", "why": "`Rc<[T]>` and `Arc<[T]>` have `get_mut` (#2077)"}
   - {"path": "rattle/compiler/resolve/proofs/Answers/Scope/Bound/Sharing.antt", "change": "edited", "why": "The proof of the new helper `nest` (#2077)"}
+  - {"path": "rattle/library/std/src/panic/location.rt", "change": "edited", "why": "Two `Location`s can be compared (#2077)"}
