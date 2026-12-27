@@ -37,7 +37,7 @@ def expect(chrome, expression, wanted, what):
 
 def run(directory):
     source = HERE / "examples/tree_grid.rs"
-    app = build(directory / "build", ["ui-primitives"], {"tree_grid": source})["tree_grid"]
+    app = build(directory / "build", ["ui", "ui-primitives"], {"tree_grid": source})["tree_grid"]
     browser = Chrome(directory / "profile")
     try:
         cases = [
