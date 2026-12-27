@@ -541,6 +541,12 @@ CONTROLS = [
     ("scripts/source_language.py", "block.group(1), re.M)",
      "test_sh, re.M)",
      "test_source_language", "test_the_crates_are_read_from_test_sh"),
+    # A new Rust file comes in.
+    ("scripts/source_language.py", "    for f in sorted(set(new_files) - known):\n", "    for f in ():\n",
+     "test_source_language", ("test_no_new_rust_file_comes_in", "test_a_rust_file_that_moves_is_new")),
+    # The weekly merge of upstream is refused for upstream's own files.
+    ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN}", "{*old_files, *BEFORE_THE_BAN}",
+     "test_source_language", "test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in"),
     # A call of rustc or cargo is found, and the check is green all the same.
     ("scripts/rustc_uses.py", "    if found:\n", "    if False:\n",
      "test_rustc_uses", "test_one_call_anywhere_fails_and_is_named"),

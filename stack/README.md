@@ -81,7 +81,7 @@ Open Rattle's libraries for building apps in Rattle: front end, back end and clo
 
 | Rule | Why |
 |---|---|
-| Rattle's Rust dialect (`.rs`), standard library only | Rattle builds it, unproved; with contracts added, Rattle can prove it later |
+| Rattle (`.rt`), plain or in its Rust dialect (`#![dialect(Rust)]`), standard library only; no new `.rs` file | Rattle builds it, unproved; with contracts added, Rattle can prove it later |
 | A crate uses only the crates listed before it in `test.sh` | Dependencies go one way, with no cycles |
 | Pure code apart from I/O, and I/O kept in its own crate | Pure code can be proved; I/O is stated as trusted |
 | Each claim in a module's doc has a test in `tests.rs` | Tests now, contracts later |

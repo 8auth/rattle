@@ -75,5 +75,21 @@ class Delta(unittest.TestCase):
         self.assertEqual(S.delta_problems(["stack/a.rs"], ["stack/a.rt"], {}, {}), [])
 
 
+class Ban(unittest.TestCase):
+    def test_no_new_rust_file_comes_in(self):
+        for f in ("stack/http/src/new.rs", "rattle/tests/dialect/new/src/main.rs", "antt/crates/antt/src/new.rs",
+                  "stack/ui-web/examples/new.rs", "antt/crates/new/Cargo.toml"):
+            self.assertEqual(kinds(S.comes_back(GOOD, GOOD + [f])), ["rust-comes-back"], f)
+        self.assertEqual(S.comes_back(GOOD, GOOD + ["stack/http/src/new.rt"]), [])
+
+    def test_a_rust_file_that_moves_is_new(self):
+        self.assertEqual(kinds(S.comes_back(["stack/a/src/b.rs"], ["stack/a/src/c.rs"])), ["rust-comes-back"])
+        self.assertEqual(S.comes_back(["stack/a/src/b.rs"], ["stack/a/src/b.rt"]), [])
+
+    def test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in(self):
+        self.assertEqual(S.comes_back(GOOD, GOOD + ["antt/crates/antt/src/new.rs"], ["antt/crates/antt/src/new.rs"]), [])
+        self.assertEqual(S.comes_back(GOOD, GOOD + list(S.BEFORE_THE_BAN)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
