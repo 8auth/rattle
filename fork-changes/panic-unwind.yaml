@@ -58,3 +58,6 @@ files:
   - {"path": "rattle/library/std/src/sync/keyed_mutex.rt", "change": "edited", "why": "A panic in the caller's closure ends an unwinding process while an entry is locked (#1162)"}
   - {"path": "rattle/tests/unproved/run.sh", "change": "edited", "why": "Runs `unwinding_turns`, where a call panics at every turn (#1162)"}
   - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Runs `unwinding_turns`, where a call panics at every turn (#1162)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Invariants.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Invariants/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
