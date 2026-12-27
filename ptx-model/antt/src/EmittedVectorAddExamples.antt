@@ -1,0 +1,141 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from PTXModel.Emitted use Thread, initial-thread, word32
+from PTXModel.EmittedVectorAdd use Config, Launch, Point, cell, emitted-code, environment, run, start, tick
+from PTXModel.EmittedVectorAddStatement use Aligned, Holds, InGrid, Separate
+from PTXModel.Interleaving use Access, Event
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from native.Bool use ltb-eq-true_iff
+from std.Bool use Bool, cond, false, true
+from std.Logic use ◌≢◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev rounds : ℕ → List Point → List Point
+rounds zero turn-order = []
+rounds (suc k) turn-order = turn-order ++ rounds k turn-order
+
+abbrev all-valid : ℕ → Bool
+all-valid _ = true
+
+abbrev initial : Config ℕ
+initial = start (λ (x : ℕ). x)
+
+abbrev example-launch : Launch
+example-launch = record {
+    a = 4; b = 4; out = 18446744073709551612; n = 2;
+    n-fits = (ltb-eq-true_iff 2 4294967296).0 refl; blocks = 2; threads = 2;
+    threads-fit = (ltb-eq-true_iff 2 4294967296).0 refl
+  }
+
+aligned-example : Aligned example-launch
+aligned-example = (refl, refl, refl)
+
+valid-example : Holds example-launch all-valid
+valid-example i small = (refl, refl, refl)
+
+fits-example : example-launch.blocks * example-launch.threads ≤ 4294967296
+fits-example = (ltb-eq-true_iff 4 4294967297).0 refl
+
+in-range-order : InGrid [ (1, 1), (0, 1), (1, 0), (0, 0) ] example-launch
+in-range-order = ((omega, omega), (omega, omega), (omega, omega), (omega, omega), tt)
+
+-- Expose the two concrete indices so the checker can compute the addresses.
+below-two : (i : ℕ) → i < 2 → (P : ℕ → Type 0) → P 0 → P 1 → P i
+below-two zero small P p0 p1 = p0
+below-two (suc zero) small P p0 p1 = p1
+below-two (suc (suc j)) small P p0 p1 = absurd omega
+
+abbrev Apart : ℕ → ℕ → Type 0
+Apart i j =
+    (cell example-launch.out i ≢ cell example-launch.a j) × (cell example-launch.out i ≢ cell example-launch.b j)
+
+separate-example : Separate example-launch
+separate-example i j hi hj =
+    below-two i hi (λ (k : ℕ). Apart k j)
+      (below-two j hj (Apart 0) (omega, omega) (omega, omega))
+      (below-two j hj (Apart 1) (omega, omega) (omega, omega))
+
+abbrev output-pair : Option (Config ℕ) → Option (ℕ × ℕ)
+output-pair none = none
+output-pair (some s) = some (s.mem 18446744073709551612, s.mem 0)
+
+wraps-and-completes :
+    output-pair (run ◌+◌ emitted-code example-launch all-valid
+      (rounds 45 [ (1, 1), (0, 1), (1, 0), (0, 0) ]) initial)
+    ≡ some (8, 16)
+wraps-and-completes = refl
+
+unaligned-refuses :
+    run ◌+◌ emitted-code (record example-launch { a = 5 }) all-valid (rounds 29 [ (0, 0) ]) initial ≡ none
+unaligned-refuses = refl
+
+bad-cell-refuses :
+    run ◌+◌ emitted-code example-launch (λ _. false) (rounds 29 [ (0, 0) ]) initial ≡ none
+bad-cell-refuses = refl
+
+abbrev writes-log : List Event → List (ℕ × ℕ)
+writes-log [] = []
+writes-log (e ∷ rest) = cond e.access.write ((e.thread, e.access.cell) ∷ writes-log rest) (writes-log rest)
+
+abbrev stores : Option (Config ℕ) → List (ℕ × ℕ)
+stores none = []
+stores (some s) = writes-log s.events
+
+alias-changes-result :
+    elim (run ◌+◌ emitted-code (record example-launch { out = 12; a = 8; b = 8 }) all-valid
+      (rounds 45 [ (0, 0) ] ++ rounds 45 [ (0, 1) ]) initial) [
+      | none ↦ none
+      | some s ↦ some (s.mem 16)
+    ] ≡ some 32
+alias-changes-result = refl
+
+abbrev too-large : Launch
+too-large = record example-launch {
+    n = 1; n-fits = (ltb-eq-true_iff 1 4294967296).0 refl; blocks = 65537; threads = 65536; threads-fit = (ltb-eq-true_iff 65536 4294967296).0 refl
+  }
+
+wrapped-index-writes-twice :
+    stores (run ◌+◌ emitted-code too-large all-valid (rounds 45 [ (0, 0), (65536, 0) ]) initial)
+    ≡ [ (4294967296, 18446744073709551612), (0, 18446744073709551612) ]
+wrapped-index-writes-twice = refl
+
+-- If both y dimensions are 1, the x coordinate pair identifies a lane.
+-- A second y row would give another physical lane the same environment.
+-- Run two independent locals under that same environment through the store.
+abbrev solo :
+    ℕ → ℕ → Option (Thread ℕ × (ℕ → ℕ) × Option Access)
+solo zero row = some (initial-thread 0, λ x. x, none)
+solo (suc k) row = elim (solo k row) [
+  | none ↦ none
+  | some state ↦ tick ◌+◌ emitted-code (environment example-launch (0, 0)) all-valid state.0 state.1
+]
+
+abbrev own-store : ℕ → Option ℕ
+own-store row = elim (solo 44 row) [
+  | none ↦ none
+  | some state ↦ elim state.2 [
+    | none ↦ none
+    | some access ↦ cond access.write (some access.cell) none
+  ]
+]
+
+two-rows-collide : (own-store 0, own-store 1) ≡ (some 18446744073709551612, some 18446744073709551612)
+two-rows-collide = refl
+
+out-of-grid-writes :
+    stores (run ◌+◌ emitted-code (record example-launch { blocks = 1; threads = 1; threads-fit = omega })
+      all-valid (rounds 45 [ (0, 1) ]) initial) ≡ [ (1, 0) ]
+out-of-grid-writes = refl
+
+oversized-length : word32 4294967296 ≡ 0
+oversized-length = refl
+
+oversized-width : word32 4294967297 ≡ 1
+oversized-width = refl
+
+unfinished :
+    output-pair (run ◌+◌ emitted-code example-launch all-valid [] initial) ≡ some (18446744073709551612, 0)
+unfinished = refl
