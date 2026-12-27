@@ -37,6 +37,10 @@ limits:
   # A default-setup scan run older than this is one GitHub never queued: it
   # cannot be cancelled, holds no runner, and is passed over.
   ghost_after_hours: 24
+  # A run queued this long with no job at all is one GitHub lost; the sweep
+  # reads the jobs of only the oldest few such runs and fails when one has none.
+  orphan_after_minutes: 60
+  max_orphan_reads: 5
 rules:
   - id: closed-pr-runs
     removes: runs of a pull request that is closed

@@ -8,6 +8,7 @@ mod histogram;
 mod line;
 mod pie;
 mod scale;
+mod scatter;
 mod sparkline;
 mod table;
 
