@@ -78,16 +78,16 @@ impl FixityError {
         }
     }
 
-    /// `first` and `other`, at `span`, share a first part but not a fixity: a debt unpaid.
+    /// `used`, at `span`, begins as `hidden` does, which is barred, and their fixities clash: a debt unpaid.
     #[cold]
     #[inline(never)]
-    pub(super) fn share_no_fixity_between<O: Operators>(
+    pub(super) fn begins_like_a_hidden<O: Operators>(
         ops: &O,
-        first: OpId,
-        other: OpId,
+        used: OpId,
+        hidden: OpId,
         span: Span,
     ) -> FixityError {
-        let in_scope = |op: OpId| {
+        let with_its_fixity = |op: OpId| {
             Box::new(home::OperatorInScope {
                 operator: operator_named(ops.name(op)),
                 fixity: ops.fixity(op).map(declared),
@@ -95,31 +95,9 @@ impl FixityError {
         };
         FixityError::of(
             span,
-            Finding::FirstPartSharedButNotAFixity {
-                first: in_scope(first),
-                other: in_scope(other),
-            },
-        )
-    }
-
-    /// `first` and `other`, at `span`, share a first part but not a level: a debt unpaid.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn share_no_level_between<O: Operators>(
-        ops: &O,
-        span: Span,
-        first: OpId,
-        other: OpId,
-        first_level: u32,
-        other_level: u32,
-    ) -> FixityError {
-        FixityError::of(
-            span,
-            Finding::FirstPartSharedButNotALevel {
-                first: Box::new(operator_named(ops.name(first))),
-                first_level,
-                other: Box::new(operator_named(ops.name(other))),
-                other_level,
+            Finding::FirstPartSharedWithAHiddenOperator {
+                used: with_its_fixity(used),
+                hidden: with_its_fixity(hidden),
             },
         )
     }
@@ -149,6 +127,7 @@ impl FixityError {
                 | Finding::RecordOfAnOpenIsNotTold { .. }
                 | Finding::FirstPartSharedButNotAFixity { .. }
                 | Finding::FirstPartSharedButNotALevel { .. }
+                | Finding::FirstPartSharedWithAHiddenOperator { .. }
         ))
     }
 }

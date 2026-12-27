@@ -323,8 +323,8 @@ impl<'a, 't> Scoper<'a, 't> {
             .filter(|_| !self.the_host_refuses(name))
             .unwrap_or(name);
         self.refuse_hidden(name, written, at)?;
-        // (a nearer module has the name)
-        self.err(at, self.is_not_in_scope(name))
+        // (a nearer module has the name, or the file declares it further down)
+        self.err(at, self.is_not_in_scope_at(name, at))
     }
 
     /// The name parts among `items` that could also be read as names (spec §2.4, R1), by where each begins, each with whether the name can be used here. A name that

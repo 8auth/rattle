@@ -384,15 +384,19 @@ impl<'s, 't> OpsHere<'s, 't> {
     }
 
     /// The fixity of an operator that is barred: the one that its declaration has, or else that of what it would mean here.
-    fn barred_fixity(&self, name: &str) -> Option<Fixity> {
+    fn barred_fixity(&self, name: &str) -> layers::OfferedFixity {
+        use layers::OfferedFixity::Of;
         if let Some((_, at)) = self.hidden.blocks(name)
             && let Some(declared) = at.declared
         {
-            return self.frames.fixity(declared, name);
+            return Of(self.frames.fixity(declared, name));
         }
-        match (self.frames.means(name)).or_else(|| self.frames.means_past(name, true)) {
-            Some(it) => self.frames.fixity_of(&it, name),
-            None => (self.frames.fixity(FILE, name)).or(self.hidden.offered(name)?.fixity),
+        if let Some(it) = (self.frames.means(name)).or_else(|| self.frames.means_past(name, true)) {
+            return Of(self.frames.fixity_of(&it, name));
+        }
+        match (self.frames.fixity(FILE, name), self.hidden.offered(name)) {
+            (None, Some(offered)) => offered.fixity,
+            (its_own, _) => Of(its_own),
         }
     }
 
@@ -543,7 +547,10 @@ impl fixity::Operators for OpsHere<'_, '_> {
         match self.qualified(op) {
             Some(it) => it.info.fixity,
             None => match self.found(op) {
-                Lookup::Barred => self.barred_fixity(self.index.name(op)),
+                Lookup::Barred => match self.barred_fixity(self.index.name(op)) {
+                    layers::OfferedFixity::Of(fixity) => fixity,
+                    layers::OfferedFixity::Several => None,
+                },
                 _ => self.fixity_of(op, &self.winner(op)),
             },
         }
@@ -551,6 +558,10 @@ impl fixity::Operators for OpsHere<'_, '_> {
 
     fn barred(&self, op: OpId) -> bool {
         self.qualified(op).is_none() && matches!(self.found(op), Lookup::Barred)
+    }
+
+    fn has_several_fixities(&self, op: OpId) -> bool {
+        self.barred(op) && self.barred_fixity(self.index.name(op)) == layers::OfferedFixity::Several
     }
 
     /// The block that hides `barred` is a `where` block, and `op` is declared in it, or in one within: the text that hides the one says what is read in its place.

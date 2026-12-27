@@ -29,7 +29,7 @@ impl<'a, 't> Scoper<'a, 't> {
             .filter(|_| self.frames.outward().any(a_table) && self.lookup_frames(text).is_none());
         let hidden = hidden.is_some_and(|it| self.may_head_a_pattern(&it.it));
         match hidden || self.is_a_covered_constructor(text) {
-            true => self.err(at, self.is_not_in_scope(text)),
+            true => self.err(at, self.is_not_in_scope_at(text, at)),
             false => Ok(()),
         }
     }
@@ -77,7 +77,7 @@ impl<'a, 't> Scoper<'a, 't> {
         }
         if !con {
             return match self.is_a_covered_constructor(text) {
-                true => self.err(self.span(t), self.is_not_in_scope(text)),
+                true => self.err(self.span(t), self.is_not_in_scope_at(text, self.span(t))),
                 false => Ok(()),
             };
         }
@@ -471,6 +471,19 @@ impl<'a, 't> Scoper<'a, 't> {
     #[inline(never)]
     pub(super) fn is_not_in_scope(&self, text: &str) -> crate::message::Message {
         let what = Box::new(self.unbound_if_told(text));
+        crate::message::Message::of(crate::matter::scope::Finding::NotInScope { what })
+    }
+
+    /// [`Self::is_not_in_scope`] of `text` at `at`. If the file declares the name below, that is told: a line that brings the name would be refused beside the declaration.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn is_not_in_scope_at(&self, text: &str, at: Span) -> crate::message::Message {
+        let mut what = Box::new(self.unbound_if_told(text));
+        if !self.refusals_are_untold()
+            && let Some(line) = self.declared_below(text, at)
+        {
+            what.why = crate::matter::scope::Unbound::DeclaredFurtherDown { line: line as u64 };
+        }
         crate::message::Message::of(crate::matter::scope::Finding::NotInScope { what })
     }
 

@@ -65,6 +65,10 @@ pub trait Operators {
     fn barred(&self, _op: OpId) -> bool {
         false
     }
+    /// Whether `op`, which is barred here, is offered with more than one fixity, so that no one of them is its own.
+    fn has_several_fixities(&self, _op: OpId) -> bool {
+        false
+    }
     /// Whether `op`, new notation, is declared for the place where `barred` is hidden, so a use
     /// of `op` written in its parts pays what that hiding would otherwise refuse.
     fn pays(&self, _op: OpId, _barred: OpId) -> bool {

@@ -15,6 +15,7 @@
 //! read gives a set of outcomes, memoized under the resolver's own key, so the cost stays polynomial.
 
 use super::*;
+use crate::hash::Set;
 
 /// Whether a part of a barred operator, or a section of one, is among `items`.
 pub(super) fn stand_among<O: Operators>(ops: &O, items: &[SeqItem]) -> bool {
@@ -66,9 +67,13 @@ fn checked<O: Operators>(
         }
     }
     ops.answer_beneath(depths[0]);
-    if let Some(Some(op)) = reads(ast, ops, &items, seq_span, stack)? {
-        let (part, span) = where_it_stands(ops, &items, depths, op).unwrap_or(("", seq_span));
-        return Err(FixityError::part_cannot_stand(ops, part, span, op));
+    if let Some(Some(used)) = reads(ast, ops, &items, seq_span, stack)? {
+        ops.answer_beneath(depths[used.at]);
+        let (part, span) = match &items[used.at] {
+            SeqItem::Part { text, span } => (text.as_str(), *span),
+            _ => ("", seq_span),
+        };
+        return Err(FixityError::part_cannot_stand(ops, part, span, used.op));
     }
     // (where each part stands, the depth there, and the operator that it belongs to, if that and each other that has it are barred; a section is not written in its parts)
     let parts = Vec::from_iter(items.iter().zip(depths).filter_map(|(item, &depth)| {
@@ -80,6 +85,10 @@ fn checked<O: Operators>(
         let all_barred = its.iter().all(|&op| ops.barred(op));
         Some((*span, depth, its.first().copied().filter(|_| all_barred)))
     }));
+    let mut depth_at = Map::new();
+    for &(span, depth, _) in &parts {
+        depth_at.entry(span).or_insert(depth);
+    }
     ops.answer_beneath(depths[0]);
     let read = resolve_over_all(ast, &WithoutBarred(ops), items, seq_span, stack);
     let read = read.map_err(|mut e| {
@@ -93,10 +102,11 @@ fn checked<O: Operators>(
         e
     })?;
     for (used, written) in &read.uses {
-        let at = |first: &Span| parts.iter().find(|(span, ..)| span == first);
-        if let Some(&(span, depth, _)) = written.first().and_then(at) {
+        if let Some(first) = written.first()
+            && let Some(&depth) = depth_at.get(first)
+        {
             ops.answer_beneath(depth);
-            owes_nothing(ops, *used, span)?;
+            owes_nothing(ops, *used, *first)?;
         }
     }
     Ok(read)
@@ -128,34 +138,8 @@ fn first_part(pattern: &[PatElem]) -> Option<(bool, &str)> {
     }
 }
 
-/// The part of `op` to name where it is refused: its first one, if that stands among `items` where `op` is barred, and else any. The depth there is left in force.
-fn where_it_stands<'a, O: Operators>(
-    ops: &O,
-    items: &'a [SeqItem],
-    depths: &[u32],
-    op: OpId,
-) -> Option<(&'a str, Span)> {
-    let pattern = ops.pattern(op);
-    let first = first_part(pattern).map(|(_, part)| part);
-    let its = |&(item, &depth): &(&'a SeqItem, &u32)| {
-        ops.answer_beneath(depth);
-        let its =
-            |text: &str| (pattern.iter()).any(|it| matches!(it, PatElem::Part(p) if p == text));
-        matches!(item, SeqItem::Part { text, .. } if its(text)) && ops.barred(op)
-    };
-    let all = Vec::from_iter(items.iter().zip(depths).filter(its));
-    let is_first =
-        |item: &SeqItem| matches!(item, SeqItem::Part { text, .. } if Some(&**text) == first);
-    let (item, depth) = *(all.iter().find(|it| is_first(it.0))).or(all.first())?;
-    ops.answer_beneath(*depth);
-    match item {
-        SeqItem::Part { text, span } => Some((text, *span)),
-        _ => None,
-    }
-}
-
 /// That no barred operator which begins as `used` does, at `span`, clashes with it unpaid. After an operand, another fixity is a clash; between two prefix operators, another level.
-/// A closed operator has no fixity to clash by.
+/// A closed operator has no fixity to clash by. One that is offered with several fixities clashes, whichever of them comes first.
 fn owes_nothing<O: Operators>(ops: &O, used: OpId, span: Span) -> Result<(), FixityError> {
     let ends_open = |op| ops.pattern(op).last() == Some(&PatElem::Hole);
     let Some((led, first)) = first_part(ops.pattern(used)) else {
@@ -167,22 +151,15 @@ fn owes_nothing<O: Operators>(ops: &O, used: OpId, span: Span) -> Result<(), Fix
             continue;
         }
         let its = ops.fixity(barred);
-        if led {
-            if its != its_own && !ops.pays(used, barred) {
-                return Err(FixityError::share_no_fixity_between(
-                    ops, used, barred, span,
-                ));
-            }
-        } else if ends_open(used)
-            && ends_open(barred)
-            && let (Some(own), Some(other)) = (its_own, its)
-            && own.level != other.level
-            && !ops.pays(used, barred)
-        {
-            let levels = (own.level, other.level);
-            return Err(FixityError::share_no_level_between(
-                ops, span, used, barred, levels.0, levels.1,
-            ));
+        let other_level =
+            || matches!((its_own, its), (Some(own), Some(its)) if own.level != its.level);
+        let several = ops.has_several_fixities(barred);
+        let clash = match led {
+            true => several || its != its_own,
+            false => ends_open(used) && ends_open(barred) && (several || other_level()),
+        };
+        if clash && !ops.pays(used, barred) {
+            return Err(FixityError::begins_like_a_hidden(ops, used, barred, span));
         }
     }
     Ok(())
@@ -226,7 +203,7 @@ impl<O: Operators> Operators for WithoutBarred<'_, O> {
     }
 }
 
-/// Whether `items` can be read to the end (`None`: no), and the first barred operator of a reading that does so, if one has any. A budget that gives out
+/// Whether `items` can be read to the end (`None`: no), and the first barred operator of a reading that does so, if one has any, with its place. A budget that gives out
 /// refuses as the resolver's `too_deep` does. (`ast` and `seq_span` are for its place.)
 pub(crate) fn reads<O: Operators>(
     ast: &Ast,
@@ -234,7 +211,7 @@ pub(crate) fn reads<O: Operators>(
     items: &[SeqItem],
     seq_span: Span,
     stack: StackBudget,
-) -> Result<Option<Option<OpId>>, FixityError> {
+) -> Result<Option<Option<Used>>, FixityError> {
     let saved = depth_now(ops);
     let mut reader = Reader {
         ops,
@@ -254,8 +231,30 @@ pub(crate) fn reads<O: Operators>(
     Ok((!barred.is_empty()).then(|| barred.into_iter().flatten().next()))
 }
 
+/// A barred operator that a reading uses, and the item where it begins. Two uses of one operator count as
+/// equal, so that a set of outcomes is no larger for the places in it: the first use found is kept.
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct Used {
+    pub(crate) op: OpId,
+    pub(crate) at: usize,
+}
+
+impl PartialEq for Used {
+    fn eq(&self, other: &Used) -> bool {
+        self.op == other.op
+    }
+}
+
+impl Eq for Used {}
+
+impl std::hash::Hash for Used {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.op.hash(state);
+    }
+}
+
 /// (end position, level of the loosest operator at the top, first barred operator used)
-type Outcome = (usize, Option<u32>, Option<OpId>);
+type Outcome = (usize, Option<u32>, Option<Used>);
 
 struct Reader<'a, O: Operators> {
     ops: &'a O,
@@ -268,6 +267,15 @@ struct Reader<'a, O: Operators> {
     memo: Map<MemoKey, Vec<Outcome>>,
 }
 
+fn as_a_key(fixity: Fixity) -> (u32, u8) {
+    let assoc = match fixity.assoc {
+        Assoc::Left => 0,
+        Assoc::Right => 1,
+        Assoc::Non => 2,
+    };
+    (fixity.level, assoc)
+}
+
 fn push(out: &mut Vec<Outcome>, outcome: Outcome) {
     if !out.contains(&outcome) {
         out.push(outcome);
@@ -275,7 +283,7 @@ fn push(out: &mut Vec<Outcome>, outcome: Outcome) {
 }
 
 /// Whether two matches are the same outcome: same end, winner and barred holes.
-fn same_match(a: &(usize, Cand, Option<OpId>), b: &(usize, Cand, Option<OpId>)) -> bool {
+fn same_match(a: &(usize, Cand, Option<Used>), b: &(usize, Cand, Option<Used>)) -> bool {
     a.0 == b.0 && a.1.op == b.1.op && a.2 == b.2
 }
 
@@ -289,9 +297,9 @@ impl<O: Operators> Reader<'_, O> {
         self.ops.fixity(op)
     }
 
-    fn barred_at(&self, pos: usize, op: OpId) -> Option<OpId> {
+    fn barred_at(&self, pos: usize, op: OpId) -> Option<Used> {
         self.at_depth(pos);
-        self.ops.barred(op).then_some(op)
+        self.ops.barred(op).then_some(Used { op, at: pos })
     }
 
     fn peek(&self, pos: usize) -> Option<&SeqItem> {
@@ -424,17 +432,7 @@ impl<O: Operators> Reader<'_, O> {
         if self.stack.exhausted() {
             return Err(self.too_deep(pos));
         }
-        let assoc = |a: Assoc| match a {
-            Assoc::Left => 0u8,
-            Assoc::Right => 1,
-            Assoc::Non => 2,
-        };
-        let key: MemoKey = (
-            pos,
-            min,
-            opener.map(|f| (f.level, assoc(f.assoc))),
-            stops.last().cloned(),
-        );
+        let key: MemoKey = (pos, min, opener.map(as_a_key), stops.last().cloned());
         if let Some(hit) = self.memo.get(&key) {
             return Ok(hit.clone());
         }
@@ -451,19 +449,17 @@ impl<O: Operators> Reader<'_, O> {
         stops: &[Vec<String>],
     ) -> Result<Vec<Outcome>, FixityError> {
         // (work: position, top level, last fixity of this chain, first barred used)
-        type Work = (usize, Option<u32>, Option<Fixity>, Option<OpId>);
+        type Work = (usize, Option<u32>, Option<Fixity>, Option<Used>);
         let mut results: Vec<Outcome> = Vec::new();
         let mut work: Vec<Work> = Vec::new();
-        let mut seen: Vec<Work> = Vec::new();
+        let mut seen = Set::new();
         for (mid, level, barred) in self.operand(pos, min, stops)? {
             work.push((mid, level, None, barred));
         }
         while let Some((at, top, last, barred)) = work.pop() {
-            let state = (at, top, last, barred);
-            if seen.contains(&state) {
+            if !seen.insert((at, top, last.map(as_a_key), barred)) {
                 continue;
             }
-            seen.push(state);
             if self.at_stop(at, stops) || self.peek(at).is_none() {
                 push(&mut results, (at, top, barred));
                 continue;
@@ -610,8 +606,8 @@ impl<O: Operators> Reader<'_, O> {
     ) -> Result<Vec<Outcome>, FixityError> {
         let mut results: Vec<Outcome> = Vec::new();
         // (the spine: position, first barred used — level is none here)
-        let mut states: Vec<(usize, Option<OpId>)> = Vec::new();
-        let mut seen: Vec<(usize, Option<OpId>)> = Vec::new();
+        let mut states: Vec<(usize, Option<Used>)> = Vec::new();
+        let mut seen = Set::new();
         for (mid, level, barred) in self.nud(pos, min, stops)? {
             if level.is_some() {
                 push(&mut results, (mid, level, barred));
@@ -620,12 +616,11 @@ impl<O: Operators> Reader<'_, O> {
             }
         }
         while let Some((at, barred)) = states.pop() {
-            if seen.contains(&(at, barred)) {
+            if !seen.insert((at, barred)) {
                 continue;
             }
-            seen.push((at, barred));
             let finish =
-                |results: &mut Vec<Outcome>, at: usize, barred: Option<OpId>, items: &[SeqItem]| {
+                |results: &mut Vec<Outcome>, at: usize, barred: Option<Used>, items: &[SeqItem]| {
                     let mut end = at;
                     while matches!(items.get(end), Some(SeqItem::Restrict(..))) {
                         end += 1;
@@ -795,7 +790,7 @@ impl<O: Operators> Reader<'_, O> {
         trailing_min: i64,
         opener: Option<Fixity>,
         allowed: &[OpId],
-    ) -> Result<Vec<(usize, Cand, Option<OpId>)>, FixityError> {
+    ) -> Result<Vec<(usize, Cand, Option<Used>)>, FixityError> {
         let mut cands = cands;
         for c in &mut cands {
             c.at = start;
@@ -808,12 +803,12 @@ impl<O: Operators> Reader<'_, O> {
         &mut self,
         cands: Vec<Cand>,
         pos: usize,
-        acc_barred: Option<OpId>,
+        acc_barred: Option<Used>,
         stops: &[Vec<String>],
         trailing_min: i64,
         opener: Option<Fixity>,
         allowed: &[OpId],
-    ) -> Result<Vec<(usize, Cand, Option<OpId>)>, FixityError> {
+    ) -> Result<Vec<(usize, Cand, Option<Used>)>, FixityError> {
         if self.stack.exhausted() {
             return Err(self.too_deep(pos));
         }
@@ -851,9 +846,9 @@ impl<O: Operators> Reader<'_, O> {
             }
             return self.finish(complete, pos, acc_barred, stops, trailing_min, opener);
         }
-        let mut out: Vec<(usize, Cand, Option<OpId>)> = Vec::new();
-        let add = |out: &mut Vec<(usize, Cand, Option<OpId>)>,
-                   found: Vec<(usize, Cand, Option<OpId>)>| {
+        let mut out: Vec<(usize, Cand, Option<Used>)> = Vec::new();
+        let add = |out: &mut Vec<(usize, Cand, Option<Used>)>,
+                   found: Vec<(usize, Cand, Option<Used>)>| {
             for one in found {
                 if !out.iter().any(|held| same_match(held, &one)) {
                     out.push(one);
@@ -911,11 +906,11 @@ impl<O: Operators> Reader<'_, O> {
         &mut self,
         complete: Vec<Cand>,
         pos: usize,
-        acc_barred: Option<OpId>,
+        acc_barred: Option<Used>,
         stops: &[Vec<String>],
         trailing_min: i64,
         opener: Option<Fixity>,
-    ) -> Result<Vec<(usize, Cand, Option<OpId>)>, FixityError> {
+    ) -> Result<Vec<(usize, Cand, Option<Used>)>, FixityError> {
         let operand_follows = self.next_starts_operand(pos, trailing_min, stops);
         let fitting: Vec<Cand> = complete
             .iter()
@@ -927,7 +922,7 @@ impl<O: Operators> Reader<'_, O> {
         } else {
             fitting
         };
-        let mut out: Vec<(usize, Cand, Option<OpId>)> = Vec::new();
+        let mut out: Vec<(usize, Cand, Option<Used>)> = Vec::new();
         for pick in picks {
             if pick.trailing_hole_only() {
                 for (end, _, trailing_barred) in self.expr(pos, trailing_min, opener, stops)? {
@@ -953,7 +948,7 @@ impl<O: Operators> Reader<'_, O> {
         stops: &[Vec<String>],
         trailing_min: i64,
         opener: Option<Fixity>,
-    ) -> Result<Vec<(usize, Cand, Option<OpId>)>, FixityError> {
+    ) -> Result<Vec<(usize, Cand, Option<Used>)>, FixityError> {
         let internal_deleted = cand
             .pat
             .windows(3)

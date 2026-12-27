@@ -1236,6 +1236,7 @@ fn second_reads(ops: &[Operator], src: &str) -> Option<Option<OpId>> {
         antt_terms::StackBudget::UNLIMITED,
     )
     .expect("an unlimited budget does not give out")
+    .map(|barred| barred.map(|it| it.op))
 }
 
 #[test]
@@ -1382,7 +1383,7 @@ fn a_barred_operator_and_the_debts_of_its_neighbors() {
     assert!(
         e.message
             .finding()
-            .contains("share their first name part but not a level"),
+            .contains("share their first name part but not a fixity"),
         "{}",
         e.message.finding()
     );

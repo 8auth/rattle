@@ -59,7 +59,41 @@ abbrev pub not : Not
 not = record { ◌+◌ = λ a b. b ; ◌⊢◌ = λ a b. b ; ◌∧◌ = λ a b. a }
 ";
 
-const FILES: [(&str, &str); 3] = [("lib", ROOT), ("lib.Base", BASE), ("lib.Ops", OPS)];
+/// Three modules that each have an `◌⊢◌` and a `⊢◌`, the first two at different levels.
+const FOUR: &str = "\
+from lib.Base use ℕ
+
+infixr 4 ◌⊢◌
+abbrev pub ◌⊢◌ : ℕ → ℕ → ℕ
+a ⊢ b = b
+
+infixr 4 ⊢◌
+abbrev pub ⊢◌ : ℕ → ℕ
+⊢ a = a
+";
+
+const SEVEN: &str = "\
+from lib.Base use ℕ
+
+infixr 7 ◌⊢◌
+abbrev pub ◌⊢◌ : ℕ → ℕ → ℕ
+a ⊢ b = b
+
+infixr 7 ⊢◌
+abbrev pub ⊢◌ : ℕ → ℕ
+⊢ a = a
+";
+
+const FOUR_TOO: &str = FOUR;
+
+const FILES: [(&str, &str); 6] = [
+    ("lib", ROOT),
+    ("lib.Base", BASE),
+    ("lib.Ops", OPS),
+    ("lib.Four", FOUR),
+    ("lib.Seven", SEVEN),
+    ("lib.FourToo", FOUR_TOO),
+];
 
 fn check_as(module: &str, text: &str) -> Checked {
     let map: Map<String, String> = FILES
@@ -306,7 +340,8 @@ good = zero + zero
 
 /// `◌⊢◌` is refused but its `infixr 4` stays; `◌⊢◌∶◌` has no fixity line of its own and is
 /// read at the refused operator's level. The rules mean to refuse the longer use for want of
-/// a fixity of its own (s2:229-230), not to lend one.
+/// a fixity of its own (s2:229-230), not to lend one. `Missing` refuses the first operator alone,
+/// so what is asked is whether `bad` is refused, and why.
 #[test]
 fn a_refused_operators_level_is_not_lent_to_another_operator() {
     let text = "\
@@ -322,7 +357,24 @@ infixr 4 ◌⊢◌
 bad : ℕ
 bad = zero ⊢ zero ∶ zero
 ";
-    assert_refused(&check(text), "fixity lent by a refused operator");
+    let checked = check(text);
+    assert_refused(&checked, "fixity lent by a refused operator");
+    let (said, at) = refusal_of(&checked, "bad");
+    assert!(
+        said.contains("share their first name part but not a fixity"),
+        "{said}"
+    );
+    assert_eq!(at, text.rfind("⊢ zero ∶").expect("written above"));
+}
+
+/// The one error of the declaration `name`, and where it begins.
+fn refusal_of(c: &Checked, name: &str) -> (String, usize) {
+    let mut named = c.decls.iter().filter(|d| d.name == name);
+    let found = named.next().expect("the declaration has a report");
+    let [error] = &found.errors[..] else {
+        panic!("one error of `{name}`: {:?}", error_texts(c));
+    };
+    (error.message.finding(), error.span.start as usize)
 }
 
 /// The legitimate text declares the longer operator's own fixity and is admitted.
@@ -339,3 +391,171 @@ good = zero ⊢ zero ∶ zero
 
 // A host's refusal is covered by `a_host_refuses_names` in src/tests/entry.rs. A refused path does not
 // hide the name that a `use` brings; a refused name does (s3-scope-and-resolution.md:223).
+
+// ---------------------------------------------------------------------------------------------
+// WHAT IS SAID: the refusal names the part that the barred operator would take, and the
+// declaration further down (s3:123-124), not a line that would be refused beside it.
+
+const FROM_THE_ROOT: &str = "\
+pub mod Base
+pub mod Four
+pub mod Seven
+pub mod FourToo
+";
+
+/// The longer operator takes the first `⊢`, and the barred one the second.
+#[test]
+fn the_refusal_stands_at_the_barred_operators_own_part() {
+    let text = format!(
+        "{FROM_THE_ROOT}\
+from lib.Base use *
+
+bad : ℕ
+bad = zero ⊢ zero ∶ zero ⊢ zero
+
+infixr 4 ◌⊢◌
+abbrev ◌⊢◌ : ℕ → ℕ → ℕ
+◌⊢◌ a b = b
+"
+    );
+    let (said, at) = refusal_of(&check_as("lib", &text), "bad");
+    assert_eq!(at, text.find("⊢ zero\n").expect("written above"), "{said}");
+    assert!(
+        said.contains("declares it further down, at line 11"),
+        "{said}"
+    );
+    let good = text.replace("∶ zero ⊢ zero", "∶ zero");
+    assert_accepted(&check_as("lib", &good), "the longer operator alone");
+}
+
+/// A `use` line is not advised where the file declares the operator, or the constructor, itself.
+#[test]
+fn a_name_that_the_file_declares_further_down_is_told_so() {
+    let text = format!(
+        "{FROM_THE_ROOT}\
+from lib.Base use *
+
+bad : ℕ
+bad = zero ⊢ zero
+
+infixr 4 ◌⊢◌
+abbrev ◌⊢◌ : ℕ → ℕ → ℕ
+◌⊢◌ a b = b
+"
+    );
+    let (said, _) = refusal_of(&check_as("lib", &text), "bad");
+    assert!(
+        said.contains("declares it further down, at line 11"),
+        "{said}"
+    );
+    assert!(!said.contains("add `from"), "{said}");
+    let text = format!(
+        "{FROM_THE_ROOT}\
+from lib.Base use *
+
+bad : Bool → ℕ
+bad true = zero
+bad false = zero
+
+true : ℕ
+true = zero
+"
+    );
+    let (said, _) = refusal_of(&check_as("lib", &text), "bad");
+    assert!(
+        said.contains("declares it further down, at line 11"),
+        "{said}"
+    );
+    assert!(!said.contains("add `from"), "{said}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// TWO GLOBS: their order decides nothing, also where the file names what they offer.
+
+/// The root file, which reads `first` and then `second`, and has `used` above its own `◌⊢◌` and `⊢◌`, which have no fixity.
+fn under_two_globs(first: &str, second: &str, longer: &str, used: &str) -> Checked {
+    let text = format!(
+        "{FROM_THE_ROOT}\
+from lib.{first} use *
+from lib.{second} use *
+from lib.Base use ℕ, zero
+
+{longer}
+sample : ℕ
+sample = {used}
+
+{OWN}"
+    );
+    check_as("lib", &text)
+}
+
+const LONGER: &str = "\
+infixr 4 ◌⊢◌∶◌
+abbrev ◌⊢◌∶◌ : ℕ → ℕ → ℕ → ℕ
+◌⊢◌∶◌ a b c = c
+";
+
+const LONGER_PREFIX: &str = "\
+infixr 4 ⊢◌∶◌
+abbrev ⊢◌∶◌ : ℕ → ℕ → ℕ
+⊢◌∶◌ a b = b
+";
+
+const OWN: &str = "\
+abbrev ◌⊢◌ : ℕ → ℕ → ℕ
+◌⊢◌ a b = b
+
+abbrev ⊢◌ : ℕ → ℕ
+⊢◌ a = a
+";
+
+#[test]
+fn two_globs_with_two_fixities_are_refused_in_either_order() {
+    for (first, second) in [("Four", "Seven"), ("Seven", "Four")] {
+        let infix = under_two_globs(first, second, LONGER, "zero ⊢ zero ∶ zero");
+        let prefix = under_two_globs(first, second, LONGER_PREFIX, "⊢ zero ∶ zero");
+        for checked in [infix, prefix] {
+            assert_refused(&checked, &format!("{first}, then {second}"));
+            let (said, _) = refusal_of(&checked, "sample");
+            assert!(
+                said.contains("share their first name part but not a fixity"),
+                "{said}"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_globs_with_one_fixity_are_read_in_either_order() {
+    for (first, second) in [("Four", "FourToo"), ("FourToo", "Four")] {
+        let infix = under_two_globs(first, second, LONGER, "zero ⊢ zero ∶ zero");
+        let prefix = under_two_globs(first, second, LONGER_PREFIX, "⊢ zero ∶ zero");
+        assert_accepted(&infix, &format!("{first}, then {second}"));
+        assert_accepted(&prefix, &format!("{first}, then {second}, prefix"));
+    }
+}
+
+/// A use that only begins like the hidden operator is refused too, and is told which of the two is hidden.
+#[test]
+fn an_operator_that_begins_like_a_hidden_one_is_told_so() {
+    let text = "\
+from lib.Base use ℕ, zero
+
+infixl 7 ◌!
+abbrev ◌! : ℕ → ℕ
+◌! a = a
+
+infixr 4 ◌!◌
+◌!◌ : ℕ → ℕ → ℕ
+◌!◌ a b = b
+  where
+  sample : ℕ
+  sample = zero !
+";
+    let (said, at) = refusal_of(&check(text), "◌!◌");
+    assert_eq!(at, text.rfind('!').expect("written above"), "{said}");
+    assert!(said.contains("`◌!◌` is hidden here"), "{said}");
+    assert!(said.contains("apply `◌!` prefix (`◌! x`)"), "{said}");
+    let good = text.replace("sample = zero !", "sample = ◌! zero");
+    assert_accepted(&check(&good), "the same operator, applied prefix");
+}

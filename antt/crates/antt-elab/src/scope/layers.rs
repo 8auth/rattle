@@ -861,10 +861,27 @@ pub(super) struct Hiddens {
     not_yet: TextMap<String, Offered>,
 }
 
-/// What a glob offers under a name that the file gives to something of its own.
-#[derive(Default)]
+/// The fixity under which globs offer an operator. The order of the globs decides nothing, so of two that differ neither is taken.
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub(super) enum OfferedFixity {
+    /// of all that have one, or none has
+    Of(Option<Fixity>),
+    Several,
+}
+
+impl OfferedFixity {
+    fn and(self, other: Option<Fixity>) -> OfferedFixity {
+        match (self, other) {
+            (OfferedFixity::Of(Some(one)), Some(other)) if one != other => OfferedFixity::Several,
+            (OfferedFixity::Of(None), _) => OfferedFixity::Of(other),
+            _ => self,
+        }
+    }
+}
+
+/// What globs offer under a name that the file gives to something of its own.
 pub(super) struct Offered {
-    pub(super) fixity: Option<Fixity>,
+    pub(super) fixity: OfferedFixity,
     /// the glob's items of that name, several only if they are constructors
     pub(super) items: Vec<GlobalId>,
 }
@@ -921,10 +938,14 @@ impl Hiddens {
             if is_operator_name(name) {
                 ops.bind(name, Layer::Hidden);
             }
-            self.not_yet.insert(name.to_string(), Offered::default());
+            let nothing = Offered {
+                fixity: OfferedFixity::Of(None),
+                items: Vec::new(),
+            };
+            self.not_yet.insert(name.to_string(), nothing);
         }
         let offered = self.not_yet.get_mut(name).expect("just made");
-        offered.fixity = offered.fixity.or(rows.first().and_then(|row| row.fixity));
+        offered.fixity = (rows.iter()).fold(offered.fixity, |it, row| it.and(row.fixity));
         offered.items.extend(rows.iter().map(|row| row.global));
     }
 
