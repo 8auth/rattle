@@ -677,11 +677,12 @@ def merge():
     except SearchIncomplete as e:
         log(f"merge: holding off this run, no merges: GitHub's search answer is incomplete ({e})")
         return 0
-    if acting():
-        finish(owed)
     prs = open_prs()
     entries = held_back(prs, entries)
     start_queued(entries)
+    # Last, since it stops the pass if a gate of main can't be started.
+    if acting():
+        finish(owed)
     waiting = {e["number"] for e in entries}
     # What the bot queued merges without asking again, so it is in the day's allowance already.
     by_bot = {e["number"] for e in entries if e["by_bot"]}

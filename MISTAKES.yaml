@@ -5,6 +5,7 @@ enforcement:
   a-check-in-the-queue-knew-only-main:
   - test:.github/scripts/test_trusted_base.py::test_a_change_that_undoes_the_one_ahead_in_the_queue_is_seen
   - test:.github/scripts/test_merge_queue.py::test_a_hold_put_on_in_the_queue_fails_the_required_check
+  - test:.github/scripts/test_merge_queue.py::test_a_hold_put_on_after_the_checks_is_in_the_verdict
   - test:.github/scripts/test_merge_queue.py::test_what_merges_while_the_bot_counts_is_in_the_days_allowance
   - gate:.github/scripts/ci_controls.py
   a-check-ran-a-file-nobody-owns:
@@ -520,8 +521,8 @@ enforcement:
 # key -> cause, prevention, guards; a fix commit adds or cites one with a Mistake: KEY trailer
 lessons:
   a-check-in-the-queue-knew-only-main:
-    cause: 'The first draft of the merge queue ran trusted-base there with the questions of a pull request: what changes against main, and nothing about what happened since it was queued. So a change that undid an owner''s change ahead of it touched no owner''s path, a hold put on in the queue waited for the bot''s next pass, and what merged while the bot counted was in no count. Found by Schnuffel356 in review of #2042, before it landed (26 Dec 2026)'
-    prevention: 'A check that runs in the queue is asked against the commit ahead as well as main, reads the pull request''s state again, and reads what can only leave a list before the list it moves to. Each has a test that fails without it'
+    cause: 'The first draft of the merge queue ran trusted-base there with the questions of a pull request: what changes against main, and nothing about what happened since it was queued. So a change that undid an owner''s change ahead of it touched no owner''s path, a hold put on in the queue waited for the bot''s next pass (and, after the first repair, one put on while the checks ran was read by none of them), and what merged while the bot counted was in no count. Found by Schnuffel356 in review of #2042, before it landed (26 Dec 2026)'
+    prevention: 'A check that runs in the queue is asked against the commit ahead as well as main, reads the pull request''s state again as the last thing before the verdict, and reads what can only leave a list before the list it moves to. Each has a test that fails without it'
     guards: [.github/scripts/test_trusted_base.py, .github/scripts/test_merge_queue.py, .github/scripts/ci_controls.py]
   a-check-ran-a-file-nobody-owns:
     cause: A check of the whole tree ran a program that CODEOWNERS gave no owner, so a change of it needed no person to read it

@@ -87,6 +87,28 @@ class Workflows(unittest.TestCase):
             self.assertEqual([j for j, body in found.items() if "statuses: write" in body], ["queue-status"])
             self.assertNotIn("statuses: write", self.texts[name].split("\njobs:\n")[0])
 
+    def test_a_hold_put_on_after_the_checks_is_in_the_verdict(self):
+        """The queue merges on the status alone, and the check itself may have read the labels long before."""
+        for name, check in (("antt.yml", "ci-ok"), ("trusted-base.yml", "trusted-base")):
+            self.assertIn("      pull-requests: read\n", jobs(self.texts[name])["queue-status"])
+            for answer, state, said in (('{"labels": []}', "success", "success"), ('{"labels": []}', "failure", "failure"),
+                                        ('{"labels": [{"name": "on hold?"}]}', "success", "success"),
+                                        ('{"labels": [{"name": "bug"}, {"name": "Hold"}]}', "success", "failure"),
+                                        ("{}", "success", "failure"), ("", "success", "failure")):
+                with self.subTest(check=check, answer=answer), tempfile.TemporaryDirectory() as tmp:
+                    stub, sent = Path(tmp, "gh"), Path(tmp, "sent")
+                    stub.write_text(f"""#!/bin/sh
+case "$2" in
+  repos/o/r/pulls/7) [ -n "$ANSWER" ] && echo "$ANSWER" ;;
+  repos/o/r/statuses/{GROUP}) echo "$@" > {sent} ;;
+esac
+""")
+                    stub.chmod(0o755)
+                    env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", GITHUB_REPOSITORY="o/r", GITHUB_SHA=GROUP,
+                               GITHUB_SERVER_URL="https://x", GITHUB_RUN_ID="1", REF=REF, STATE=state, ANSWER=answer)
+                    subprocess.run(["bash", "-e", "-c", step_script(name, "verdict")], env=env, check=True, capture_output=True)
+                    self.assertIn(f"context={check} -f state={said} ", sent.read_text())
+
     def read(self, ref, parents=(BASE, HEAD), event_name="merge_group", number="", sha=GROUP, labels="[]"):
         """Run trusted-base.yml's first step with a stand-in for gh: (its exit code, its outputs)."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -265,6 +287,7 @@ class Bot(unittest.TestCase):
                 self.assertRaises(subprocess.CalledProcessError, B.merge)
             else:
                 self.assertEqual(getattr(B, act)(), 0)
+            seen["started"] = B.start_queued.call_count
         return seen
 
     def test_the_bot_queues_the_commit_it_judged_and_says_so(self):
@@ -327,6 +350,8 @@ class Bot(unittest.TestCase):
         """The thanks say that nothing is owed: sent first, a failed start was never tried again."""
         seen = self.go(owed=[{"number": 5, "user": {"login": "someone"}}], gates_fail=True)
         self.assertEqual((len(seen["gates"]), seen["thanked"]), (1, []))
+        # What waits in the queue got its own gates before that.
+        self.assertEqual(seen["started"], 1)
 
     def test_a_merge_of_the_queue_is_owed_until_it_is_thanked(self):
         """A person's merge, or one of a commit that the bot never queued, is not the queue's, though the note stands."""

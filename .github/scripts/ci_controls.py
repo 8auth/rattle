@@ -733,6 +733,15 @@ CONTROLS = [
      "test_merge_queue", "test_a_hold_put_on_in_the_queue_fails_the_required_check"),
     ("workflows/antt.yml", '.name | ascii_downcase != "hold")', '.name | ascii_downcase != "held")',
      "test_merge_queue", "test_a_hold_put_on_while_the_checks_run_fails_the_last_of_them"),
+    # The verdict that the queue merges on says nothing of a hold put on since the check.
+    ("workflows/antt.yml", '(.name | ascii_downcase) != "hold")', '(.name | ascii_downcase) != "held")',
+     "test_merge_queue", "test_a_hold_put_on_after_the_checks_is_in_the_verdict"),
+    ("workflows/trusted-base.yml", '(.name | ascii_downcase) != "hold")', '(.name | ascii_downcase) != "held")',
+     "test_merge_queue", "test_a_hold_put_on_after_the_checks_is_in_the_verdict"),
+    # A gate of main that can't be started keeps those of the queue from starting.
+    ("scripts/automerge_bot.py", "    start_queued(entries)\n    # Last", "    finish(owed)\n    start_queued(entries)\n    # Last",
+     "test_merge_queue", ("test_the_thanks_wait_until_mains_gates_have_started",
+                          "test_what_the_queue_merged_is_thanked_and_starts_mains_gates")),
     # A hold waits for the next pass of the bot.
     ("workflows/automerge.yml", "    workflows: [antt, trusted-base, queue-hold]\n", "    workflows: [antt, trusted-base]\n",
      "test_merge_queue", "test_the_label_hold_starts_the_job_that_takes_it_out"),
