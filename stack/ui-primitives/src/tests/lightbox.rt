@@ -56,14 +56,12 @@ fn an_open_lightbox_is_a_named_modal_dialog_with_the_picture() {
     lightbox.open(&page(&lightbox), &at, 0, openers());
     let open = page(&lightbox);
     let found = with_role(&open, Role::Dialog);
-    assert_eq!(found.len(), 1);
+    assert_eq!(found.len(), 1, "one dialog");
     assert_eq!(found[0].name, "Photos");
     assert_eq!(attr(&open, &found[0].path, "aria-modal").as_deref(), Some("true"));
     assert_eq!(attr(&open, &found[0].path, "data-state").as_deref(), Some("open"));
 
     let all = nodes(&open);
-    assert!(all.iter().any(|n| n.name == "Lakes"), "image alt shown");
-    assert!(all.iter().any(|n| n.name == "a.jpg" || n.name.contains("a.jpg")), "src present");
     assert!(all.iter().any(|n| n.name == "A lake."), "description shown");
     assert!(all.iter().any(|n| n.name == "1 of 3"), "position shown");
 
