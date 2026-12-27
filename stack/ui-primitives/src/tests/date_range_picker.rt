@@ -87,7 +87,12 @@ fn a_disabled_day_inside_a_range_is_the_callers_choice_to_allow_or_refuse() {
     // The disabled day still cannot be chosen as an end.
     let mut picker = stay();
     picker.toggle();
-    picker.click(13); // 14 Feb is disabled
+    assert_eq!(picker.click(13), Reply::default(), "disabled day cannot be the first end");
+    assert_eq!(picker.range(), None);
+    assert!(picker.is_open());
+
+    picker.click(11); // 12 Feb, first end
+    assert_eq!(picker.click(13), Reply::default(), "disabled day cannot be the second end");
     assert_eq!(picker.range(), None);
     assert!(picker.is_open());
 }
@@ -111,4 +116,6 @@ fn the_button_names_the_range_and_the_calendar_is_a_named_dialog() {
     let open = view(&picker);
     assert_eq!(with_role(&open, Role::Button)[0].states.expanded, Some(true));
     assert_eq!(with_role(&open, Role::Dialog)[0].name, "Stay");
+    let grid = with_role(&open, Role::Other("grid".to_string()));
+    assert_eq!(attr(&open, &grid[0].path, "aria-multiselectable").as_deref(), Some("true"));
 }

@@ -204,6 +204,7 @@ impl Calendar {
                     .attr("role", "grid")
                     .attr("id", &self.id)
                     .attr("aria-labelledby", &title)
+                    .attr_if(self.range.is_some(), "aria-multiselectable", "true")
                     .child(Part::new("thead", "head").child(Part::new("tr", "weekdays").children(head).build()).build())
                     .child(Part::new("tbody", "days").children(weeks).build())
                     .build(),
