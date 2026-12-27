@@ -329,6 +329,38 @@ class ClaimLimit(unittest.TestCase):
         self.assertEqual(fake.issue(2)["labels"], ["claimed"])
         self.assertEqual(fake.issue(1)["comments"] + fake.issue(2)["comments"], [])
 
+    def test_over_limit_rollback_failure_reports_and_raises(self):
+        fake = FakeGitHub([seed(1)])
+        counts = iter([9, 11])
+        fake.fail_call = lambda args, fields: (
+            len(args) == 3 and args[0] == "-X" and args[1] == "DELETE"
+            and args[2].endswith("/assignees"))
+        with self.assertRaises(RuntimeError):
+            claim.claim(1, "ada", REPO, call=fake.call, read=fake.read,
+                        count=lambda who, repo: next(counts))
+        issue = fake.issue(1)
+        self.assertEqual(issue["assignees"], ["ada"])
+        self.assertEqual(len(issue["comments"]), 1)
+        self.assertIn("releasing it automatically failed", issue["comments"][0])
+        self.assertIn("`/release`", issue["comments"][0])
+
+    def test_over_limit_label_cleanup_failure_reports_and_raises(self):
+        fake = FakeGitHub([seed(1)])
+        counts = iter([9, 11])
+        fake.fail_call = lambda args, fields: (
+            len(args) == 3 and args[0] == "-X" and args[1] == "DELETE"
+            and args[2].endswith("/labels/claimed"))
+        with self.assertRaises(RuntimeError):
+            claim.claim(1, "ada", REPO, call=fake.call, read=fake.read,
+                        count=lambda who, repo: next(counts))
+        issue = fake.issue(1)
+        self.assertEqual(issue["assignees"], [])
+        self.assertEqual(issue["labels"], ["claimed"])
+        self.assertEqual(len(issue["comments"]), 1)
+        self.assertIn("assignment was removed", issue["comments"][0].lower() + issue["comments"][0])
+        self.assertIn("label", issue["comments"][0].lower())
+
+
     def test_two_racing_claims_both_pass_the_first_count_before_assigning(self):
         seeds = [seed(n, "ada", ["claimed"]) for n in range(1, 10)]
         seeds += [seed(10), seed(11)]

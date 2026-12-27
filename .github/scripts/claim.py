@@ -103,6 +103,10 @@ def _others(assignees, who):
     return [user for user in assignees if user != who]
 
 
+class LabelCleanupError(RuntimeError):
+    """Assignee was removed, but removing the claimed label failed."""
+
+
 def _read_issue(call, repo, number):
     out = call("repos/%s/issues/%d" % (repo, number))
     issue = out if isinstance(out, dict) else json.loads(out)
@@ -126,24 +130,34 @@ def _count(who, repo, read, count=None):
 
 
 def _remove_assignee(call, repo, number, who, remove_label):
-    """Remove `who`, then re-read the assignees before touching the label."""
+    """Remove `who`, then re-read the assignees before touching the label.
+
+    On label-cleanup failure after assignee removal, raises LabelCleanupError.
+    """
     path = "repos/%s/issues/%d" % (repo, number)
     call("-X", "DELETE", path + "/assignees", assignees=[who])
-    current = _read_issue(call, repo, number)
-    others = _others(_assignees(current), who)
-    if remove_label and not others:
-        call("-X", "DELETE", path + "/labels/claimed")
+    try:
+        current = _read_issue(call, repo, number)
+        others = _others(_assignees(current), who)
+        if remove_label and not others:
+            call("-X", "DELETE", path + "/labels/claimed")
+    except Exception as err:
+        raise LabelCleanupError("assignee removed but claimed label cleanup failed: %s" % err) from err
     return others
 
 
 def _undo_claim(call, repo, number, who, *, added_assignment, added_label):
+    """Undo only what this request added. Returns what was removed."""
     path = "repos/%s/issues/%d" % (repo, number)
     if added_assignment:
         _remove_assignee(call, repo, number, who, remove_label=added_label)
-    elif added_label:
+        return "assignment"
+    if added_label:
         current = _read_issue(call, repo, number)
         if not _others(_assignees(current), who):
             call("-X", "DELETE", path + "/labels/claimed")
+        return "label"
+    return "nothing"
 
 
 def claim(issue, who, repo, *, call=gh, read=pages, dry=False, count=None):
@@ -185,22 +199,64 @@ def claim(issue, who, repo, *, call=gh, read=pages, dry=False, count=None):
         call("-X", "POST", path + "/labels", labels=["claimed"])
         added_label = "claimed" not in labels
     except Exception:
+        rollback_note = ""
         if added_assignment:
-            _remove_assignee(call, repo, number, who, remove_label=False)
-        call("-X", "POST", path + "/comments",
-             body="@%s GitHub did not let us finish claiming this issue. Please try `/claim` again." % who)
+            try:
+                _remove_assignee(call, repo, number, who, remove_label=False)
+            except LabelCleanupError:
+                rollback_note = " The assignment was removed, but the `claimed` label could not be cleaned up."
+            except Exception:
+                rollback_note = " The new assignment could not be removed automatically; please `/release` this issue."
+        try:
+            call("-X", "POST", path + "/comments",
+                 body=("@%s GitHub did not let us finish claiming this issue. Please try `/claim` again.%s"
+                       % (who, rollback_note)))
+        except Exception:
+            pass
         raise
 
     try:
         after = _count(who, repo, read, count=count)
     except Exception:
-        _undo_claim(call, repo, number, who, added_assignment=added_assignment, added_label=added_label)
-        call("-X", "POST", path + "/comments",
-             body="@%s we could not check the open claim limit just now, so this claim was not kept. Please try `/claim` again." % who)
+        rollback_note = ""
+        try:
+            removed = _undo_claim(call, repo, number, who, added_assignment=added_assignment, added_label=added_label)
+        except LabelCleanupError:
+            removed = "assignment"
+            rollback_note = " The assignment was removed, but the `claimed` label could not be cleaned up."
+        except Exception:
+            removed = None
+        try:
+            if removed is None:
+                body = ("@%s we could not check the open claim limit just now, and this claim could not be released automatically. "
+                        "Please `/release` this issue." % who)
+            else:
+                body = ("@%s we could not check the open claim limit just now, so this claim was not kept. "
+                        "Please try `/claim` again.%s" % (who, rollback_note))
+            call("-X", "POST", path + "/comments", body=body)
+        except Exception:
+            pass
         raise
 
     if after > LIMIT:
-        _undo_claim(call, repo, number, who, added_assignment=added_assignment, added_label=added_label)
+        try:
+            _undo_claim(call, repo, number, who, added_assignment=added_assignment, added_label=added_label)
+        except LabelCleanupError:
+            try:
+                call("-X", "POST", path + "/comments",
+                     body=("@%s this claim is over the limit of %d. The assignment was removed, but the `claimed` label "
+                           "could not be cleaned up automatically. Please `/release` this issue if needed.") % (who, LIMIT))
+            except Exception:
+                pass
+            raise
+        except Exception:
+            try:
+                call("-X", "POST", path + "/comments",
+                     body=("@%s this claim is over the limit of %d, but releasing it automatically failed. "
+                           "Please `/release` this issue so others can claim it.") % (who, LIMIT))
+            except Exception:
+                pass
+            raise
         call("-X", "POST", path + "/comments",
              body=("@%s this claim was released to keep you within the limit of %d. "
                    "You can `/release` one and `/claim` again whenever you like.") % (who, LIMIT))
