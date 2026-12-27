@@ -21,7 +21,7 @@
 //!   result is the answer, `{"ok": …}` or `{"err": …}`; 409 if COUNT is not
 //!   what arrived, 404 for an unknown id. A body that panics answers 500.
 //!
-//! The properties it keeps, tested in `tests.rs`: the bytes arrive intact
+//! The properties it keeps, tested in `tests.rt`: the bytes arrive intact
 //! and in order, however long the file, with at most a few parts held at
 //! once (one in the request, one waiting, one being read); progress counts
 //! up to the length, once a part; a part at the wrong offset is refused and

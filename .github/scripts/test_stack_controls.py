@@ -317,7 +317,7 @@ class RunPassesTheChangedFolder(unittest.TestCase):
             (Path(work) / "ui" / "src").mkdir(parents=True)
             (Path(work) / "ui" / "src" / "diff.rs").write_text("let a = 1;")
             module.output_of = fake_output
-            module.run(("ui-server", "ui/src/diff.rs", "a = 1", "a = 2", "a_test"), work, "/clean", "/package")
+            module.run(("ui-server", "ui/src/diff.rt", "a = 1", "a = 2", "a_test"), work, "/clean", "/package")
             self.assertEqual(Path(work, "ui", "src", "diff.rs").read_text(), "let a = 1;")
         self.assertEqual(seen["command"], [os.path.join(work, "rattle.sh"), "/package", "ui-server"])
         self.assertEqual(seen["env"]["STACK_DIRTY"], "ui")
@@ -507,7 +507,7 @@ class Sources(unittest.TestCase):
         self.assertEqual(self.skipping(STACK), [])
         with tempfile.TemporaryDirectory() as work:
             Path(work, "notes/src").mkdir(parents=True)
-            Path(work, "notes/src/tests.rs").write_text(
+            Path(work, "notes/src/tests.rt").write_text(
                 '#[test]\nfn a_page() {\n    if Command::new("curl").output().is_err() {\n'
                 '        eprintln!("skipped: no curl");\n        return;\n    }\n}\n')
             self.assertEqual(self.skipping(Path(work)), ["notes: a_page"])

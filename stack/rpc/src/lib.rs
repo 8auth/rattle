@@ -19,14 +19,14 @@
 //! sign-in check before the body: the check's refusal is the answer, and
 //! the body never runs; its user reaches the body as `cx.user::<U>()`.
 //! A function declared with [`stream_fn!`] answers with a stream of
-//! events instead (`stream.rs`), read on the client as a `Subscription`
+//! events instead (`stream.rt`), read on the client as a `Subscription`
 //! that reconnects where it left off. One declared with [`form_fn!`]
-//! takes a posted form, with files (`form.rs`), from a page with or
+//! takes a posted form, with files (`form.rt`), from a page with or
 //! without a script. One declared with [`socket_fn!`] is a WebSocket
-//! (`socket.rs`) that both sides send typed messages over. One declared
+//! (`socket.rt`) that both sides send typed messages over. One declared
 //! with [`upload_fn!`] reads a body of any size as it arrives, a part at
 //! a time (`upload.rs`); one declared with [`download_fn!`] answers with
-//! bytes of any size, sent as they are made (`download.rs`).
+//! bytes of any size, sent as they are made (`download.rt`).
 //! Anything else (an unknown name, arguments of the wrong shape, a
 //! panic, a dead connection) is a transport problem, never one of the
 //! function's errors.
@@ -34,7 +34,7 @@
 //! Never absorbs: sockets (`server` and `client`) and the meaning of a
 //! value (`json::Value` is the one model every format carries).
 //!
-//! The properties it keeps, tested in `tests.rs`: a call returns what the
+//! The properties it keeps, tested in `tests.rt`: a call returns what the
 //! body returned, the same in every format; a body's `Err` comes back as
 //! `Error::Failed` with its typed value; a body of the wrong content type
 //! gets 415, a body that does not decode or arguments of the wrong count
@@ -243,7 +243,7 @@ impl Route {
     }
 
     /// A form function: `run` gets the fields and files of a form posted
-    /// as URL-encoded or multipart data (see `form.rs` for its answers).
+    /// as URL-encoded or multipart data (see `form.rt` for its answers).
     pub fn form(name: &'static str, run: impl Fn(&mut Context<'_>, Form) -> Outcome + Send + Sync + 'static) -> Route {
         Route { name, format: Format::Json, kind: Kind::Form(Box::new(run)), checks: Vec::new(), layers: Vec::new(), state: Default::default() }
     }

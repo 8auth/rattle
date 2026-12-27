@@ -16,8 +16,8 @@ CONTROLS = Path(__file__).resolve().parents[2] / "stack/controls.py"
 BUILT = {"http", "ui"}
 GOOD = ["antt/crates/antt/src/lib.rs", "antt/Cargo.toml", "rattle/tests/dialect/unions/src/main.rs",
         "rattle/compiler/driver/src/modules.rt", "rattle/bootstrap/image/Cargo.toml",
-        "stack/http/src/lib.rs", "stack/http/src/head.rt", "stack/http/src/read_head.rs",
-        "stack/ui-web/examples/counter.rs", "stack/crypto/aead/src/lib.rt", "stack/test.sh"]
+        "stack/http/src/lib.rt", "stack/http/src/head.rt", "stack/http/src/read_head.rt",
+        "stack/ui-web/examples/counter.rt", "stack/crypto/aead/src/lib.rt", "stack/test.sh"]
 
 
 def kinds(problems):
@@ -41,9 +41,9 @@ class State(unittest.TestCase):
         self.assertEqual(S.state_problems(GOOD + ["antt/crates/new/Cargo.toml", "antt/crates/new/src/lib.rs"], BUILT), [])
 
     def test_a_crate_that_rattle_would_never_build_is_refused(self):
-        for root in ("stack/orm/src/lib.rs", "stack/orm/src/main.rs"):
+        for root in ("stack/orm/src/lib.rt", "stack/orm/src/main.rs"):
             self.assertEqual(kinds(S.state_problems(GOOD + [root], BUILT)), ["crate-not-built"], root)
-        self.assertEqual(S.state_problems(GOOD + ["stack/orm/src/lib.rs"], BUILT | {"orm"}), [])
+        self.assertEqual(S.state_problems(GOOD + ["stack/orm/src/lib.rt"], BUILT | {"orm"}), [])
 
     def test_a_rust_file_that_nothing_builds_is_refused(self):
         self.assertEqual(kinds(S.state_problems(GOOD + ["stack/http/benches/speed.rs"], BUILT)), ["not-built"])
@@ -61,24 +61,24 @@ class State(unittest.TestCase):
 
 class Delta(unittest.TestCase):
     def test_one_more_test_hidden_from_rattle_is_refused(self):
-        old = S.hidden({"stack/ui/src/tests.rs": f"{S.HIDDEN}\nfn a() {{}}\n"})
-        more = S.hidden({"stack/ui/src/tests.rs": f"{S.HIDDEN}\nfn a() {{}}\n{S.HIDDEN}\nfn b() {{}}\n"})
+        old = S.hidden({"stack/ui/src/tests.rt": f"{S.HIDDEN}\nfn a() {{}}\n"})
+        more = S.hidden({"stack/ui/src/tests.rt": f"{S.HIDDEN}\nfn a() {{}}\n{S.HIDDEN}\nfn b() {{}}\n"})
         self.assertEqual(kinds(S.delta_problems([], [], old, more)), ["hidden-from-rattle"])
         self.assertEqual(S.delta_problems([], [], old, old), [])
         self.assertEqual(S.delta_problems([], [], more, old), [])
 
     def test_a_file_of_rattle_is_counted_like_one_of_rust(self):
-        self.assertEqual(S.hidden({"stack/ui/src/tests.rs": S.HIDDEN, "stack/ui/src/more.rt": S.HIDDEN,
+        self.assertEqual(S.hidden({"stack/ui/src/tests.rt": S.HIDDEN, "stack/ui/src/more.rt": S.HIDDEN,
                                    "stack/ui/README.md": S.HIDDEN}), {"ui": 2})
 
     def test_every_spelling_of_the_mark_is_counted(self):
         for line in (S.HIDDEN, '#[cfg(all(test, panic = "unwind"))]', '#[cfg(all(unix, panic = "unwind"), )]',
                      '#[cfg(panic="unwind")]', '#[cfg(all(\n    test,\n    panic = "unwind",\n))]', '#![cfg(panic = "unwind")]'):
-            self.assertEqual(S.hidden({"stack/ui/src/tests.rs": f"{line}\nfn a() {{}}\n"}), {"ui": 1}, line)
+            self.assertEqual(S.hidden({"stack/ui/src/tests.rt": f"{line}\nfn a() {{}}\n"}), {"ui": 1}, line)
         two = f"{S.HIDDEN} fn a() {{}} {S.HIDDEN} fn b() {{}}\n"
-        self.assertEqual(S.hidden({"stack/ui/src/tests.rs": two}), {"ui": 2})
+        self.assertEqual(S.hidden({"stack/ui/src/tests.rt": two}), {"ui": 2})
         for line in ('#[cfg(not(panic = "unwind"))]', "#[cfg(test)]", '#[cfg(test)]\nconst A: &str = "unwind";'):
-            self.assertEqual(S.hidden({"stack/ui/src/tests.rs": f"{line}\nfn a() {{}}\n"}), {"ui": 0}, line)
+            self.assertEqual(S.hidden({"stack/ui/src/tests.rt": f"{line}\nfn a() {{}}\n"}), {"ui": 0}, line)
 
     def test_controls_py_and_this_check_find_the_same_marks(self):
         spec = importlib.util.spec_from_file_location("stack_controls", CONTROLS)
@@ -92,9 +92,9 @@ class Delta(unittest.TestCase):
                 "".join(f"{name}=(\n)\n" for name in ("KNOWN_LIBRARY", "KNOWN_TESTS_DO_NOT_BUILD", "KNOWN_TEST_FAILS")))
             for line in (S.HIDDEN, '#[cfg(all(test, panic = "unwind"))]', '#[cfg(all(unix, panic = "unwind"))]'):
                 text = f"{line}\n#[test]\nfn a() {{}}\n"
-                (Path(folder) / "ui/src/tests.rs").write_text(text)
+                (Path(folder) / "ui/src/tests.rt").write_text(text)
                 self.assertEqual(controls.Waiting(folder).left_out("ui"), {"a"}, line)
-                self.assertEqual(S.hidden({"stack/ui/src/tests.rs": text}), {"ui": 1}, line)
+                self.assertEqual(S.hidden({"stack/ui/src/tests.rt": text}), {"ui": 1}, line)
 
     def test_the_marks_are_read_from_a_commit(self):
         before = os.getcwd()
@@ -115,12 +115,12 @@ class Delta(unittest.TestCase):
         self.assertEqual((sorted(files), S.hidden(found)), (sorted(texts), {"ui": 2}))
 
     def test_a_mark_that_moves_inside_its_crate_is_no_news(self):
-        old = S.hidden({"stack/ui/src/tests.rs": S.HIDDEN})
-        new = S.hidden({"stack/ui/src/tests/html.rs": S.HIDDEN})
+        old = S.hidden({"stack/ui/src/tests.rt": S.HIDDEN})
+        new = S.hidden({"stack/ui/src/tests/html.rt": S.HIDDEN})
         self.assertEqual(S.delta_problems([], [], old, new), [])
 
     def test_a_new_crate_may_not_start_with_a_hidden_test(self):
-        self.assertEqual(kinds(S.delta_problems([], [], {}, S.hidden({"stack/orm/src/tests.rs": S.HIDDEN}))),
+        self.assertEqual(kinds(S.delta_problems([], [], {}, S.hidden({"stack/orm/src/tests.rt": S.HIDDEN}))),
                          ["hidden-from-rattle"])
 
     def test_a_proved_file_renamed_to_rs_is_refused(self):

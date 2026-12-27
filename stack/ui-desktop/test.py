@@ -1,10 +1,10 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Open a real window with examples/check.rs on macOS, off the screen, and let its page check itself. Then ask
-for files with examples/dialog.rs: a stand-in for the user answers and cancels, and real panels are made, never seen,
-and cancelled. Then take pictures with examples/picture.rs and read them with Python's zlib and macOS's own image
-reader. Then let the host program examples/offscreen.rs draw an app into its own memory, and click and type in it.
-Last, run examples/server.rs as a server and as an app that calls it.
+"""Open a real window with examples/check.rt on macOS, off the screen, and let its page check itself. Then ask
+for files with examples/dialog.rt: a stand-in for the user answers and cancels, and real panels are made, never seen,
+and cancelled. Then take pictures with examples/picture.rt and read them with Python's zlib and macOS's own image
+reader. Then let the host program examples/offscreen.rt draw an app into its own memory, and click and type in it.
+Last, run examples/server.rt as a server and as an app that calls it.
 
     python3 -B stack/ui-desktop/test.py          # nothing appears
     python3 -B stack/ui-desktop/test.py --show   # the window comes up for a second
@@ -27,7 +27,7 @@ import programs  # noqa: E402
 # (folder, crate name), each built on the ones before it.
 CRATES = [("foreign", "foreign"), ("ui", "ui"), ("ui-state", "ui_state"), ("json", "json"), ("ui-web", "ui_web"),
           ("compress", "compress"), ("ui-desktop", "ui_desktop")]
-# What examples/server.rs needs besides, for `rpc`.
+# What examples/server.rt needs besides, for `rpc`.
 SERVER_CRATES = [("no-panic", "no_panic"), ("http", "http"), ("http2", "http2"), ("crypto", "crypto"), ("ws", "ws"),
                  ("runtime", "runtime"), ("server", "server"), ("tls", "tls"), ("x509", "x509"), ("client", "client"),
                  ("session", "session"), ("rpc", "rpc")]
@@ -36,8 +36,8 @@ SERVER_CRATES = [("no-panic", "no_panic"), ("http", "http"), ("http2", "http2"),
 def build(directory):
     crates = [folder for folder, _ in CRATES]
     examples = ("counter", "check", "native", "dialog", "picture", "offscreen", "window", "ticks")
-    built = programs.build(directory / "built", crates, {name: HERE / f"examples/{name}.rs" for name in examples}, system="macOS")
-    source = HERE / "examples/server.rs"
+    built = programs.build(directory / "built", crates, {name: HERE / f"examples/{name}.rt" for name in examples}, system="macOS")
+    source = HERE / "examples/server.rt"
     built |= programs.build(directory / "server", [*crates, *(folder for folder, _ in SERVER_CRATES)],
                             {"shop": source, "shop_server": (source, "--cfg", "rpc_server")}, system="macOS")
     for name, program in built.items():
