@@ -1,11 +1,11 @@
 # ui-charts
 
-Line, bar, pie, histogram, area, sparkline and time line charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram, area, sparkline, scatter and time line charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
 ```rust
-use ui_charts::{Chart, SparklineWords, Words};
+use ui_charts::{Chart, Scatter, SparklineWords, Words};
 
 let words = Words {
     number: &|number| format!("{number}"),
@@ -27,6 +27,10 @@ let sparkline = chart.sparkline(&words, &spark)?;
 let timed = Chart::new("temp", "Temperature", &["09:00", "10:00", "12:00"])
     .series("Room", &[Some(20.0), Some(21.0), Some(22.0)]);
 let timeline = timed.time_line(&[0, 3_600, 10_800], &words)?;
+let points = Scatter::new("hw", "Height and weight", "Height", "Weight")
+    .series("Team A", &[(Some(1.6), Some(60.0)), (Some(1.8), Some(80.0))])
+    .series("Team B", &[(Some(1.7), Some(70.0)), (None, Some(65.0))]);
+let scatter = points.scatter(&words)?;
 ```
 
 ## What it does
@@ -42,6 +46,7 @@ let timeline = timed.time_line(&[0, 3_600, 10_800], &words)?;
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
 | [`src/area.rs`](src/area.rs) | Filled areas under a line, down to zero; a missing value leaves a gap |
 | [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
+| [`src/scatter.rt`](src/scatter.rt) | Points at pairs of numbers; both axes are number scales, and series differ by mark |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
 
