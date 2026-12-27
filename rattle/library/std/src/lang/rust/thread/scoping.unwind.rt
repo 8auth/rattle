@@ -48,7 +48,7 @@ where
             if unsafe { (*counts).failed.load(Ordering::Relaxed) } != 0 {
                 // It may be of a type that can't be dropped.
                 intrinsics::forget(value);
-                panic!("a scoped thread panicked");
+                crate::panic!("a scoped thread panicked");
             }
             value
         }

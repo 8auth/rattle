@@ -114,6 +114,13 @@ const WHOLE: &[Case] = &[
     ("collect", || drop((0..9).map(made).collect::<Vec<_>>())),
     ("extend", || items(3).extend((0..9).map(made))),
     ("resize", || items(3).resize(9, item(1))),
+    ("retain", || {
+        items(9).retain(|it| {
+            turn();
+            it.key % 2 == 0
+        })
+    }),
+    ("dedup", || items(9).dedup()),
     ("make an array", || drop(std::array::from_fn::<Item, 5, _>(|at| made(at as u32)))),
     ("map an array", || drop([item(1), item(2), item(3)].map(|it| made(it.key)))),
     ("compare vectors", || assert!(items(9) == items(9))),
@@ -175,13 +182,6 @@ const WHOLE: &[Case] = &[
 const IN_PIECES: &[Case] = &[
     ("sort", || items(60).sort()),
     ("sort-unstable", || items(60).sort_unstable()),
-    ("retain", || {
-        items(9).retain(|it| {
-            turn();
-            it.key % 2 == 0
-        })
-    }),
-    ("dedup", || items(9).dedup()),
     ("heap", || {
         let mut heap: BinaryHeap<Item> = items(20).into_iter().collect();
         heap.push(item(30));
@@ -256,7 +256,7 @@ for level in --baseline ""; do
     "./$app" > output 2> errors || status=$?
     [[ $status == 0 ]] || { echo "$app: status $status"; cat output errors; exit 1; }
 
-    for case in sort sort-unstable retain dedup heap tree-retain tree-append table; do
+    for case in sort sort-unstable heap tree-retain tree-append table; do
         status=0
         "./$app" $case > output 2> errors || status=$?
         ((status > 128)) || { echo "$app: a panic in $case gives $status"; cat output errors; exit 1; }

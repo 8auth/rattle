@@ -26,3 +26,21 @@ pub fn catch_unwind<F: FnOnce() -> R + UnwindSafe, R>(f: F) -> Result<R, Box<dyn
         }
     }
 }
+
+/// From here on a panic of `core`'s or `alloc`'s own runs the hook and has a payload, as one of `std`'s does.
+pub(super) fn reach_core() {
+    core::panicking::ending::set_handler(panic_of_core);
+}
+
+/// Both texts are UTF-8, since the compiler or `core` wrote them.
+#[partial]
+#[unconfined]
+unsafe fn panic_of_core(text: *const u8, size: usize, place: *const u8, place_size: usize) {
+    let text = String::from(unsafe { str::from_utf8_unchecked(slice::from_raw_parts(text, size)) });
+    let location = Location {
+        text: LocationText::copied(unsafe { slice::from_raw_parts(place, place_size) }),
+        file: PhantomData,
+    };
+    report(&text, Some(text.as_str()), location);
+    crate::rt::resume(Box::new(text))
+}

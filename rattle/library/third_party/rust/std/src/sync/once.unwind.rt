@@ -122,7 +122,7 @@ impl Once {
 
 #[partial]
 fn refuse() -> ! {
-    panic!("Once instance has previously been poisoned")
+    crate::panic!("Once instance has previously been poisoned")
 }
 
 /// The call that runs its closure. When it is dropped, by a panic or not, the others hear how it ended.

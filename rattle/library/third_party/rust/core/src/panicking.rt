@@ -2,7 +2,7 @@
 
 //! How the library panics.
 
-pub(crate) mod ending;
+pub mod ending;
 
 use ending::abort_bytes_at;
 
