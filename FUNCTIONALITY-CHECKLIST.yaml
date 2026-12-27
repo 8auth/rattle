@@ -2587,7 +2587,7 @@ rows:
     issue: 1152
     origin: fork
     achieved_at: 2026-12-23
-    evidence: [rattle/library/std/src/env/changes.rt, rattle/tests/library/process/changed_variables.rs]
+    evidence: [rattle/library/std/src/env/changes.rt, rattle/tests/library/process/changed_variables.rt]
     test_file: rattle/tests/ffi/doubled_variables/src/main.rt
     test_name: "fn are_listed"
   - id: lib-ffi-strings
@@ -2833,7 +2833,7 @@ rows:
     rust: "std::os::unix::net"
     openrattle: "Yes"
     origin: upstream
-    evidence: [rattle/library/std/src/os/unix/net.rt, rattle/tests/library/net/unix_sockets.rs, .github/workflows/rattle-programs.yml]
+    evidence: [rattle/library/std/src/os/unix/net.rt, rattle/tests/library/net/unix_sockets.rt, .github/workflows/rattle-programs.yml]
     achieved_at: 2026-12-23
   - id: lib-fs-directories-metadata
     area: library

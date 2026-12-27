@@ -10,7 +10,7 @@ declare!(one);
 
 first! {
     {
-        #[path = "here.rs"]
+        #[path = "here.rt"]
         mod system;
     } else {
         #[path = "elsewhere.rs"]
@@ -18,7 +18,7 @@ first! {
     }
 }
 
-#[path = r"raw.rs"]
+#[path = r"raw.rt"]
 mod raw;
 
 fn main() {

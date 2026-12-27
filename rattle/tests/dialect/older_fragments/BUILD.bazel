@@ -6,10 +6,10 @@ load("//tests:defs.bzl", "program_test")
 [
     program_test(
         name = "fragments_" + edition,
-        srcs = ["main.rs"],
+        srcs = ["main.rt"],
         crate_edition = edition,
         output = edition + ".txt",
-        root = "main.rs",
+        root = "main.rt",
         deps = ["//library/std"],
     )
     for edition in ("2015", "2018", "2021", "2024")

@@ -6,10 +6,10 @@ load("//tests:defs.bzl", "program_test")
 [
     program_test(
         name = "closures_" + edition,
-        srcs = ["closures/main.rs"],
+        srcs = ["closures/main.rt"],
         crate_edition = edition,
         output = "closures/" + edition + ".txt",
-        root = "closures/main.rs",
+        root = "closures/main.rt",
         deps = ["//library/std"],
     )
     for edition in ("2015", "2018", "2021", "2024")
@@ -18,10 +18,10 @@ load("//tests:defs.bzl", "program_test")
 [
     program_test(
         name = "futures_" + edition,
-        srcs = ["futures/main.rs"],
+        srcs = ["futures/main.rt"],
         crate_edition = edition,
         output = "futures/" + edition + ".txt",
-        root = "futures/main.rs",
+        root = "futures/main.rt",
         deps = ["//library/std"],
     )
     for edition in ("2018", "2021", "2024")

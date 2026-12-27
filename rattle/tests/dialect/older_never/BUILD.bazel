@@ -6,12 +6,12 @@ load("//tests:defs.bzl", "program_test")
 [
     program_test(
         name = "never_" + edition,
-        srcs = ["main.rs"],
+        srcs = ["main.rt"],
         crate_edition = edition,
         output = edition + ".txt",
         # No proof is generated for `Any` at some of its types.
         proved = False,
-        root = "main.rs",
+        root = "main.rt",
         deps = ["//library/std"],
     )
     for edition in ("2018", "2021", "2024")
@@ -20,12 +20,12 @@ load("//tests:defs.bzl", "program_test")
 [
     program_test(
         name = "never_later_" + edition,
-        srcs = ["later/main.rs"],
+        srcs = ["later/main.rt"],
         crate_edition = edition,
         output = "later/" + edition + ".txt",
         # No proof is generated for `Any` at some of its types.
         proved = False,
-        root = "later/main.rs",
+        root = "later/main.rt",
         deps = ["//library/std"],
     )
     for edition in ("2018", "2021")
