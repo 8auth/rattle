@@ -122,6 +122,26 @@ class Verdict(unittest.TestCase):
         self.assertEqual(ci_ok.main(ask[:3] + ask[4:], lambda *_: [old, cut, green], rerun=again.append), 0)
         self.assertEqual(again, [])  # without --rerun nothing is started
 
+    def test_a_rerun_that_github_refused_is_asked_for_again(self):
+        """The run whose request failed stays red beside the newer one, so it must not count as judged."""
+        def of(suite, conclusion, number):
+            return {**check(conclusion, number=number, name="trusted-base"), "check_suite": {"id": suite}}
+        ask = ["a" * 40, "--check", "trusted-base", "--rerun", "--wait"]
+        old, green, asked = of(1, "failure", 1), of(2, "success", 2), []
+        def once_refused(run):
+            asked.append(run)
+            if len(asked) == 1:
+                raise OSError("HTTP 502")
+        got = ci_ok.main(ask, lambda *_: [of(1, "success", 3), green] if len(asked) > 1 else [old, green],
+                         lambda _: None, rerun=once_refused)
+        self.assertEqual((got, asked), (0, [old, old]))
+        asked.clear()
+        def refused(run):
+            asked.append(run)
+            raise OSError("HTTP 403")
+        self.assertEqual(ci_ok.main(ask, lambda *_: [old, green], lambda _: None, rerun=refused), 1)
+        self.assertEqual(len(asked), ci_ok.REFUSALS)
+
     def test_a_run_that_never_starts_is_started_again(self):
         """On 27 Dec 2026 GitHub failed to start a run, and the landing would have waited six hours for its check."""
         def of(suite, conclusion, number):
