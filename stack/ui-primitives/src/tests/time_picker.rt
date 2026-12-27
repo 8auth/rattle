@@ -1,3 +1,7 @@
+//! Tests for the time picker.
+
+#![dialect(Rust)]
+
 use super::{attr, nodes, with_role};
 use crate::time_picker::{Clock, Segment, Time, TimePicker, Words};
 use crate::Key;
