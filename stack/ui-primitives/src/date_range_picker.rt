@@ -132,6 +132,15 @@ impl DateRangePicker {
             }
             Some(first) => {
                 let (start, end) = if day < first { (day, first) } else { (first, day) };
+                // Recheck both endpoints against the current calendar rules:
+                // the rules may have changed while the first end was pending.
+                if self.calendar.is_disabled(start) || self.calendar.is_disabled(end) {
+                    self.start = self.old.0;
+                    self.end = self.old.1;
+                    self.pending = None;
+                    self.sync_calendar();
+                    return Reply::default();
+                }
                 if !self.allow_disabled_in_range {
                     let mut d = start;
                     while d <= end {
