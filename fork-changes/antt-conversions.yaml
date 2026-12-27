@@ -1,0 +1,9 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+files:
+  - {"path": "rattle/compiler/resolve/src/scope/bound/sharing.rt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
+  - {"path": "rattle/compiler/resolve/src/scope/object.rt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
+  - {"path": "rattle/compiler/resolve/proofs/Invariants/Scope/Bound/Sharing.antt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
+  - {"path": "rattle/compiler/resolve/proofs/Invariants/Scope/Object.antt", "change": "edited", "why": "A witness that a `dyn`'s bound gives has its associated types in scope (#2077)"}
+  - {"path": "rattle/library/core/src/lang/rust.rt", "change": "edited", "why": "`size_of_val` and `align_of_val` take a slice or text (#2077)"}
