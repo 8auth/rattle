@@ -282,10 +282,13 @@ fn a_cross_join_is_the_product() {
 fn a_cross_join_is_bounded_by_work_and_rows() {
     let mut t = Tables::new();
     run(&mut t, "CREATE TABLE a (x INTEGER)").unwrap();
-    let values: Vec<String> = (0..6000).map(|i| format!("({i})")).collect();
-    run(&mut t, &format!("INSERT INTO a VALUES {}", values.join(","))).unwrap();
-    // 36 million pairs: the product is refused before any is built.
-    refused(&mut t, "SELECT count(*) FROM a p CROSS JOIN a q", &MAX_JOIN_WORK.to_string());
+    run(&mut t, "CREATE TABLE b (x INTEGER)").unwrap();
+    let a: Vec<String> = (0..1001).map(|i| format!("({i})")).collect();
+    let b: Vec<String> = (0..1000).map(|i| format!("({i})")).collect();
+    run(&mut t, &format!("INSERT INTO a VALUES {}", a.join(","))).unwrap();
+    run(&mut t, &format!("INSERT INTO b VALUES {}", b.join(","))).unwrap();
+    // 1_001_000 pairs: the product is refused by the row limit.
+    refused(&mut t, "SELECT * FROM a CROSS JOIN b", &format!("{} rows at most", crate::join::MAX_JOIN_ROWS));
 }
 
 #[test]
