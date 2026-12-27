@@ -603,10 +603,26 @@ The READMEs of [`core`](../library/core/README.md) and [`std`](../library/std/RE
 - `unused_must_use`: a call `name(..);`, `self.name(..);` or `Self::name(..);` of the crate's own function that returns a `Result` or is `#[must_use]`. It is silent about any other method, and about functions of other crates.
 - `deprecated`: a use of the crate's own item, macro, variant or function of an `impl` that is `#[deprecated]`. It finds one that a path, an import, `self.name(..)` or `Self::name` leads to, but no field, no method of a trait or of another value, no function that isn't called right there, and nothing that a glob brings in or that another crate has. What is itself deprecated may use it.
 - `unfulfilled_lint_expectations`: an `#[expect(..)]` of `unused_variables` or `unused_mut` where there is surely no such thing. It is silent where the words leave a doubt: a name that two variables share, a `mut` variable with no `+=` or the like, a macro's call or an item in the function's body, and a constant. It is silent about each other lint, `dead_code` included.
+- `unreachable_code`: a statement or an expression after a `return`, `break` or `continue` in the same block. It knows no other way to never go on, such as a call of a function that returns `!`.
+- `unused_parens`: parentheses around the whole condition of an `if` or `while`, what a `match` or `for` goes over, and the value of a `return` or a `let`.
+- `non_camel_case_types`, `non_snake_case` and `non_upper_case_globals`: a name that isn't written as `LikeThis` for a type, trait or variant, `like_this` for a function, variable or module, or `LIKE_THIS` for a constant or static. It is silent about an item with `#[repr(C)]`, `#[no_mangle]` or `#[export_name]`, and about `extern` blocks.
+
+These have the names that Clippy gives them, with `clippy::` before each:
+
+- `eq_op`: an operator with the same thing on both sides, as in `a - a` or `a && a`. It is silent about calls, which may give two values, and about `a == a` and `a != a`, which a float may need.
+- `never_loop`: a loop that always leaves in its first turn.
+- `self_assignment`: `a = a;`.
+- `collapsible_if` and `collapsible_else_if`: an `if` with only another `if` in it, and an `else` with only an `if`. They are silent if a comment stands between the two.
+- `needless_bool`: an `if` that gives `true` one way and `false` the other.
+- `needless_return`: a `return` as the last thing that a function does.
+- `redundant_field_names`: `Point { x: x }`.
+- `redundant_static_lifetimes`: a `&'static` in the type of a constant or a static.
+- `unused_unit`: `-> ()` for a function.
+- `wildcard_in_or_patterns`: `3 | _` in a pattern.
 
 No other step warns. It only parses the crate, so it needs no `--interface`. A name counts as used if its word is anywhere else in the function, or in the crate for an item, even in a string, a contract or a macro's arguments. So it misses some unused things, such as a variable that another one with its name hides. A use in a `proofs/` file doesn't count.
 
-`#[allow(..)]`, `#[warn(..)]`, `#[deny(..)]` and `#[forbid(..)]` set these lints for an item, a statement or a parameter, and with `#![..]` for a file or a module and the files below it. They also take `unused`, for the first five, and `warnings`, for all. The step fails if it finds what a `deny` or a `forbid` is about. An `#[expect(..)]` is the same as an `allow`, except for that last lint. A lint of any other name is ignored.
+`#[allow(..)]`, `#[warn(..)]`, `#[deny(..)]` and `#[forbid(..)]` set these lints for an item, a statement or a parameter, and with `#![..]` for a file or a module and the files below it. They also take `unused`, for the lints whose names begin with it, `dead_code` and `unreachable_code`; `nonstandard_style`, for the three about names; `clippy::correctness` for the first three of Clippy's, `clippy::complexity` for `needless_bool` and `wildcard_in_or_patterns`, `clippy::style` for the rest and `clippy::all` for all of them; and `warnings`, for every lint. The step fails if it finds what a `deny` or a `forbid` is about. An `#[expect(..)]` is the same as an `allow`, except for that last lint. A lint of any other name is ignored.
 
 ## What is missing
 
