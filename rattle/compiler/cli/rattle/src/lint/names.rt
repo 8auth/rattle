@@ -47,16 +47,19 @@ pub fn add_names(page: &Page<'_>, entry: Entry<'_>, findings: &mut Vec<Finding>)
 }
 
 /// Those of a function's variables. One that an item shares may be that constant in a pattern.
+/// `definite` has the typed parameter bindings, warned about whatever their first character is.
 #[never_panics]
 pub fn add_variable_names(
     page: &Page<'_>,
     bound: &[Span],
+    definite: &[Span],
     items: &CrateItems<'_>,
     findings: &mut Vec<Finding>,
 ) {
     for &span in bound {
         if let Some(name) = page.text.get(start_of(span)..end_of(span))
-            && name.starts_with(|it: char| it.is_ascii_lowercase())
+            && (name.starts_with(|it: char| it.is_ascii_lowercase())
+                || definite.contains(&span))
             && items.named(bare(name)).is_empty()
             && page.has_at(bare(name), start_of(span))
         {

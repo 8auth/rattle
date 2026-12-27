@@ -101,8 +101,8 @@ pub fn run(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
                 continue;
             }
             let body = read_body(page, function, &mut scratch)?;
-            let bound = bound_by(function, body.as_ref(), &mut doubts);
-            add_variable_names(page, &bound, &items, &mut findings);
+            let (bound, definite) = bound_by(function, body.as_ref(), &mut doubts);
+            add_variable_names(page, &bound, &definite, &items, &mut findings);
             if let Some(tokens) = Tokens::within(page.text, start_of(span), end_of(span)) {
                 add_unused_variables(page, entry.item, &bound, &mut findings);
                 add_doubtful_variables(&bound, &tokens, &items, &mut doubts);
@@ -325,22 +325,34 @@ fn is_test(item: Item<'_>) -> bool {
 }
 
 /// Where each name is that it binds: its parameters', and those of each pattern in its body.
+/// The second list holds the parameter bindings whose name is not likely a constant or variant pattern.
 #[never_panics]
 fn bound_by(
     function: Function<'_>,
     body: Option<&(u32, Body<'_>)>,
     doubts: &mut Vec<Doubt>,
-) -> Vec<Span> {
+) -> (Vec<Span>, Vec<Span>) {
     let Some((start, body)) = body else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let mut names = Vec::new();
+    let mut definite = Vec::new();
     let parameters = function.parameters();
     for index in 0..parameters.len() {
-        if let Some(Parameter::Pattern { pattern, .. }) = parameters.get(index) {
+        if let Some(Parameter::Pattern { pattern, ty }) = parameters.get(index) {
             match pattern.kind() {
-                PatternKind::Path(path) => names.extend(path.as_ident().map(|it| it.span())),
-                PatternKind::Binding { name, .. } => names.push(name.span()),
+                PatternKind::Path(path) => {
+                    if let Some(name) = path.as_ident() {
+                        names.push(name.span());
+                        if ty.is_some() {
+                            definite.push(name.span());
+                        }
+                    }
+                }
+                PatternKind::Binding { name, .. } => {
+                    names.push(name.span());
+                    definite.push(name.span());
+                }
                 PatternKind::Wildcard => {}
                 _ => doubts.push((Lint::UnusedVariables, start_of(pattern.span()))),
             }
@@ -349,7 +361,7 @@ fn bound_by(
     for it in bound_in(body.root()) {
         names.push(Span::new(start.saturating_add(it.start()), it.len()));
     }
-    names
+    (names, definite)
 }
 
 #[never_panics]

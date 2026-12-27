@@ -685,6 +685,17 @@ pub fn once(all: &[u32]) -> u32 {
 pub fn nothing() -> () {}
 pub const NAME: &'static str = "a";
 pub static OTHER: &'static [u32] = &[1];
+pub fn after_item() -> u32 {
+    return 1;
+    fn helper() {}
+    ;
+    drop(1);
+}
+pub fn after_item_only() -> u32 {
+    return 2;
+    fn helper() {}
+    ;
+}
 END
     finds $file \
         "$file:4:5 warning: unreachable statement [unreachable_code]" \
@@ -709,7 +720,8 @@ END
         "$file:29:5 warning: this loop never gets to a second turn [clippy::never_loop]" \
         "$file:31:21 warning: a function gives \`()\` without saying so [clippy::unused_unit]" \
         "$file:32:18 warning: a reference in a constant's type is \`'static\` anyway [clippy::redundant_static_lifetimes]" \
-        "$file:33:20 warning: a reference in a static's type is \`'static\` anyway [clippy::redundant_static_lifetimes]"
+        "$file:33:20 warning: a reference in a static's type is \`'static\` anyway [clippy::redundant_static_lifetimes]" \
+        "$file:38:5 warning: unreachable statement [unreachable_code]"
 
     cat > names$file <<'END'
 pub struct point_a;
@@ -720,6 +732,7 @@ pub fn makeIt(someValue: u32) -> u32 { let otherValue = someValue; otherValue }
 pub const limit: u32 = 1;
 pub static Place: u32 = 2;
 pub mod Inner { }
+pub fn OtherName(SomeValue: u32, _someValue: u32) -> u32 { SomeValue + _someValue }
 END
     finds names$file \
         "names$file:1:12 warning: type \`point_a\` should have a name \`LikeThis\` [non_camel_case_types]" \
@@ -732,7 +745,10 @@ END
         "names$file:5:44 warning: variable \`otherValue\` should have a name \`like_this\` [non_snake_case]" \
         "names$file:6:11 warning: constant \`limit\` should have a name \`LIKE_THIS\` [non_upper_case_globals]" \
         "names$file:7:12 warning: static \`Place\` should have a name \`LIKE_THIS\` [non_upper_case_globals]" \
-        "names$file:8:9 warning: module \`Inner\` should have a name \`like_this\` [non_snake_case]"
+        "names$file:8:9 warning: module \`Inner\` should have a name \`like_this\` [non_snake_case]" \
+        "names$file:9:8 warning: function \`OtherName\` should have a name \`like_this\` [non_snake_case]" \
+        "names$file:9:18 warning: variable \`SomeValue\` should have a name \`like_this\` [non_snake_case]" \
+        "names$file:9:34 warning: variable \`_someValue\` should have a name \`like_this\` [non_snake_case]"
 
     # None of these may be warned about.
     cat > fine$file <<'END'
@@ -801,6 +817,18 @@ pub fn loops(all: &[u32]) -> u32 {
     let unit: fn() = || ();
     unit();
     3
+}
+macro_rules! next_turn { () => { continue; } }
+pub fn opaque_loop() {
+    loop {
+        next_turn!();
+        break;
+    }
+}
+pub struct Named;
+pub const LIMIT: u32 = 3;
+pub fn pattern_names(Named: Named, LIMIT: u32) {
+    drop((Named, LIMIT));
 }
 END
     finds fine$file

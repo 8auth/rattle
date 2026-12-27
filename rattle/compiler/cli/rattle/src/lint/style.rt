@@ -7,7 +7,7 @@
 use super::Finding;
 use super::levels::Lint;
 use super::page::{Page, start_of};
-use super::tokens::{Tokens, is_name};
+use super::tokens::{Tokens, is_name, only_reads};
 use base::Span;
 use syntax::{AnyNode, Form};
 
@@ -97,33 +97,41 @@ impl Style<'_, '_> {
     #[never_panics]
     fn unreachable_code(&self, block: AnyNode<'_>, findings: &mut Vec<Finding>) {
         let statements = block.children();
+        let mut after_exit = false;
         for index in 0..statements.len() {
             let Some(statement) = statements.get(index) else {
                 continue;
             };
-            let Some(next) = statements.get(index.saturating_add(1)) else {
-                continue;
-            };
-            if !leaves(statement) {
+            if !after_exit {
+                after_exit = leaves(statement);
                 continue;
             }
             // An item is there wherever it stands, a proof never runs, and a lone `;` does nothing.
-            let is_lone = next.form() == Form::Statement
-                && next.children().get(0).is_some_and(|it| {
-                    it.form() == Form::GhostMacro
-                        || (it.form() == Form::Tuple
-                            && self.tokens.text(self.first_token(it)) == ";")
-                });
-            if !is_lone && !matches!(next.form(), Form::ItemStatement | Form::GhostMacro) {
-                let what = if matches!(next.form(), Form::Statement | Form::LetStatement) {
-                    "unreachable statement"
-                } else {
-                    "unreachable expression"
-                };
-                self.add(Lint::UnreachableCode, self.span_of(next), what, findings);
+            if self.is_no_code(statement) {
+                continue;
             }
+            let what = if matches!(statement.form(), Form::Statement | Form::LetStatement) {
+                "unreachable statement"
+            } else {
+                "unreachable expression"
+            };
+            self.add(Lint::UnreachableCode, self.span_of(statement), what, findings);
             return;
         }
+    }
+
+    /// An item, a proof macro or a lone `;`: what stands after an exit without being code that runs.
+    #[never_panics]
+    fn is_no_code(&self, statement: AnyNode<'_>) -> bool {
+        if matches!(statement.form(), Form::ItemStatement | Form::GhostMacro) {
+            return true;
+        }
+        statement.form() == Form::Statement
+            && statement.children().get(0).is_some_and(|it| {
+                it.form() == Form::GhostMacro
+                    || (it.form() == Form::Tuple
+                        && self.tokens.text(self.first_token(it)) == ";")
+            })
     }
 
     /// The `return` at the end of the function's own block.
@@ -321,6 +329,10 @@ impl Style<'_, '_> {
         if (first..end).any(|at| self.tokens.text(at) == "continue") {
             return;
         }
+        // An opaque macro call can also skip a turn, so leave the loop unclassified.
+        if self.has_opaque_macro(body) {
+            return;
+        }
         let statements = body.children();
         for index in 0..statements.len() {
             let Some(statement) = statements.get(index) else {
@@ -338,6 +350,24 @@ impl Style<'_, '_> {
                 return;
             }
         }
+    }
+
+    /// Whether an opaque macro call is anywhere in it. A macro that only reads its arguments cannot skip a turn.
+    #[never_panics]
+    fn has_opaque_macro(&self, root: AnyNode<'_>) -> bool {
+        let mut pending = vec![root];
+        while let Some(node) = pending.pop() {
+            if node.form() == Form::Macro
+                && !only_reads(self.tokens.text(self.first_token(node)))
+            {
+                return true;
+            }
+            let children = node.children();
+            for index in 0..children.len() {
+                pending.extend(children.get(index));
+            }
+        }
+        false
     }
 
     #[never_panics]
