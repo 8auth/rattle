@@ -63,7 +63,7 @@ REASONS = {
     "list": "it removes or rewrites an entry of a shared list (MISTAKES.yaml, NAMING.yaml), which may be what guards a rule",
     "unproved": "it changes proved Rattle code, and the bot can't see a proof run of this commit: a maintainer lands it after that run",
     "axiom": "it adds an axiom, an unproved escape or a `sorry`",
-    "unsafe": "it adds or removes a line of Rust with `unsafe` in it, a symbol's name, or a file taken in as code",
+    "unsafe": "it adds or removes a line of Rust or Rattle with `unsafe` in it, a symbol's name, or a file taken in as code",
     "ci": "its checks have not all finished and passed yet",
     "untested": "it changes antt code, and ci-ok does not run its tests: the full landing gate must pass first",
     "too-new": "its latest commit is newer than the waiting period",
@@ -114,7 +114,7 @@ OPAQUE = re.compile(r"[A-Za-z0-9+/=_-]{120,}")
 PATH_PART = re.compile(r"[A-Za-z_-]{0,40}\d{0,4}")
 AXIOM = re.compile(r"^\s*(pub\s+)?axiom\b|\"axioms\"|--unproved|\bsorry\b")
 # A crate that forbids unsafe code still takes the unsafe code that a macro of
-# another crate expands to, so a person reads every such line of Rust, also in
+# another crate expands to, so a person reads every such line of Rust and Rattle, also in
 # a comment, and also a removed one (a crate that no longer forbids it). A file
 # taken in by `include!` or `#[path]` is Rust whatever its name says.
 UNSAFE = re.compile(r"\bunsafe(_code)?\b|\b(no_mangle|export_name|link_section)\b|\binclude\s*!|\bpath\s*=(?!=)")
@@ -602,7 +602,7 @@ def file_reasons(f, ctx):
             out.add("axiom")
     if path in SHARED_LISTS and removed_lines(f):
         out.add("list")
-    if path.endswith(".rs") and any(UNSAFE.search(line) for line in added_lines(f) + removed_lines(f)):
+    if path.endswith((".rs", ".rt")) and any(UNSAFE.search(line) for line in added_lines(f) + removed_lines(f)):
         out.add("unsafe")
     return out
 
