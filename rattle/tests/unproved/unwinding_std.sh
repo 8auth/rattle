@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Checks that a panic unwinds in a build with `--panic unwind`: each function drops what it holds, and `catch_unwind` or
-# the end of `main` or of a thread stops it. Whoever joins that thread, or takes a lock that it held, hears of it. This
-# builds the standard library from its sources and runs the program, so it needs a sandbox.
+# the end of `main` or of a thread stops it. Whoever joins that thread, or takes a lock that it held, hears of it, and
+# what a closure was to make once is still to be made. This builds the standard library from its sources and runs the
+# program, so it needs a sandbox.
 set -euo pipefail
 
 rattle=$(realpath -s "$RATTLE")
@@ -19,7 +20,7 @@ cat > app.rt << 'END'
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, TryLockError};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, Once, OnceLock, PoisonError, RwLock, TryLockError};
 use std::thread;
 
 /// Writes its letter when it is dropped.
@@ -289,6 +290,58 @@ fn lock_steps() -> u8 {
     0
 }
 
+fn once_steps() -> u8 {
+    let once = Once::new();
+    if caught(|| once.call_once(|| { fails("once"); })) != Err(String::from("failed: once")) || once.is_completed() {
+        return 51;
+    }
+    let mut ran = false;
+    if caught(|| once.call_once(|| ran = true)).is_ok() || ran || caught(|| once.wait()).is_ok() {
+        return 52;
+    }
+    let mut poisoned = false;
+    once.call_once_force(|state| poisoned = state.is_poisoned());
+    if !poisoned || !once.is_completed() {
+        return 53;
+    }
+    once.call_once(|| { fails("not run"); });
+    once.wait();
+
+    let cell = OnceLock::new();
+    if caught(|| *cell.get_or_init(|| fails("cell").len())).is_ok() || cell.get().is_some() {
+        return 54;
+    }
+    if *cell.get_or_init(|| 7) != 7 || cell.set(8) != Err(8) || cell.get() != Some(&7) {
+        return 55;
+    }
+
+    let lazy: LazyLock<usize, _> = LazyLock::new(|| fails("lazy").len());
+    if caught(|| *lazy) != Err(String::from("failed: lazy")) || caught(|| *lazy).is_ok() {
+        return 56;
+    }
+
+    // Who waits for a closure that panics runs its own.
+    let shared = Arc::new((OnceLock::new(), AtomicUsize::new(0)));
+    let copy = shared.clone();
+    let first = thread::spawn(move || {
+        copy.0.get_or_init(|| {
+            copy.1.store(1, Ordering::SeqCst);
+            thread::sleep(std::time::Duration::from_millis(200));
+            fails("while another waits").len()
+        });
+    });
+    while shared.1.load(Ordering::SeqCst) == 0 {
+        thread::yield_now();
+    }
+    if *shared.0.get_or_init(|| 9) != 9 {
+        return 57;
+    }
+    if first.join().is_ok() {
+        return 58;
+    }
+    0
+}
+
 struct Says(&'static str);
 
 impl Drop for Says {
@@ -322,7 +375,7 @@ fn main() -> std::process::ExitCode {
             let _ = caught(|| for_c());
         }
         _ => {
-            let wrong = [steps(), thread_steps(), lock_steps()];
+            let wrong = [steps(), thread_steps(), lock_steps(), once_steps()];
             return std::process::ExitCode::from(wrong.into_iter().find(|step| *step != 0).unwrap_or(0));
         }
     }

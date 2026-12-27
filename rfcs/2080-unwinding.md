@@ -39,6 +39,7 @@ match answer {
 | `resume_unwind`, `panic_any` | End the process | Unwind with that payload; `resume_unwind` doesn't run the hook |
 | `JoinHandle::join` | Always `Ok` | `Err(payload)` if the thread panicked |
 | A `Mutex` whose holder panicked | Can't be seen | Poisoned |
+| A `Once` whose closure panicked | Can't be seen | Poisoned |
 | `thread::panicking()` | `false` | `true` in a destructor that a panic runs |
 | `cfg!(panic = "unwind")` | `false` | `true` |
 | A panic at the top of `main` | Status 132 | Status 101, after the destructors |
