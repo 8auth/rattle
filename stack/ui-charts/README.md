@@ -1,6 +1,6 @@
 # ui-charts
 
-Line, bar, pie, histogram, area, sparkline, scatter, log-line and heat map charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram, area, sparkline, scatter, log-line, time line and heat map charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
@@ -31,6 +31,9 @@ let scatter = points.scatter(&words)?;
 let growth = Chart::new("growth", "Growth", &["Jan", "Feb", "Mar"])
     .series("Users", &[Some(10.0), Some(100.0), Some(1_000.0)]);
 let log_lines = growth.log_line(&words)?;
+let timed = Chart::new("temp", "Temperature", &["09:00", "10:00", "12:00"])
+    .series("Users", &[Some(10.0), Some(100.0), Some(1_000.0)]);
+let timeline = timed.time_line(&[0, 3_600, 10_800], &words)?;
 let heat = chart.heatmap(&words)?;
 ```
 
@@ -48,6 +51,7 @@ let heat = chart.heatmap(&words)?;
 | [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
 | [`src/scatter.rt`](src/scatter.rt) | Points at pairs of numbers; both axes are number scales, and series differ by mark |
 | [`src/log_line.rt`](src/log_line.rt) | Lines on a logarithmic scale; marks at powers of ten, zero and negative numbers give a clear error |
+| [`src/time.rt`](src/time.rt) | Lines placed by their time; marks at round minutes, hours, days, months or years |
 | [`src/heatmap.rt`](src/heatmap.rt) | A grid of shaded cells, one for each series and label; a missing value is left clear |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
