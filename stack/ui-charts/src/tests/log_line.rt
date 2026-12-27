@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::{attrs, months, texts, words};
 use crate::Chart;
 

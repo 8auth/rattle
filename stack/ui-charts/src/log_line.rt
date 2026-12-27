@@ -3,6 +3,8 @@
 //! across it. Marks land at powers of ten, and between them when the range is
 //! small.
 
+#![dialect(Rust)]
+
 use crate::draw::{line, mark, num, series, Plot, Swatch};
 use crate::scale::Scale;
 use crate::{Chart, Words};
