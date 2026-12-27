@@ -56,6 +56,8 @@ BEFORE_THE_BAN = (
 )
 HIDDEN = '#[cfg(panic = "unwind")]'
 ROOTS = ("src/lib.rs", "src/main.rs", "src/lib.rt", "src/main.rt")
+# Built and proved by crypto-proofs.yml instead of stack/rattle.sh.
+PROVED_ALONE = ("db-proofs",)
 
 
 def crates(test_sh):
@@ -87,7 +89,7 @@ def state_problems(files, built):
         if crate is None:
             continue
         rest = f.split("/", 2)[2]
-        if rest in ROOTS and crate not in built:
+        if rest in ROOTS and crate not in built and crate not in PROVED_ALONE:
             out.append(f"crate-not-built: {f}: stack/{crate} is not in CRATES of stack/test.sh, so the "
                        "Rattle compiler (stack/rattle.sh) would not build it. Add its line there")
         if f.endswith(".rs") and name != "build.rs" and not rest.startswith("src/") and not f.startswith(WAITING):

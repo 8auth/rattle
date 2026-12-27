@@ -76,6 +76,10 @@ class Delta(unittest.TestCase):
 
 
 class Ban(unittest.TestCase):
+    def test_a_crate_whose_root_is_rattle_has_to_be_built_too(self):
+        self.assertEqual(kinds(S.state_problems(["stack/new/src/lib.rt"], set())), ["crate-not-built"])
+        self.assertEqual(S.state_problems(["stack/db-proofs/src/lib.rt"], set()), [])
+
     def test_no_new_rust_file_comes_in(self):
         for f in ("stack/http/src/new.rs", "rattle/tests/dialect/new/src/main.rs", "antt/crates/antt/src/new.rs",
                   "stack/ui-web/examples/new.rs", "antt/crates/new/Cargo.toml"):
