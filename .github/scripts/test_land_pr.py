@@ -14,6 +14,7 @@ MAINTAINER = ROOT / "tools/maintainer"
 LAND = MAINTAINER / "land-pr.sh"
 sys.path.insert(0, str(MAINTAINER))
 import ci_ok  # noqa: E402
+import why_red  # noqa: E402
 from test_tree_checks import with_one_check  # noqa: E402
 
 
@@ -104,6 +105,23 @@ class Verdict(unittest.TestCase):
         self.assertEqual(ci_ok.main(["a" * 40, "--wait"], lambda *_: [check("failure")], rerun=again.append), 1)
         self.assertEqual(len(again), 1)
 
+    def test_an_old_red_run_beside_a_green_one_judges_again(self):
+        """GitHub counts the last run of every check suite, so one from before the approval refused the merge (HTTP 405)."""
+        def of(suite, conclusion, number, status="completed"):
+            return {**check(conclusion, status, number, name="trusted-base"), "check_suite": {"id": suite}}
+        ask = ["a" * 40, "--check", "trusted-base", "--rerun", "--wait"]
+        for end, code in (("success", 0), ("failure", 1)):
+            old, cut, green = of(1, "failure", 1), of(2, "cancelled", 2), of(3, "success", 3)
+            answers = [[old, cut, green], [of(1, None, 4, "queued"), cut, green], [of(1, "success", 4), cut, green],
+                       [of(1, "success", 4), of(2, None, 5, "queued"), green], [of(1, "success", 4), of(2, end, 5), green]]
+            again = []
+            got = ci_ok.main(ask, lambda *_: answers.pop(0) if answers else self.fail("it asks for ever"), lambda _: None,
+                             rerun=again.append)
+            self.assertEqual((got, again), (code, [old, cut]), end)
+        again = []
+        self.assertEqual(ci_ok.main(ask[:3] + ask[4:], lambda *_: [old, cut, green], rerun=again.append), 0)
+        self.assertEqual(again, [])  # without --rerun nothing is started
+
     def test_an_answer_github_did_not_give_is_no_pass(self):
         def down(*_):
             raise OSError("no network")
@@ -123,6 +141,9 @@ case "$*" in
   *actions/jobs/*/rerun*) : > "$GH_LOG.again" ;;
   *actions/runs[?]head_sha*) echo '[{"workflow_runs": '"${RUNS:-[]}"'}]' ;;
   *actions/runs/5/jobs*) echo '[{"jobs": [{"name": "programs", "status": "completed", "conclusion": "failure", "steps": [1], "html_url": "u"}]}]' ;;
+  *annotations*) echo '[[{"annotation_level": "failure", "message": "Process completed with exit code 1."},
+    {"annotation_level": "failure", "message": "The box is   not ticked."}]]' ;;
+  *--slurp*check-runs*) echo '[{"check_runs": [{"id": 9, "name": "ci-ok", "conclusion": "failure", "app": {"id": 15368}}]}]' ;;
   *check-runs*) sha=${2#*commits/}; sha=${sha%%/*}; name=${2#*check_name=}; name=${name%%&*}
     case "$GREEN" in *"$sha"*|all) end=success ;; *) end=failure ;; esac
     [ "$name" = trusted-base ] && end=${TRUSTED:-success}
@@ -156,7 +177,8 @@ class Landing(unittest.TestCase):
         for name in re.findall(r"\.github/scripts/(\w+\.py)", LAND.read_text()):
             self.put(f".github/scripts/{name}", "")
         self.put("tools/maintainer/land-pr.sh", LAND.read_text())
-        shutil.copy2(MAINTAINER / "ci_ok.py", self.work / "tools/maintainer/ci_ok.py")
+        for name in ("ci_ok.py", "why_red.py"):
+            shutil.copy2(MAINTAINER / name, self.work / "tools/maintainer" / name)
         for name in ("keep_both.py", "review_hold.py", "red_runs.py"):
             shutil.copy2(MAINTAINER.parents[1] / ".github/scripts" / name, self.work / ".github/scripts" / name)
         self.put("MAINTAINERS", "Core maintainers: @Ann @Bo\n")
@@ -206,6 +228,23 @@ class Landing(unittest.TestCase):
         self.assertEqual(out.returncode, 1, out.stderr)
         self.assertIn("is not merged", out.stderr)
         self.assertEqual(self.git("branch", "--list", "land-*"), "")
+
+    def test_a_refused_landing_ends_with_the_reason(self):
+        """Approved pull requests waited for a day behind "have not all passed"; only the check's log said why."""
+        out, _ = self.land(green="none")
+        self.assertIn("is not green: ci-ok: The box is not ticked.", out.stderr.splitlines()[-1])
+
+    def test_only_the_newest_run_of_a_check_gives_a_reason(self):
+        runs = [check("failure", number=1), check("success", number=2), check("failure", number=3, name="trusted-base"),
+                check("failure", number=4, name="other", app=1)]
+        notes = {3: [{"annotation_level": "warning", "message": "slow"},
+                     {"annotation_level": "failure", "message": why_red.SAYS_NOTHING + " 1."}]}
+        ask = lambda path: [{"check_runs": runs}] if path.startswith("commits/") else [notes[int(path.split("/")[1])]]
+        self.assertEqual(why_red.line("0" * 40, ask), "trusted-base")
+        notes[3][1]["message"] = "Tick the box."
+        runs.append(check("failure", number=3, name="box"))
+        self.assertEqual(why_red.line("0" * 40, ask), "box, trusted-base: Tick the box.")
+        self.assertEqual(why_red.reason([{"annotation_level": "failure", "message": "x" * 999}]), "x" * 237 + "...")
 
     def test_a_red_run_of_another_workflow_stops_the_landing(self):
         """#1652 and #1645 landed while programs and proofs beside ci-ok were red."""
