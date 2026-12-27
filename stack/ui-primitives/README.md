@@ -38,7 +38,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/resizable_panels.rs`](src/resizable_panels.rs) | Panels with dividers moved by dragging or the arrow keys, never below each panel's smallest size; another window size shares the room as before |
 | [`src/carousel.rs`](src/carousel.rs) | Slides that move on by themselves, but not under the pointer or focus, nor for people who ask for less motion; a slide the user goes to stays |
 | [`src/data_table.rs`](src/data_table.rs) | A table whose column names sort up, down and not at all, with a filter under each; equal rows keep their order, empty cells come last |
-| [`src/tree_grid.rs`](src/tree_grid.rs) | A tree with app-defined columns, row-first keyboard focus and one Tab stop |
+| [`src/tree_grid.rt`](src/tree_grid.rt) | A tree with app-defined columns, row-first keyboard focus and one Tab stop |
 | [`src/tree_view.rs`](src/tree_view.rs) | Names inside names: Right opens or goes in, Left closes or goes out, a letter finds a visible name |
 | [`src/rich_text.rs`](src/rich_text.rs) and [`src/rich_text/`](src/rich_text/) | The document of a rich text editor: paragraphs, headings and lists with bold, italic and links, a selection, undo by the word, compositions, and pasted HTML read down to those. [Browser editing](#rich-text) |
 | [`src/toast.rs`](src/toast.rs) | Toasts in a polite region, errors in an assertive one, closing on time, by button or by Escape |
@@ -212,4 +212,4 @@ A browser counts `scrollLeft` down from zero there: pass its absolute value to `
 
 `python3 -B stack/ui-primitives/test_rtl.py` does the same with [the page in English and Arabic](examples/rtl.rs): with real keys and a mouse, tabs, a divider and a scroll bar must go the way the arrow or the mouse goes, in both directions.
 
-`python3 -B stack/ui-primitives/test_tree_grid.py` builds [the file example](examples/tree_grid.rs) with Rattle on Linux and opens six views in Chrome or Chromium. It checks the exposed roles, visible rows, column order and real Tab and Shift+Tab traversal. The crate tests cover the state changes between those views.
+`python3 -B stack/ui-primitives/test_tree_grid.py` builds [the file example](examples/tree_grid.rt) with Rattle on Linux and opens six views in Chrome or Chromium. It checks the exposed roles, visible rows, column order and real Tab and Shift+Tab traversal. The crate tests cover the state changes between those views.

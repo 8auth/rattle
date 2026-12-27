@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! A tree with columns. Tab enters on a row. The arrows move among visible
 //! rows or among cells, and Enter or Space chooses the row. Row numbers are
 //! zero-based in preorder, including rows inside closed ones.

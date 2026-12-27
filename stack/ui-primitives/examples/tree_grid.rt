@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 //! File explorer views for the tree grid's Chrome check.
 
 use ui::element::{Element, Node};
