@@ -48,15 +48,30 @@ pub fn arguments(words: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
-fn read(file: &Path) -> Result<Option<String>, String> {
-    if !file.is_file() {
+fn read_under(root_dir: &Path, file: &Path) -> Result<Option<String>, String> {
+    let real = match fs::canonicalize(file) {
+        Ok(real) => real,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("{}: {error}", file.display())),
+    };
+    if !real.starts_with(root_dir) {
+        return Err(format!("{}: leaves the crate", file.display()));
+    }
+    // Check before opening so a FIFO inside the crate cannot block `open`.
+    if !fs::metadata(&real).map_err(|error| format!("{}: {error}", file.display()))?.is_file() {
         return Ok(None);
     }
-    let size = fs::metadata(file).map_err(|error| format!("{}: {error}", file.display()))?.len();
-    if size > MAX_FILE {
+    let mut opened = fs::File::open(&real).map_err(|error| format!("{}: {error}", file.display()))?;
+    let meta = opened.metadata().map_err(|error| format!("{}: {error}", file.display()))?;
+    if !meta.is_file() {
+        return Ok(None);
+    }
+    if meta.len() > MAX_FILE {
         return Err(format!("{}: larger than {MAX_FILE} bytes", file.display()));
     }
-    fs::read_to_string(file).map(Some).map_err(|error| format!("{}: {error}", file.display()))
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut opened, &mut text).map_err(|error| format!("{}: {error}", file.display()))?;
+    Ok(Some(text))
 }
 
 /// The crate's root file and its name, which is its folder's.
@@ -77,7 +92,8 @@ fn root(place: &Path) -> Result<(PathBuf, String), String> {
 
 pub fn generate(place: &Path) -> Result<write::Written, String> {
     let (file, name) = root(place)?;
-    let written = write::header(&names::read_crate(&file, &read)?, &name);
+    let source_dir = file.parent().unwrap_or(Path::new("")).to_path_buf();
+    let written = write::header(&names::read_crate(&file, &|path| read_under(&source_dir, path))?, &name);
     if written.functions == 0 && written.left_out.is_empty() {
         return Err(format!("{}: it exports no function, which `#[unsafe(no_mangle)]` on an `extern \"C\" fn` does", place.display()));
     }
