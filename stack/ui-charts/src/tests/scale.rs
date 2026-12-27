@@ -57,9 +57,19 @@ fn a_log_scale_handles_empty_data_and_one_number() {
     let empty = Scale::log(std::iter::empty()).unwrap();
     assert_eq!(empty.ticks(), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
     let one = Scale::log([5.0].into_iter()).unwrap();
-    assert_eq!(one.ticks(), [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
+    assert_eq!(one.ticks(), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 20.0]);
     let (low, high) = (*one.ticks().first().unwrap(), *one.ticks().last().unwrap());
     assert!(one.share(5.0) > 0.0 && one.share(5.0) < 1.0);
     assert_eq!(one.share(low), 0.0);
     assert_eq!(one.share(high), 1.0);
+}
+
+#[test]
+fn a_log_scale_rounds_outwards_to_hold_the_data() {
+    let scale = Scale::log([5.0, 50_000.0].into_iter()).unwrap();
+    let ticks = scale.ticks();
+    assert_eq!(ticks.first().copied(), Some(1.0));
+    assert_eq!(ticks.last().copied(), Some(100_000.0));
+    assert!(scale.share(5.0) >= 0.0 && scale.share(5.0) <= 1.0);
+    assert!(scale.share(50_000.0) >= 0.0 && scale.share(50_000.0) <= 1.0);
 }

@@ -98,35 +98,29 @@ impl Scale {
         let low_p = low.log10().floor() as i32;
         let high_p = high.log10().ceil() as i32;
         let decades = (high_p - low_p).max(1);
-        let mut ticks = Vec::new();
+        let mut all = Vec::new();
         if decades <= 2 {
             // Small range: mark 1,2,3,4,5,6,7,8,9 within each decade.
             for p in low_p..=high_p {
                 let base = 10f64.powi(p);
                 for m in 1..=9 {
-                    let value = m as f64 * base;
-                    if value >= low / 1.000_000_001 && value <= high * 1.000_000_001 {
-                        ticks.push(value);
-                    }
+                    all.push(m as f64 * base);
                 }
             }
-            // Include the next power of ten boundary when it matches high.
-            let top = 10f64.powi(high_p);
-            if top >= low / 1.000_000_001 && top <= high * 1.000_000_001 && ticks.last().copied() != Some(top) {
-                ticks.push(top);
+            let top = 10f64.powi(high_p + 1);
+            if all.last().copied() != Some(top) {
+                all.push(top);
             }
         } else {
             for p in low_p..=high_p {
-                let value = 10f64.powi(p);
-                if value >= low / 1.000_000_001 && value <= high * 1.000_000_001 {
-                    ticks.push(value);
-                }
+                all.push(10f64.powi(p));
             }
         }
-        if ticks.is_empty() {
-            ticks.push(10f64.powi(low_p));
-            ticks.push(10f64.powi(high_p));
-        }
+        // Round outwards so the data is always inside the scale.
+        let first = all.iter().rposition(|v| *v <= low * 1.000_000_001).unwrap_or(0);
+        let last = all.iter().position(|v| *v >= high / 1.000_000_001).unwrap_or(all.len() - 1);
+        let (first, last) = if first <= last { (first, last) } else { (0, all.len() - 1) };
+        let ticks = all[first..=last].to_vec();
         let low = *ticks.first().unwrap();
         let high = *ticks.last().unwrap();
         Scale { inner: Inner::Log { low, high, ticks } }
