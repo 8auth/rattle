@@ -349,12 +349,46 @@ impl Durable {
             drop(out);
             return Err(Error::Io(e));
         }
+        #[cfg(unix)]
+        let reopened = {
+            use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+            let mut opt = OpenOptions::new();
+            opt.append(true).custom_flags(no_follow_flag());
+            let reopened = match opt.open(&tmp) {
+                Ok(file) => file,
+                Err(e) => {
+                    let _ = out.set_len(0);
+                    drop(out);
+                    return Err(Error::Io(e));
+                }
+            };
+            let same = match (out.metadata(), reopened.metadata()) {
+                (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+                _ => false,
+            };
+            if !same {
+                let _ = out.set_len(0);
+                drop(out);
+                return Err(Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    "compact path changed before rename",
+                )));
+            }
+            reopened
+        };
         drop(out);
         std::fs::rename(&tmp, &self.path)?;
         if let Err(e) = sync_directory(&self.path) {
             self.broken = true;
             return Err(Error::Io(e));
         }
+        #[cfg(unix)]
+        {
+            self.file = reopened;
+            self.entries.retain(|e| e.state != State::Done);
+            Ok(())
+        }
+        #[cfg(not(unix))]
         match OpenOptions::new().append(true).open(&self.path) {
             Ok(file) => {
                 self.file = file;
@@ -446,12 +480,13 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
     #[cfg(unix)]
-    let source_mode = {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let (source_mode, source_gid) = {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
         create.custom_flags(no_follow_flag());
-        let mode = source.metadata()?.permissions().mode() & 0o777;
+        let meta = source.metadata()?;
+        let mode = meta.permissions().mode() & 0o777;
         create.mode(mode);
-        mode
+        (mode, meta.gid())
     };
     #[cfg(not(unix))]
     let _ = source;
@@ -475,6 +510,13 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
             let file = reuse.open(path)?;
             #[cfg(unix)]
             {
+                use std::os::unix::fs::MetadataExt;
+                if source_mode & 0o070 != 0 && file.metadata()?.gid() != source_gid {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "compact file group does not match journal",
+                    ));
+                }
                 use std::os::unix::fs::PermissionsExt;
                 file.set_permissions(std::fs::Permissions::from_mode(source_mode))?;
             }
