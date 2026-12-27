@@ -1,4 +1,5 @@
 """tools/maintainer/land-pr.sh checks the reviewed commit before it runs anything from the PR."""
+import ast
 import json
 import os
 import re
@@ -49,7 +50,7 @@ class Order(unittest.TestCase):
         found = re.search(r"^page_paths='([^']+)'$", text, re.M)
         self.assertIsNotNone(found, "land-pr.sh has no page_paths pattern")
         pattern = found.group(1)
-        self.assertIn('git diff --name-only "$main_before" HEAD | grep -qE "$page_paths"', text)
+        self.assertIn('git -c core.quotePath=false diff --name-only "$main_before" HEAD | grep -qE "$page_paths"', text)
         workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
         paths = json.loads(re.search(r"^    paths: (\[.*\])$", workflow, re.M).group(1))
         for glob in paths:
@@ -60,6 +61,52 @@ class Order(unittest.TestCase):
             with self.subTest(other=other):
                 self.assertIsNone(re.search(pattern, other), other)
 
+    def test_the_page_builds_imported_scripts_are_listed(self):
+        """Every script the page build imports must be in both path lists."""
+        build = (ROOT / ".github/scripts/build_site.sh").read_text(encoding="utf-8")
+        pending = set(re.findall(r"\.github/scripts/(\w+\.py)", build))
+        required = set()
+        while pending:
+            name = pending.pop()
+            rel = f".github/scripts/{name}"
+            if rel in required:
+                continue
+            required.add(rel)
+            path = ROOT / rel
+            if not path.is_file():
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                mods = []
+                if isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    mods = [node.module]
+                for mod in mods:
+                    top = mod.split(".")[0]
+                    cand = f"{top}.py"
+                    if (ROOT / ".github/scripts" / cand).is_file():
+                        rel2 = f".github/scripts/{cand}"
+                        if rel2 not in required:
+                            pending.add(cand)
+        self.assertTrue(required, "no page-build scripts found in build_site.sh")
+        text = LAND.read_text(encoding="utf-8")
+        found = re.search(r"^page_paths='([^']+)'$", text, re.M)
+        self.assertIsNotNone(found, "land-pr.sh has no page_paths pattern")
+        pattern = found.group(1)
+        workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+        paths = json.loads(re.search(r"^    paths: (\[.*\])$", workflow, re.M).group(1))
+        for rel in sorted(required):
+            with self.subTest(script=rel):
+                self.assertIn(rel, paths, rel)
+                self.assertIsNotNone(re.search(pattern, rel), rel)
+
+    def test_the_page_diff_quotes_non_ascii_paths(self):
+        text = LAND.read_text(encoding="utf-8")
+        self.assertIn("git -c core.quotePath=false diff --name-only", text)
 
 def check(conclusion, status="completed", number=1, app=ci_ok.ACTIONS, name="ci-ok"):
     return {"id": number, "name": name, "status": status, "conclusion": conclusion, "app": {"id": app}}
