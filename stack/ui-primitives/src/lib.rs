@@ -58,6 +58,7 @@ pub mod sidebar;
 pub mod slider;
 pub mod switch;
 pub mod tabs;
+pub mod time_picker;
 pub mod toast;
 pub mod toggle_group;
 pub mod toolbar;
