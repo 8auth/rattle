@@ -182,7 +182,10 @@ fn browser_paste_keeps_an_empty_item_that_holds_an_empty_block() {
         ("<ol><li><p></p></li></ol>", "1. "),
         ("<ol><li><div></div><li><div>b</div></li></ol>", "1. \n1. b"),
         ("<ol><li>a<div></div></li></ol>", "1. a"),
+        ("<li><div></div></li>", "- "),
+        ("<li><div>a</div></li><li><p>b</p></li><div>c</div>", "- a\n- b\nc"),
         ("<ol><li><div></div><ul><li>b</li></ul></li></ol>", "- b"),
+        ("<ol><li><ul>b</ul></li></ol>", "- b"),
     ] {
         let mut edit = editor(Vec::new());
         receive(&mut edit, &format!("paste-html 0 0 0 0 {}\n{html}plain", html.len())).unwrap();

@@ -209,7 +209,8 @@ composed so far.
 Before the first preview, an app edit can change or move the block that the
 composition is in. When that happens, the editor drops the composition text
 and requests a fresh paint at the end of composition. Edits to other blocks
-leave it alone, also when they add blocks below it.
+leave it alone, also when they add blocks below it. If an edit adds a block
+equal to that one beside it, the text goes into the first of the two.
 Composition testing used Chrome through DevTools, with Firefox, Safari and
 physical Android still unverified.
 

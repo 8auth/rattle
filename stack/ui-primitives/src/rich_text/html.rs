@@ -266,9 +266,9 @@ impl<'a> Reader<'a> {
                 } else {
                     self.deeper_lists += 1;
                 }
-                self.end_block(false);
                 // An item that holds a list is that list.
                 self.explicit = None;
+                self.end_block(false);
             }
             _ if BLOCKS.contains(&name) => {
                 let explicit = match name { "p" => Some("p"), "li" => Some("li"), _ => None };
@@ -443,6 +443,9 @@ impl<'a> Reader<'a> {
         if is_block {
             self.pieces += 1 + block.runs().len();
             self.blocks.push(block);
+        } else if self.explicit == Some("li") {
+            // An item outside a list is still one behind the start of a block in it.
+            self.block.kind = block.kind;
         }
     }
 }

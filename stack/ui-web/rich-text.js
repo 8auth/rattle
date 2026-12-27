@@ -594,7 +594,8 @@ class RichText extends HTMLElement {
             if (next[index] !== before(index)) pending.changedBlocks.add(start + index);
         }
         // With another count of blocks, the same ones at the end have moved, and so has all that follows this paint.
-        // A block before them that is the same at the same place has not, whatever changed around it.
+        // A block before them that is the same at the same place has not, whatever changed around it. Of two equal
+        // blocks nobody can say here which one is new: the first counts as the old one, so that no typed text is lost.
         if (previous !== next.length) {
             pending.shiftedFrom = Math.min(pending.shiftedFrom, start + previous - tail);
         }
