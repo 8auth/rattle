@@ -46,6 +46,7 @@ impl Chart {
                     ("data-part", "area"),
                     ("d", &path),
                     ("fill", &filled),
+                    ("fill-opacity", "0.35"),
                     ("stroke", "currentColor"),
                     ("stroke-width", "1"),
                 ],

@@ -41,3 +41,9 @@ fn areas_differ_without_their_colours() {
     assert_eq!(texts(&chart, "legend"), ["TeaMilkRiceSaltCornEggs"]);
     assert_eq!(attrs(&chart, "series", "data-series"), ["0", "1", "2", "3", "4", "5"]);
 }
+#[test]
+fn a_lower_area_stays_visible_over_a_higher_one() {
+    let chart = months(&[[Some(4.0); 4], [Some(1.0); 4]]).area(&words()).unwrap();
+    assert_eq!(attrs(&chart, "area", "fill-opacity"), ["0.35", "0.35"]);
+    assert_eq!(attrs(&chart, "area", "stroke-width"), ["1", "1"], "the outline stays at full strength");
+}
