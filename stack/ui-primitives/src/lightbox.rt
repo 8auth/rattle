@@ -165,19 +165,15 @@ impl Lightbox {
             .child(button("next", words.next))
             .child(button("close", words.close))
             .child(
-                Part::new("figure", "figure")
-                    .child(
-                        Part::new("img", "picture")
-                            .attr("src", src)
-                            .attr("alt", alt)
-                            .build(),
-                    )
-                    .child(
-                        Part::new("figcaption", "description")
-                            .attr("id", format!("{}-description", self.id))
-                            .text(description)
-                            .build(),
-                    )
+                Part::new("img", "picture")
+                    .attr("src", src)
+                    .attr("alt", alt)
+                    .build(),
+            )
+            .child(
+                Part::new("p", "description")
+                    .attr("id", format!("{}-description", self.id))
+                    .text(description)
                     .build(),
             )
             .child(

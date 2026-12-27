@@ -90,6 +90,7 @@ fn arrows_and_buttons_go_to_the_next_and_previous_picture() {
     assert_eq!(lightbox.shown(), 1);
     let view = page(&lightbox);
     let images = with_role(&view, Role::Image);
+    assert_eq!(images.len(), 1);
     assert_eq!(images[0].name, "Hills");
     let position = &with_role(&view, Role::Paragraph)[0];
     assert_eq!(position.name, "2 of 3");
@@ -124,8 +125,12 @@ fn it_says_the_position_when_the_picture_changes() {
     assert_eq!(with_role(&open, Role::Paragraph)[0].name, "2 of 3");
     lightbox.next();
     let view = page(&lightbox);
-    assert_eq!(with_role(&view, Role::Paragraph)[0].name, "3 of 3");
-    assert_eq!(with_role(&view, Role::Image)[0].name, "Coast");
+    let paragraphs = with_role(&view, Role::Paragraph);
+    assert!(!paragraphs.is_empty());
+    assert_eq!(paragraphs[0].name, "3 of 3");
+    let images = with_role(&view, Role::Image);
+    assert!(!images.is_empty());
+    assert_eq!(images[0].name, "Coast");
 }
 
 #[test]
