@@ -620,3 +620,54 @@ fn compaction_preserves_journal_permissions_and_reuses_leftover_file() {
     let expected = if grp_meta.gid() == src_gid { 0o660 } else { 0o600 };
     assert_eq!(grp_meta.permissions().mode() & 0o777, expected);
 }
+
+#[cfg(unix)]
+#[test]
+fn compaction_recovers_read_only_scratch_and_keeps_write_only_working() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir("compact-recover-mode");
+    let path = dir.join("queue.log");
+    let mut q = Durable::open(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    q.enqueue("a", b"keep", 1).unwrap();
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".compact");
+    let tmp = PathBuf::from(name);
+
+    // Read-only leftover (0400) recovers owner-write, replaces journal at 0600.
+    std::fs::write(&tmp, b"stale").unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o400)).unwrap();
+    q.compact().unwrap();
+    assert_eq!(std::fs::symlink_metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(q.pending(), 1);
+
+    // Write-only leftover (0200) stays directly usable without a read-only open.
+    std::fs::write(&tmp, b"writeonly").unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o200)).unwrap();
+    q.compact().unwrap();
+    assert_eq!(std::fs::symlink_metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    drop(q);
+    assert_eq!(Durable::open(&path).unwrap().pending(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn compaction_truncates_reused_scratch_file_before_writing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir("compact-truncate-reused");
+    let path = dir.join("queue.log");
+    let mut q = Durable::open(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    q.enqueue("a", b"one", 1).unwrap();
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".compact");
+    let tmp = PathBuf::from(name);
+    // Larger leftover bytes would corrupt replay if set_len(0) were skipped.
+    std::fs::write(&tmp, vec![b'z'; 4096]).unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).unwrap();
+    q.compact().unwrap();
+    drop(q);
+    let reopened = Durable::open(&path).unwrap();
+    assert_eq!(reopened.pending(), 1);
+    assert!(std::fs::metadata(&path).unwrap().len() < 4096);
+}

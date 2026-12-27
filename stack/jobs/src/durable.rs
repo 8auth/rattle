@@ -477,8 +477,14 @@ fn no_follow_flag() -> i32 {
 /// reused file inherits the exact permission bits of the open journal `source`
 /// (via `fstat` and `fchmod`, never a symlink's mode) so compaction never
 /// widens access or loses bits to `umask`. Group bits are only applied when
-/// the target file's group matches the journal's group; mismatched reused
-/// files are refused and mismatched fresh files omit group bits.
+/// the target file's group matches the journal's group; mismatched fresh files
+/// omit group bits, and mismatched reused files are accepted only when private
+/// (no group/other bits set) so a queue can retry its own retained scratch file
+/// without risking exposure or truncating an unrelated file before refusing it.
+/// If opening a leftover file for write fails with `PermissionDenied` on Unix
+/// (e.g. mode `0400`), a no-follow read-only handle verifies it is a safe
+/// regular file, adds owner-write (`0o200`) only, and reopens with matching
+/// `(dev, ino)` before truncating.
 fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
@@ -506,22 +512,61 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
                 ));
             }
             let mut reuse = OpenOptions::new();
-            reuse.write(true).truncate(true);
+            // Do not pass truncate(true) here so a refused leftover is left intact.
+            reuse.write(true);
             #[cfg(unix)]
             {
                 use std::os::unix::fs::OpenOptionsExt;
                 reuse.custom_flags(no_follow_flag());
             }
-            (reuse.open(path)?, true)
+            match reuse.open(path) {
+                Ok(file) => (file, true),
+                #[cfg(unix)]
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+                    let mut ro_opt = OpenOptions::new();
+                    ro_opt.read(true).custom_flags(no_follow_flag());
+                    let ro = ro_opt.open(path)?;
+                    let ro_meta = ro.metadata()?;
+                    if !ro_meta.file_type().is_file() {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::AlreadyExists,
+                            "compact path is not a regular file",
+                        ));
+                    }
+                    let existing_mode = ro_meta.permissions().mode() & 0o777;
+                    if source_mode & 0o070 != 0 && ro_meta.gid() != source_gid && (existing_mode & 0o077) != 0 {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "compact file group does not match journal",
+                        ));
+                    }
+                    let (ro_dev, ro_ino) = (ro_meta.dev(), ro_meta.ino());
+                    ro.set_permissions(std::fs::Permissions::from_mode(existing_mode | 0o200))?;
+                    let reopened = reuse.open(path)?;
+                    let new_meta = reopened.metadata()?;
+                    if new_meta.dev() != ro_dev || new_meta.ino() != ro_ino {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::AlreadyExists,
+                            "compact path changed during recovery",
+                        ));
+                    }
+                    drop(ro);
+                    (reopened, true)
+                }
+                Err(e) => return Err(e),
+            }
         }
         Err(e) => return Err(e),
     };
     #[cfg(unix)]
     {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let file_meta = file.metadata()?;
+        let existing_mode = file_meta.permissions().mode() & 0o777;
         let mut mode = source_mode;
-        if source_mode & 0o070 != 0 && file.metadata()?.gid() != source_gid {
-            if reused {
+        if source_mode & 0o070 != 0 && file_meta.gid() != source_gid {
+            if reused && (existing_mode & 0o077) != 0 {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     "compact file group does not match journal",
@@ -531,8 +576,9 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
         }
         file.set_permissions(std::fs::Permissions::from_mode(mode))?;
     }
-    #[cfg(not(unix))]
-    let _ = reused;
+    if reused {
+        file.set_len(0)?;
+    }
     Ok(file)
 }
 
