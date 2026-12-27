@@ -1,6 +1,6 @@
 # Community rules
 
-Welcome, and thank you for being here! Open Rattle is built by people from many countries, with very different experience. Some have proved theorems for years, others wrote their first line last week. We want all of you to enjoy your time with us.
+Welcome, and thank you for being here! Whether you have proved theorems for years or wrote your first line last week, we want you to enjoy your time with us.
 
 These rules apply everywhere we meet: issues, pull requests, reviews and discussions on GitHub, our [Discord](https://discord.gg/gbQxNXMdR2), and private messages between members that started here.
 
