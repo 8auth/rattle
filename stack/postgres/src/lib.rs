@@ -61,7 +61,8 @@
 //! connection, over TLS when the first uses it) and its answer is read after
 //! all; the tests are in `tests/cancel.rt`. The connection goes on only when
 //! the server has closed the second one, so a cancel never hits the next
-//! statement. It is off by default too.
+//! statement. A commit that the cancel kept from waiting for a synchronous
+//! standby is still `Error::Timeout`. It is off by default too.
 //!
 //! Like `ui`, these files are Rattle's Rust dialect (`.rs`), so Rattle builds
 //! them; contracts come when a file is renamed to `.rt`.
@@ -111,6 +112,11 @@ use x509::trust::RootVerifier;
 
 /// The protocol name that PostgreSQL 17 sends and expects in ALPN.
 const ALPN: &[u8] = b"postgresql";
+
+/// The SQLSTATE of a warning that has no code of its own. A cancel also ends a commit's wait for a synchronous standby:
+/// the server then answers as usual, and only such a warning says that the commit may be on no other server. Its text is
+/// translated, so any warning with this code counts.
+const WARNING: &str = "01000";
 
 /// Fills the buffer with random bytes. The caller can replace it, so a test
 /// can fix the nonce of SCRAM.
@@ -223,9 +229,11 @@ pub struct Options {
     /// How much longer a call may take once `timeout` has passed, to have the
     /// server cancel the statement and to read how it ended: usually
     /// `Error::Server` with SQLSTATE `57014`, or the normal answer when the
-    /// cancel came too late. The connection stays usable after both. 0, the
-    /// default, sends no cancel: the call ends at `timeout` and the server
-    /// may go on working. COPY is not cancelled.
+    /// cancel came too late. The connection stays usable after both. If the
+    /// server warns that it committed without waiting for its synchronous
+    /// standby, the call says `Error::Timeout`. 0, the default, sends no
+    /// cancel: the call ends at `timeout` and the server may go on working.
+    /// COPY is not cancelled.
     pub cancel_timeout: Duration,
     /// The largest single message from the server.
     pub max_message: usize,
@@ -877,20 +885,21 @@ impl Connection {
 
     /// Writes `bytes` and reads the answer with `exchange` up to `ReadyForQuery`. When the deadline passes while the
     /// server works, and `Options::cancel_timeout` allows it, the statement is cancelled and its answer read after
-    /// all, whichever it is.
+    /// all, whichever it is. Only a warning keeps that answer from the caller (`WARNING`).
     fn converse(&mut self, bytes: &[u8], exchange: &mut Exchange, mut deadline: Instant) -> Result<Result<Rows, ServerError>, Error> {
         self.wire.write(bytes, deadline)?;
-        let mut may_cancel = !self.options.cancel_timeout.is_zero();
+        let mut cancelled = false;
         loop {
             let message = match self.wire.read_message(deadline) {
-                Err(Error::Timeout) if may_cancel => {
-                    may_cancel = false;
+                Err(Error::Timeout) if !cancelled && !self.options.cancel_timeout.is_zero() => {
+                    cancelled = true;
                     deadline = Instant::now().checked_add(self.options.cancel_timeout).ok_or(Error::Timeout)?;
                     // The caller's trouble is the statement's deadline, not what went wrong with the cancel.
                     self.cancel(deadline).map_err(|_| Error::Timeout)?;
                     continue;
                 }
                 Err(e) => return Err(e),
+                Ok(Backend::Notice(notice)) if cancelled && notice.sqlstate == WARNING => return Err(Error::Timeout),
                 Ok(Backend::Notification { pid, channel, payload }) => {
                     self.notifications.push(Notification { pid, channel, payload })?;
                     continue;

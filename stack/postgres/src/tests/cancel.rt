@@ -3,7 +3,7 @@
 
 #![dialect(Rust)]
 
-use super::{hex, options, ready, real_config, real_pid, Fake, Peer, CLOSED_PORT, WELL_UNDER};
+use super::{error_body, frame, hex, options, ready, real_config, real_pid, Fake, Peer, CLOSED_PORT, WELL_UNDER};
 use crate::error::Error;
 use crate::frontend;
 use crate::message::TxStatus;
@@ -43,6 +43,10 @@ fn takes_the_request(mut peer: Peer) {
     assert_eq!(hex(&peer.read_exact(16)), REQUEST);
     peer.stream.set_timeout(Duration::from_millis(50));
     assert!(peer.stream.read(&mut [0]).is_err(), "more than the request, or the client did not wait");
+}
+
+fn warning(code: &str) -> Vec<u8> {
+    frame(b'N', &error_body(&[(b'S', "WARNUNG"), (b'V', "WARNING"), (b'C', code), (b'M', "a warning")]))
 }
 
 fn short() -> Options {
@@ -97,6 +101,44 @@ fn a_cancel_that_comes_too_late_gives_the_normal_answer() {
     let mut conn = start(&fake.config(), &short());
     let rows = conn.query("SELECT slow()", &[]).unwrap();
     assert_eq!(rows.get(0).unwrap().get_text(0), Ok(Some("done")));
+    goes_on(&mut conn);
+    fake.finish();
+}
+
+/// The wait of a commit for a synchronous standby that is away: a cancel ends the wait, not the commit, and the server
+/// says so in a warning before its normal answer.
+#[test]
+fn a_commit_that_a_cancel_kept_from_waiting_for_its_standby_is_not_a_success() {
+    let fake = listening(|listener| {
+        let mut session = accept(listener);
+        session.trust_login();
+        assert_eq!(session.query().0, "BEGIN");
+        session.answer(&[], &[], "BEGIN", b'T');
+        assert_eq!(session.query().0, "COMMIT");
+        takes_the_request(accept(listener));
+        session.send(&warning("01000"));
+        session.answer(&[], &[], "COMMIT", b'I');
+    });
+    let mut conn = start(&fake.config(), &short());
+    assert_eq!(conn.transaction().unwrap().commit(), Err(Error::Timeout));
+    assert!(!conn.is_usable());
+    fake.finish();
+}
+
+#[test]
+fn other_warnings_leave_the_answer_as_it_is() {
+    let fake = listening(|listener| {
+        let mut session = accept(listener);
+        session.trust_login();
+        assert_eq!(session.query().0, "SELECT slow()");
+        session.send(&warning("01000"));
+        takes_the_request(accept(listener));
+        session.send(&warning("01003"));
+        session.answer(&[("slow", 25)], &[vec![Some(b"done")]], "SELECT 1", b'I');
+        answers_the_next(&mut session);
+    });
+    let mut conn = start(&fake.config(), &short());
+    assert_eq!(conn.execute("SELECT slow()", &[]), Ok(1));
     goes_on(&mut conn);
     fake.finish();
 }
