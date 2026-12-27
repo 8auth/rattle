@@ -29,6 +29,9 @@ struct Table {
     patterns: Vec<Vec<PatElem>>,
     /// the operators that are offered with several fixities (their own is then none), and these
     offered: Vec<(OpId, Vec<Fixity>)>,
+    /// the operator whose name a Σ binder takes: beneath it, a local with no fixity
+    taken: Option<OpId>,
+    depth: std::cell::Cell<u32>,
 }
 
 impl Table {
@@ -38,13 +41,21 @@ impl Table {
             ops,
             patterns,
             offered: Vec::new(),
+            taken: None,
+            depth: std::cell::Cell::new(0),
         }
+    }
+}
+
+impl Table {
+    fn is_local(&self, op: OpId) -> bool {
+        self.depth.get() > 0 && self.taken == Some(op)
     }
 }
 
 impl Operators for Table {
     fn answer_beneath(&self, depth: u32) -> u32 {
-        depth
+        self.depth.replace(depth)
     }
 
     fn name(&self, op: OpId) -> &str {
@@ -59,7 +70,7 @@ impl Operators for Table {
         let o = &self.ops[op.0 as usize];
         OpInfo {
             head: o.head.clone(),
-            fixity: o.fixity,
+            fixity: o.fixity.filter(|_| !self.is_local(op)),
             declarable: Declarable::Declaration,
         }
     }
@@ -89,13 +100,13 @@ impl Operators for Table {
     }
 
     fn barred(&self, op: OpId) -> bool {
-        self.ops[op.0 as usize].barred
+        self.ops[op.0 as usize].barred && !self.is_local(op)
     }
 
     fn fixities(&self, op: OpId) -> Vec<Fixity> {
         match self.offered.iter().find(|(it, _)| *it == op) {
-            Some((_, all)) => all.clone(),
-            None => self.fixity(op).into_iter().collect(),
+            Some((_, all)) if !self.is_local(op) => all.clone(),
+            _ => self.fixity(op).into_iter().collect(),
         }
     }
 
@@ -129,7 +140,7 @@ fn ops() -> Vec<Operator> {
 }
 
 /// Words: lowercase identifiers are operands; `×`; `{x=e}` a named
-/// argument; `[r]` a restriction; anything else must be a part or a section of an operator.
+/// argument; `[r]` a restriction; `Σ` a binder, whose body is beneath it; anything else must be a part or a section of an operator.
 fn items(ast: &mut Ast, ops: &[Operator], src: &str) -> Vec<SeqItem> {
     let all_parts: Vec<String> = ops
         .iter()
@@ -156,6 +167,8 @@ fn items(ast: &mut Ast, ops: &[Operator], src: &str) -> Vec<SeqItem> {
             ));
         } else if w == "[r]" {
             out.push(SeqItem::Restrict(Vec::new(), span));
+        } else if w == "Σ" {
+            out.push(SeqItem::SigmaBinder(Vec::new(), 1, span, span));
         } else if let Some((i, kept)) = ops
             .iter()
             .enumerate()
@@ -1411,6 +1424,21 @@ fn another_fixity_hides_no_reading_of_a_barred_operator() {
         };
         assert!(found(&[one]) || found(&[other]), "{src}");
         assert!(found(&[one, other]) && found(&[other, one]), "{src}");
+    }
+}
+
+/// Beneath a binder that takes its name, a barred operator is a local: it has none of the fixities that the barred one is offered with.
+#[test]
+fn a_local_has_no_fixity_of_the_barred_operator_that_it_covers() {
+    let its = |level| Fixity {
+        assoc: Assoc::Right,
+        level,
+    };
+    for all in [&[its(0)][..], &[its(0), its(1)], &[its(1), its(0)]] {
+        let mut table = offered_with(vec![mk("-◌", None, 0)], 0, all);
+        table.taken = Some(OpId(0));
+        let found = second_reads_over(&table, "- Σ - a");
+        assert_eq!(found, Some(Some(OpId(0))), "{all:?}");
     }
 }
 

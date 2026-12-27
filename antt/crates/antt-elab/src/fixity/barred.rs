@@ -218,9 +218,9 @@ pub(crate) fn reads<O: Operators>(
     let depths = depths(items, saved);
     let several = with_several_fixities(ops, items, &depths);
     ops.answer_beneath(saved);
-    let ways = (several.iter()).try_fold(1usize, |ways, (_, all)| ways.checked_mul(all.len()));
-    let Some(ways) = ways.filter(|&ways| ways <= MOST_WAYS) else {
-        return Ok(Some(several.first().map(|(used, _)| *used)));
+    let (several, ways) = match several {
+        Ok(it) => it,
+        Err(first) => return Ok(Some(Some(first))),
     };
     let mut found = None;
     for way in 0..ways {
@@ -242,13 +242,17 @@ pub(crate) fn reads<O: Operators>(
 /// How many ways to choose a fixity for each barred operator [`reads`] tries.
 const MOST_WAYS: usize = 64;
 
-/// The barred operators that a part in `items` may begin and that are offered with several fixities, each once, with these.
+/// Barred operators, each where a part of it first stands, with the fixities that it is offered with.
+type Several = Vec<(Used, Vec<Fixity>)>;
+
+/// The barred operators that a part in `items` may begin and that are offered with several fixities, each once, with these; and how many ways there are to choose. Where they are more than [`MOST_WAYS`], the first such operator, and the search ends there.
 fn with_several_fixities<O: Operators>(
     ops: &O,
     items: &[SeqItem],
     depths: &[u32],
-) -> Vec<(Used, Vec<Fixity>)> {
-    let mut several: Vec<(Used, Vec<Fixity>)> = Vec::new();
+) -> Result<(Several, usize), Used> {
+    let mut several = Several::new();
+    let mut ways = 1;
     let mut seen = Set::new();
     for (at, (item, &depth)) in items.iter().zip(depths).enumerate() {
         let SeqItem::Part { text, .. } = item else {
@@ -263,12 +267,16 @@ fn with_several_fixities<O: Operators>(
             if ops.barred(op) && !several.iter().any(|(held, _)| *held == used) {
                 let all = ops.fixities(op);
                 if all.len() > 1 {
+                    ways *= all.len();
                     several.push((used, all));
+                }
+                if ways > MOST_WAYS {
+                    return Err(several[0].0);
                 }
             }
         }
     }
-    several
+    Ok((several, ways))
 }
 
 /// [`reads`] where each operator in `chosen` has the fixity there.
@@ -374,8 +382,11 @@ impl<O: Operators> Reader<'_, O> {
 
     fn fixity_at(&self, pos: usize, op: OpId) -> Option<Fixity> {
         self.at_depth(pos);
-        let its_own = self.ops.fixity(op);
-        its_own.or_else(|| self.chosen.get(&op).copied())
+        // (what a binder has taken is not barred, and has none of the fixities on offer)
+        match self.chosen.get(&op) {
+            Some(&fixity) if self.ops.barred(op) => self.ops.fixity(op).or(Some(fixity)),
+            _ => self.ops.fixity(op),
+        }
     }
 
     fn barred_at(&self, pos: usize, op: OpId) -> Option<Used> {
