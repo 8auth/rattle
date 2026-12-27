@@ -36,7 +36,6 @@ files:
   - {"path": "rattle/library/std/src/lang/rust/thread.rt", "change": "edited", "why": "What a thread leaves and `scope` have twins for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/src/sync.rt", "change": "edited", "why": "The module `raw`, which has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/src/sync/mutex/at_once.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
-  - {"path": "rattle/library/std/src/sync/mutex/condvar/timed.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/src/sync/mutex/object.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/src/sync/rw_lock/guards.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/src/sync/rw_lock/object.rt", "change": "edited", "why": "Its raw lock has a twin for a build that unwinds (#1162)"}
