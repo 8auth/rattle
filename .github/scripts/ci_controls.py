@@ -1416,6 +1416,31 @@ CONTROLS = [
     # A pull request assigned to a person counts as one of their open claims.
     ("scripts/claim.py", 'if item.get("pull_request") is None:', 'if True:',
      "test_claim", "test_open_claims_counts_only_open_claimed_issues_for_the_person"),
+    # Scoring a review bot (tools/maintainer/review-score).
+    # The findings in a renamed file's old text are refused, and the whole review with them.
+    ("../tools/maintainer/review-score/make_real.py", 'file.get("previous_filename", name)', "name",
+     "test_review_score", "test_a_renamed_file_has_its_old_name_on_main"),
+    # The hashes of the files stay in the diff, and lead a reviewer to the pull request.
+    ("../tools/maintainer/review-score/make_real.py", r'return re.sub(r"(?m)^index [0-9a-f]+\.\.[0-9a-f]+( \d+)?\n", "", diff)', "return diff",
+     "test_review_score", "test_a_case"),
+    # A head that nobody merged passes for a clean one.
+    ("../tools/maintainer/review-score/make_real.py", 'if not defects and not pull["merged_at"]:', "if False:",
+     "test_review_score", "test_wrong_entries"),
+    # The answers are written among the cases that a reviewer gets.
+    ("../tools/maintainer/review-score/make_cases.py", "if os.path.commonpath([out, answers]) == out:", "if False:",
+     "test_review_score", "test_the_answers_stay_apart"),
+    # A review of another commit counts.
+    ("../tools/maintainer/review-score/check_form.py", "if review.commit and review.commit != head:", "if False:",
+     "test_review_score", ("test_commit", "test_the_form_with_nothing_in_it", "test_wrong_forms_earn_nothing")),
+    # A review that names every line finds every defect.
+    ("../tools/maintainer/review-score/score.py", "if is_near(finding, places) and not flood:", "if is_near(finding, places):",
+     "test_review_score", "test_a_review_that_names_every_line"),
+    # A judge's reply to one finding counts for another.
+    ("../tools/maintainer/review-score/score.py", "json.dumps(pair, sort_keys=True)", "json.dumps(bug, sort_keys=True)",
+     "test_review_score", "test_a_reply_doesnt_fit_another_text"),
+    # A defect that a reviewer would let through counts as found blocking.
+    ("../tools/maintainer/review-score/score.py", "blocks, own = finding.section == check_form.BLOCKS, []", "blocks, own = True, []",
+     "test_review_score", ("test_a_broken_form_does_not_look_like_few_false_alarms", "test_findings_on_a_clean_case", "test_found_as_blocking")),
 ]
 
 
