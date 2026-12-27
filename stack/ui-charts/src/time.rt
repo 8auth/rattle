@@ -2,6 +2,8 @@
 //! value leaves a gap. The X axis shows round minutes, hours, days, months
 //! or years.
 
+#![dialect(Rust)]
+
 use crate::draw::{el, line, mark, num, series, words_at, Plot, Swatch};
 use crate::scale::Scale;
 use crate::{Chart, Words};

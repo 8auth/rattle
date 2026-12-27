@@ -36,7 +36,7 @@ let timeline = timed.time_line(&[0, 3_600, 10_800], &words)?;
 | [`src/lib.rs`](src/lib.rs) | `Chart`: the labels and series, the title, the legend and the table |
 | [`src/scale.rs`](src/scale.rs) | `Scale`: round numbers around the data, also for no number, one number, and very large or nearly equal ones |
 | [`src/line.rs`](src/line.rs) | Lines with a mark at each number; a missing value leaves a gap |
-| [`src/time.rs`](src/time.rs) | Lines placed by their time; marks at round minutes, hours, days, months or years |
+| [`src/time.rt`](src/time.rt) | Lines placed by their time; marks at round minutes, hours, days, months or years |
 | [`src/bar.rs`](src/bar.rs) | Bars side by side, always from zero, down for negative numbers |
 | [`src/pie.rs`](src/pie.rs) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
