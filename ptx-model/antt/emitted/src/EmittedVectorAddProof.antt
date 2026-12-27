@@ -12,19 +12,22 @@ from PTXEmitted.EmittedVectorAddProof.Solo use Input, Replay, initial-replay, in
 from PTXEmitted.EmittedVectorAddProof.Solo.Input use from-a, from-b
 from PTXEmitted.EmittedVectorAddProof.Solo.Replay use done, plain, read, write
 from PTXEmitted.EmittedVectorAddStatement use
-    AccessAt, Aligned, Completed, EventIn, EveryOrder, Footprint, FreshWrite, Holds, InGrid,
-    NotInOut, PointIn, Separate, reads, sum, writes
+    AccessAt, Aligned, AllDone, Completed, EventIn, EveryOrder, EveryOrderFinishes, Footprint,
+    FreshWrite, Holds, InGrid, NotInOut, PointIn, Separate, reads, sum, turn-count, turn-credit,
+    writes
 from PTXEmitted.EmittedVectorAddStatement.AccessAt use left, result, right
 from PTXModel.Interleaving use Access, Event, NoConflicts, log-access
-from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌≤◌
-from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb
+from native.Bridge use le_prop
 from native.Decide use ℕ_discrete
-from std.Bool use Bool, false, false≢true, true
+from native.Nat use sub-add-eq, sub-eq-zero_of_le, sub-zero
+from std.Bool use Bool, cond, false, false≢true, true
 from std.List use List, Memᴰ, [], ◌∷◌
 from std.List.Memᴰ use cases_cons, head, not-nil, tail
 from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, path_j, refl, subst, sym, ◌∙◌, ◌≡◌
 
 abbrev pub written-event : Launch → ℕ → Event
 written-event l i = record { thread = i; access = writes (cell l.out i) }
@@ -137,23 +140,51 @@ start-inv F add l m capacity = record {
 abbrev updated : {F : Type 0} → Config F → ℕ → Thread F → Mem F → List Event → Config F
 updated c i s memory events = record { locals = set c.locals i s; mem = memory; events = events }
 
-replace-ready : {F : Type 0} {add : F → F → F} {l : Launch} {m : Mem F} {c : Config F}
-    → Ready F add l m c
-    → (q : Point) → PointIn l q
-    → (s : Thread F) (memory : Mem F) (events : List Event) → ReadyAt F add l m events q s
+ready-fuel-same :
+    {F : Type 0} {add : F → F → F} {l : Launch} {m : Mem F} {c : Config F} (old : Ready F add l m c)
+    (p q : Point) (valid : PointIn l p) (within : PointIn l q)
+    → p ≡ q
+    → (old p valid).fuel ≡ (old q within).fuel
+ready-fuel-same {l = l} old p q valid within same =
+    path_j (λ r _. (h : PointIn l r) → (old p valid).fuel ≡ (old r h).fuel)
+      (λ h. ap (λ proof. (old p proof).fuel) λ i. (le_prop valid.0 h.0 i, le_prop valid.1 h.1 i))
+      same within
+
+replace-ready :
+    {F : Type 0} {add : F → F → F} {l : Launch} {m : Mem F} {c : Config F} (old : Ready F add l m c)
+    (q : Point) (within : PointIn l q) (s : Thread F) (memory : Mem F) (events : List Event)
+    (chosen : ReadyAt F add l m events q s)
+    → chosen.fuel ≡ (old q within).fuel - 1
     → ((i : ℕ) → i ≢ index l q → Stored l c.events i ↔ Stored l events i)
-    → Ready F add l m (updated c (index l q) s memory events)
-replace-ready {F} {add} {l} {m} {c} old q within s memory events chosen retained p valid =
+    → (p : Point) (valid : PointIn l p)
+    → (after : ReadyAt F add l m events p
+        ((updated c (index l q) s memory events).locals (index l p)))
+      × (after.fuel ≡ (old p valid).fuel - turn-credit l p q)
+replace-ready {F} {add} {l} {m} {c} old q within s memory events chosen spent retained p valid =
     elim (ℕ_discrete (index l p) (index l q)) [
       | yes same ↦
+          let same-point = point-inj l p q valid within same in
           let at-q =
-            subst (ReadyAt F add l m events q) (sym (set-at c.locals (index l q) s)) chosen in
-          subst (λ (r : Point). ReadyAt F add l m events r (set c.locals (index l q) s (index l r)))
-            (sym (point-inj l p q valid within same)) at-q
+            subst (Replay F add l (inputs-at l m (index l q)) q chosen.fuel chosen.stored)
+              (sym (set-at c.locals (index l q) s)) chosen.replay in
+          (record {
+            fuel = chosen.fuel;
+            stored = chosen.stored;
+            replay =
+                subst
+                  (λ (r : Point).
+                    Replay F add l (inputs-at l m (index l r)) r chosen.fuel chosen.stored
+                      (set c.locals (index l q) s (index l r)))
+                  (sym same-point) at-q;
+            seen = subst (λ i. (chosen.stored ≡ true) ↔ Stored l events i) (sym same) chosen.seen;
+          },
+            rw ((eqb-eq-true_iff (index l p) (index l q)).1 same) (
+              spent
+              ∙ ap (λ k. k - 1) (sym (ready-fuel-same {c = c} old p q valid within same-point))))
       | no apart ↦
           let previous = old p valid in
           let seen = retained (index l p) apart in
-          record {
+          (record {
             fuel = previous.fuel;
             stored = previous.stored;
             replay =
@@ -161,7 +192,8 @@ replace-ready {F} {add} {l} {m} {c} old q within s memory events chosen retained
                   (sym (set-away c.locals (index l q) (index l p) s apart)) previous.replay;
             seen =
                 (λ flag. seen.0 (previous.seen.0 flag), λ member. previous.seen.1 (seen.1 member));
-          }
+          },
+            rw ((eqb-eq-false_iff (index l p) (index l q)).1 apart) (sym (sub-zero previous.fuel)))
     ]
 
 read-preserved : {F : Type 0} {add : F → F → F} {l : Launch} {m : Mem F} {c : Config F}
@@ -224,52 +256,62 @@ keep-after-write l events i j different = (tail,
       | inr earlier ↦ earlier
     ])
 
-abbrev TurnOK : (F : Type 0) → (F → F → F) → Launch → Mem F → (ℕ → Bool) → Config F → Point → Type 0
-TurnOK F add l m valid c q =
-    (c' : Config F) × (turn add emitted-code l valid q c ≡ some c') × Inv F add l m c'
+abbrev TurnOK :
+    (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F) (valid : ℕ → Bool) (c : Config F)
+    → Inv F add l m c
+    → Point
+    → Type 0
+TurnOK F add l m valid c inv q =
+    (c' : Config F) × (turn add emitted-code l valid q c ≡ some c')
+    × (after : Inv F add l m c') × ((p : Point) (inside : PointIn l p)
+        → (after.ready p inside).fuel ≡ (inv.ready p inside).fuel - turn-credit l p q)
 
--- The selected lane moves one instruction along its solo replay. Every
--- other lane retains its replay. The shared memory and the event log are
+-- The selected thread moves one instruction along its solo replay. Every
+-- other thread retains its replay. The shared memory and the event log are
 -- updated together by a global store.
 replay-turn : (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F) (valid : ℕ → Bool)
     → Aligned l
     → Separate l
     → Holds l valid
-    → (c : Config F) → Inv F add l m c
-    → (q : Point) → PointIn l q
-    → {k : ℕ} {w : Bool} → Replay F add l (inputs-at l m (index l q)) q k w (c.locals (index l q))
+    → (c : Config F) (inv : Inv F add l m c) (q : Point) (within : PointIn l q) {k : ℕ} {w : Bool}
+    → Replay F add l (inputs-at l m (index l q)) q k w (c.locals (index l q))
     → ((w ≡ true) ↔ Stored l c.events (index l q))
-    → TurnOK F add l m valid c q
-replay-turn F add l m valid al separate holds c inv q within (done halted complete) seen =
+    → (inv.ready q within).fuel ≡ k
+    → TurnOK F add l m valid c inv q
+replay-turn F add l m valid al separate holds c inv q within (done halted complete) seen selected =
     let i = index l q in
     let s = c.locals i in
     let c' = updated c i s c.mem c.events in
+    let changed =
+      replace-ready {c = c} inv.ready q within s c.mem c.events
+        (record { fuel = 0; stored = _; replay = done halted complete; seen = seen })
+        (omega selected) λ j different. (λ x. x, λ x. x) in
     (c', rw halted refl,
       record {
         footprint = inv.footprint;
         untouched = inv.untouched;
         sums = inv.sums;
-        ready =
-            replace-ready {c = c} inv.ready q within s c.mem c.events
-              (record { fuel = 0; stored = _; replay = done halted complete; seen = seen })
-              λ j different. (λ x. x, λ x. x);
-      })
+        ready = λ p inside. (changed p inside).0;
+      },
+      λ p inside. (changed p inside).1)
 replay-turn F add l m valid al separate holds c inv q within
-      (plain {k = k} {w = w} {s' = s'} running acts next-replay) seen =
+      (plain {k = k} {w = w} {s' = s'} running acts next-replay) seen selected =
     let c' = updated c (index l q) s' c.mem c.events in
+    let changed =
+      replace-ready {c = c} inv.ready q within s' c.mem c.events
+        (record { fuel = k; stored = w; replay = next-replay; seen = seen }) (omega selected)
+        λ j different. (λ x. x, λ x. x) in
     (c', rw (acts, running) refl,
       record {
         footprint = inv.footprint;
         untouched = inv.untouched;
         sums = inv.sums;
-        ready =
-            replace-ready {c = c} inv.ready q within s' c.mem c.events
-              (record { fuel = k; stored = w; replay = next-replay; seen = seen })
-              λ j different. (λ x. x, λ x. x);
-      })
+        ready = λ p inside. (changed p inside).0;
+      },
+      λ p inside. (changed p inside).1)
 replay-turn F add l m valid al separate holds c inv q within
       (read {k = k} {w = w} {x = x} {continue = resume} running active which pc acts next-replay)
-      seen =
+      seen selected =
     let i = index l q in
     let a = reads x in
     let e : Event = record { thread = i; access = a } in
@@ -284,20 +326,21 @@ replay-turn F add l m valid al separate holds c inv q within
       replay = next-replay;
       seen = (λ flag. preserve.0 (seen.0 flag), λ member. seen.1 (preserve.1 member));
     } in
-    let ready' =
-      replace-ready {c = c} inv.ready q within s' c.mem events chose
+    let changed =
+      replace-ready {c = c} inv.ready q within s' c.mem events chose (omega selected)
         λ j different. keep-after-read l c.events j i x in
     let at-q : EventIn l e = (q, within, refl, input-footprint l i active which) in
     (updated c i s' c.mem events, rw (acts, running, allowed, witness) refl,
       record {
-        ready = ready';
+        ready = λ p inside. (changed p inside).0;
         footprint = (at-q, λ flag. absurd (false≢true flag), inv.footprint);
         untouched =
             λ addr untouched. inv.untouched addr λ past member w. untouched past (tail member) w;
         sums = λ j stored. inv.sums j ((keep-after-read l c.events j i x).1 stored);
-      })
+      },
+      λ p inside. (changed p inside).1)
 replay-turn F add l m valid al separate holds c inv q within
-      (write {k = k} {s' = s'} running active acts next-replay) seen =
+      (write {k = k} {s' = s'} running active acts next-replay) seen selected =
     let i = index l q in
     let addr = cell l.out i in
     let v = sum add l m i in
@@ -312,15 +355,15 @@ replay-turn F add l m valid al separate holds c inv q within
       replay = next-replay;
       seen = (λ flag. head refl, λ member. refl);
     } in
-    let ready' =
-      replace-ready {c = c} inv.ready q within s' memory events chose
+    let changed =
+      replace-ready {c = c} inv.ready q within s' memory events chose (omega selected)
         λ j apart. keep-after-write l c.events j i apart in
     let at-q : EventIn l e = (q, within, refl, result active) in
     let fresh : FreshWrite e c.events =
       λ flag. fresh-output l i c.events inv.footprint λ member. false≢true (seen.1 member) in
     (updated c i s' memory events, rw (acts, running, allowed) refl,
       record {
-        ready = ready';
+        ready = λ p inside. (changed p inside).0;
         footprint = (at-q, fresh, inv.footprint);
         untouched = λ x still.
             set-away c.mem addr x v (still e (head refl) refl)
@@ -338,21 +381,29 @@ replay-turn F add l m valid al separate holds c inv q within
                 λ equal. different (cell-inj l.out j i (omega l.n-fits) (omega l.n-fits) equal) in
               set-away c.mem addr (cell l.out j) v apart ∙ inv.sums j earlier
         ];
-      })
+      },
+      λ p inside. (changed p inside).1)
 
 checked-run : (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F) (valid : ℕ → Bool)
     → Aligned l
     → Separate l
     → Holds l valid
     → (order : List Point) → InGrid order l
-    → (c : Config F) → Inv F add l m c
-    → (final : Config F) × (run add emitted-code l valid order c ≡ some final) × Inv F add l m final
-checked-run F add l m valid a s h [] grid c inv = (c, refl, inv)
+    → (c : Config F) (inv : Inv F add l m c)
+    → (final : Config F) × (run add emitted-code l valid order c ≡ some final)
+      × (after : Inv F add l m final) × ((p : Point) (inside : PointIn l p)
+          → (after.ready p inside).fuel ≡ (inv.ready p inside).fuel - turn-count l p order)
+checked-run F add l m valid a s h [] grid c inv =
+    (c, refl, inv, λ p inside. sym (sub-zero (inv.ready p inside).fuel))
 checked-run F add l m valid a s h (q ∷ rest) grid c inv =
     let ready = inv.ready q grid.0 in
-    let after = replay-turn F add l m valid a s h c inv q grid.0 ready.replay ready.seen in
+    let after = replay-turn F add l m valid a s h c inv q grid.0 ready.replay ready.seen refl in
     let final = checked-run F add l m valid a s h rest grid.1 after.0 after.2 in
-    (final.0, rw after.1 final.1, final.2)
+    (final.0, rw after.1 final.1, final.2,
+      λ p inside.
+        final.3 p inside
+        ∙ ap (λ k. k - turn-count l p rest) (after.3 p inside)
+        ∙ sym (sub-add-eq (inv.ready p inside).fuel (turn-credit l p q) (turn-count l p rest)))
 
 halted-wrote :
     {F : Type 0} {add : F → F → F} {l : Launch} {inputs : F × F} {q : Point} {k : ℕ} {w : Bool}
@@ -379,6 +430,34 @@ completed F add l m c inv all-done i in-length launched =
     let written = halted-wrote ready.replay (all-done q cover.1) active in
     let stored = subst (Stored l c.events) cover.2 (ready.seen.0 written) in
     (inv.sums i stored, stored)
+
+replay-halted :
+    {F : Type 0} {add : F → F → F} {l : Launch} {inputs : F × F} {q : Point} {k : ℕ} {w : Bool}
+    {s : Thread F}
+    → Replay F add l inputs q k w s
+    → k ≡ 0
+    → s.halted ≡ true
+replay-halted (done halted complete) spent = halted
+replay-halted (plain running acts next-replay) spent = absurd omega
+replay-halted (read running active which pc acts next-replay) spent = absurd omega
+replay-halted (write running active acts next-replay) spent = absurd omega
+
+remaining-bound : (l : Launch) (q : Point) → remaining l q ≤ 45
+remaining-bound l q = elim (ltb (index l q) l.n) as (λ active. cond active 45 23 ≤ 45) [
+  | false ↦ omega
+  | true ↦ omega
+]
+
+pub emitted-vector-add-finishes : EveryOrderFinishes
+unfolding start-inv
+emitted-vector-add-finishes F add l m valid order al separate holds capacity grid enough =
+    let result' =
+      checked-run F add l m valid al separate holds order grid (start m)
+        (start-inv F add l m capacity) in
+    let halted : AllDone l result'.0 = λ p inside.
+      replay-halted (result'.2.ready p inside).replay
+        (result'.3 p inside ∙ sub-eq-zero_of_le (omega (remaining-bound l p, enough p inside))) in
+    (result'.0, result'.1, halted, completed F add l m result'.0 result'.2 halted)
 
 pub emitted-vector-add-every-order : EveryOrder
 emitted-vector-add-every-order F add l m valid order al separate holds capacity grid =

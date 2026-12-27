@@ -5,13 +5,14 @@ from PTXEmitted.Emitted use Instr, Thread, initial-thread, word32
 from PTXEmitted.Emitted.Instr use add32, cvtaLocal, ldF32
 from PTXEmitted.EmittedVectorAdd use
     Config, Launch, Point, cell, emitted-code, environment, run, start, tick
-from PTXEmitted.EmittedVectorAddStatement use Aligned, Holds, InGrid, Separate, reads, writes
+from PTXEmitted.EmittedVectorAddStatement use
+    Aligned, Holds, InGrid, Separate, reads, turn-count, writes
 from PTXModel.Interleaving use Access, Event, NoConflicts
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
 from native.Bool use ltb-eq-true_iff
 from native.List use set
 from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.List.Memᴰ use head, tail
 from std.Logic use inr, ◌≢◌
 from std.Option use Option, none, some
@@ -77,6 +78,49 @@ wraps-and-completes :
         initial)
     ≡ some (8, 16)
 wraps-and-completes = refl
+
+abbrev two-active : Launch
+two-active = record example-launch { blocks = 1 }
+
+abbrev short-order : List Point
+short-order = rounds 20 [ (0, 1), (0, 0) ] ++ rounds 24 [ (0, 0) ] ++ rounds 25 [ (0, 1) ]
+
+abbrev full-order : List Point
+full-order = short-order ++ [ (0, 0) ]
+
+abbrev halted-flags : List ℕ → Option (Config ℕ) → Option (List Bool)
+halted-flags indices none = none
+halted-flags indices (some s) = some (map (λ i. (s.locals i).halted) indices)
+
+short-counts :
+    (turn-count two-active (0, 0) short-order ≡ 44)
+    × (turn-count two-active (0, 1) short-order ≡ 45)
+short-counts = (refl, refl)
+
+full-counts :
+    (turn-count two-active (0, 0) full-order ≡ 45) × (turn-count two-active (0, 1) full-order ≡ 45)
+full-counts = (refl, refl)
+
+short-does-not-halt :
+    halted-flags [ 0, 1 ] (run ◌+◌ emitted-code two-active all-valid short-order initial)
+    ≡ some [ false, true ]
+short-does-not-halt = refl
+
+full-halts :
+    halted-flags [ 0, 1 ] (run ◌+◌ emitted-code two-active all-valid full-order initial)
+    ≡ some [ true, true ]
+full-halts = refl
+
+past-end-needs-23 :
+    (halted-flags
+        [ 2 ]
+        (run ◌+◌ emitted-code example-launch all-valid (rounds 22 [ (1, 0) ]) initial)
+      ≡ some [ false ])
+    × (halted-flags
+          [ 2 ]
+          (run ◌+◌ emitted-code example-launch all-valid (rounds 23 [ (1, 0) ]) initial)
+        ≡ some [ true ])
+past-end-needs-23 = (refl, refl)
 
 unaligned-refuses :
     run ◌+◌ emitted-code (record example-launch { a = 5 }) all-valid (rounds 29 [ (0, 0) ]) initial

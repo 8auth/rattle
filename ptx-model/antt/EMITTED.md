@@ -11,9 +11,16 @@ both inputs, the theorem proves that no turn fails in any finite sequence
 of turns within the grid. Different threads cannot access the same cell
 if either access is a write. When all threads return, each launched index
 below the length has its sum and nothing outside those output cells changes.
-The theorem leaves open whether a schedule that gives each thread 45 turns
-makes every thread return. The proof checks the 45-turn active and 23-turn
-inactive traces for one thread in isolation.
+
+`emitted-vector-add-finishes` proves that a schedule giving each thread at
+least 45 turns makes every thread return. Under that bound it gives the
+output sums directly. An active thread executes all 45 instructions including
+`ret`. An inactive thread takes the bounds branch on its 22nd turn and
+executes `ret` on its 23rd. The proof counts the remaining
+instructions in each replay. Extra turns after `ret` leave the count at zero.
+The examples check 44 and 45 turns for an active thread and 22 and 23 for an
+inactive one. The theorem concerns interleaved turns with immediate store
+visibility.
 
 `emitted/src/Emitted.antt` interprets the instruction forms in the saved `vector_add.ptx`. The table compares its interpreter with `PTXModel/Emitted.lean` at the base of this branch. Section numbers refer to the [PTX ISA 8.0 manual](https://docs.nvidia.com/cuda/archive/12.0.0/parallel-thread-execution/index.html).
 
@@ -87,7 +94,8 @@ for the theorem. Read the Lean guard and this document for the connection
 to the saved file. Those five files are about 530 lines. The checker checks
 the proofs of the one-thread execution and of any sequence of turns. At
 the end of `EmittedVectorAddProof.antt`, check that
-`emitted-vector-add-every-order` has type `EveryOrder` and read the axiom report.
+`emitted-vector-add-every-order` has type `EveryOrder`, and that
+`emitted-vector-add-finishes` has type `EveryOrderFinishes`. Read the axiom report.
 `omega` generates proof terms that the kernel checks using the native
 natural-number extension. The extension's trusted computations are
 separate from the report's list of declared axioms.

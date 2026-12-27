@@ -4,8 +4,9 @@
 from PTXEmitted.EmittedVectorAdd use
     Config, Launch, Mem, Point, cell, emitted-code, index, run, start
 from PTXModel.Interleaving use Access, Event, NoConflicts
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌<◌, ◌≤◌
-from std.Bool use Bool, false, true
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
 from std.List use List, Memᴰ, [], ◌∷◌
 from std.Logic use ◌≢◌
 from std.Option use some
@@ -94,3 +95,31 @@ EveryOrder =
       × Footprint l final.events
       × Completed add l m final
       × ((x : ℕ) → NotInOut l x → final.mem x ≡ m x)
+
+-- With InGrid, each flattened index identifies exactly one grid position.
+abbrev pub turn-credit : Launch → Point → Point → ℕ
+turn-credit l q p = cond (eqb (index l q) (index l p)) 1 0
+
+abbrev pub turn-count : Launch → Point → List Point → ℕ
+turn-count l q [] = 0
+turn-count l q (p ∷ rest) = turn-credit l q p + turn-count l q rest
+
+abbrev pub EnoughTurns : Launch → List Point → Type 0
+EnoughTurns l order = (q : Point) → PointIn l q → 45 ≤ turn-count l q order
+
+abbrev pub EveryOrderFinishes : Type 1
+EveryOrderFinishes =
+    (F : Type 0) (add : F → F → F) (l : Launch) (m : Mem F) (valid : ℕ → Bool) (order : List Point)
+    → Aligned l
+    → Separate l
+    → Holds l valid
+    → l.blocks * l.threads ≤ 4294967296
+    → InGrid order l
+    → EnoughTurns l order
+    → (final : Config F) × (run add emitted-code l valid order (start m) ≡ some final)
+      × AllDone l final
+      × ((i : ℕ)
+          → i < l.n
+          → i < l.blocks * l.threads
+          → (final.mem (cell l.out i) ≡ sum add l m i)
+            × Memᴰ (record { thread = i; access = writes (cell l.out i) }) final.events)

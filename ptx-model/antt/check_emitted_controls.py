@@ -90,6 +90,14 @@ def main():
             EXAMPLES,
             "wraps-at-add",
         ),
+        (
+            "allow 44 turns per thread",
+            Path("antt/emitted/src/EmittedVectorAddStatement.antt"),
+            "45 ≤ turn-count l q order",
+            "44 ≤ turn-count l q order",
+            "src/EmittedVectorAddProof.antt",
+            "emitted-vector-add-finishes",
+        ),
     ]
     for module in (REPLAY, EXAMPLES, "src/EmittedVectorAddProof.antt"):
         checked(module, [*ant_check, module], MODEL / "antt/emitted")
