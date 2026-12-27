@@ -942,7 +942,7 @@ async function every_standard_event_reaches_the_app(wasm) {
     const beforeDelivered = log().length;
     for (const [name, expected] of [
         ["click", "field Click { x: 0, y: 0 }"],
-        ["input", 'field Input { value: "hello" }'],
+        ["input", 'field Input { value: "hé🦊llo" }'],
         ["submit", "form Submit"],
         ["keydown", 'field KeyDown { key: "" }'],
     ]) {
@@ -966,7 +966,7 @@ async function every_standard_event_reaches_the_app(wasm) {
               "cross-realm CustomEvent click stayed standard: " + log().slice(beforeFrameClick));
         const beforeFrameChange = log().length;
         field.dispatchEvent(new OtherCustom("change", {bubbles: true, detail: {a: 1}}));
-        check(log().length === beforeFrameChange + 1 &&
+        check(log().length === beforeFrameChange + 2 &&
               last() === 'form Custom { name: "change", detail: "{\\"a\\":1}" }',
               "cross-realm CustomEvent change arrived as custom: " + log().slice(beforeFrameChange));
     } finally {
