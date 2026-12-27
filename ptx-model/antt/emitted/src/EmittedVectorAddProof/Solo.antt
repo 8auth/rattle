@@ -12,7 +12,6 @@ from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌<◌, ◌≤◌
 from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
 from native.Decide use dec_lt
 from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
 from std.Option use Option, some
 from std.Path use ap₂, refl, ◌∙◌, ◌≡◌
 
@@ -31,52 +30,34 @@ abbrev pub input-pc : {l : Launch} {i x : ℕ} → Input l i x → ℕ
 input-pc from-a = 28
 input-pc from-b = 35
 
-pub data Observation (F : Type 0) : Type 0 where
-  loaded : ℕ → F → Observation F
-  stored-at : ℕ → F → Observation F
-
-abbrev pub active-log : {F : Type 0} → (F → F → F) → Launch → ℕ → F × F → List (Observation F)
-active-log add l i inputs = [ loaded (cell l.a i) inputs.0, loaded (cell l.b i) inputs.1,
-    stored-at (cell l.out i) (add inputs.0 inputs.1) ]
-
-abbrev pub lane-log : {F : Type 0} → (F → F → F) → Launch → Point → F × F → List (Observation F)
-lane-log add l q inputs = cond (ltb (index l q) l.n) (active-log add l (index l q) inputs) []
-
 -- Every constructor names the actual action of the emitted interpreter.
 -- Fuel counts the instructions remaining and the Boolean says whether the
 -- single store already happened. The two load values may be arbitrary. The
--- interleaving proof specializes them to the original input cells. The
--- observations list records the remaining global accesses and their values.
+-- interleaving proof specializes them to the original input cells.
 pub data Replay (F : Type 0) (add : F → F → F) (l : Launch) (inputs : F × F) (q : Point)
-    : ℕ → Bool → List (Observation F) → Thread F → Type 0 where
+    : ℕ → Bool → Thread F → Type 0 where
   done : {w : Bool} {s : Thread F}
       → s.halted ≡ true
       → (index l q < l.n → w ≡ true)
-      → Replay F add l inputs q 0 w [] s
-  plain : {k : ℕ} {w : Bool} {pending : List (Observation F)} {s s' : Thread F}
+      → Replay F add l inputs q 0 w s
+  plain : {k : ℕ} {w : Bool} {s s' : Thread F}
       → s.halted ≡ false
       → instruction add l q s ≡ some (next s')
-      → Replay F add l inputs q k w pending s'
-      → Replay F add l inputs q (suc k) w pending s
-  read :
-      {k : ℕ} {w : Bool} {pending : List (Observation F)} {s : Thread F} {x : ℕ}
-      {continue : F → Thread F}
+      → Replay F add l inputs q k w s'
+      → Replay F add l inputs q (suc k) w s
+  read : {k : ℕ} {w : Bool} {s : Thread F} {x : ℕ} {continue : F → Thread F}
       → s.halted ≡ false
       → index l q < l.n
       → (source : Input l (index l q) x) → s.pc ≡ input-pc source
       → instruction add l q s ≡ some (load x continue)
-      → Replay F add l inputs q k w pending (continue (input-value inputs source))
-      → Replay F add l inputs q (suc k) w (loaded x (input-value inputs source) ∷ pending) s
-  write : {k : ℕ} {pending : List (Observation F)} {s s' : Thread F}
+      → Replay F add l inputs q k w (continue (input-value inputs source))
+      → Replay F add l inputs q (suc k) w s
+  write : {k : ℕ} {s s' : Thread F}
       → s.halted ≡ false
       → index l q < l.n
       → instruction add l q s ≡ some (store (cell l.out (index l q)) (add inputs.0 inputs.1) s')
-      → Replay F add l inputs q k true pending s'
-      → Replay F add l inputs q
-          (suc k)
-          false
-          (stored-at (cell l.out (index l q)) (add inputs.0 inputs.1) ∷ pending)
-          s
+      → Replay F add l inputs q k true s'
+      → Replay F add l inputs q (suc k) false s
 
 -- Used only to name intermediate states. The plain constructor checks the
 -- exact action, including that it was a register or private-memory step.
@@ -90,11 +71,7 @@ pub initial-replay :
     (F : Type 0) (add : F → F → F) (l : Launch) (initial-float : F) (inputs : F × F) (q : Point)
     → PointIn l q
     → l.blocks * l.threads ≤ 4294967296
-    → Replay F add l inputs q
-        (remaining l q)
-        false
-        (lane-log add l q inputs)
-        (initial-thread initial-float)
+    → Replay F add l inputs q (remaining l q) false (initial-thread initial-float)
 initial-replay F add l initial-float inputs q in-grid capacity =
     let i = index l q in
     let step = follow add l q in
@@ -120,13 +97,13 @@ initial-replay F add l initial-float inputs q in-grid capacity =
     let s19 = step s18 in
     let s20 = step s19 in
     let s21 = step s20 in
-    let prefix : (k : ℕ) (pending : List (Observation F))
-        → Replay F add l inputs q k false pending s21
+    let prefix : (k : ℕ)
+        → Replay F add l inputs q k false s21
         → Replay F add l inputs q
             (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (
               suc (suc (suc (suc k)))))))))))))))))))))
-            false pending s0 =
-      λ k pending after. plain refl refl (
+            false s0 =
+      λ k after. plain refl refl (
         plain refl refl (
           plain refl refl (
             plain refl refl (
@@ -155,10 +132,10 @@ initial-replay F add l initial-float inputs q in-grid capacity =
           let test = (ltb-eq-false_iff i l.n).1 (omega outside) in
           let branch = pred-eq ∙ test in
           let returned = record s21 { pc = 44 } in
-          let last-two : Replay F add l inputs q 2 false [] s21 =
+          let last-two : Replay F add l inputs q 2 false s21 =
             plain {s = s21} {s' = returned} refl (rw branch refl)
               (plain {s = returned} refl refl (done refl λ live. absurd (outside live))) in
-          rw test (prefix 2 [] last-two)
+          rw test (prefix 2 last-two)
       | yes live ↦
           let test = (ltb-eq-true_iff i l.n).1 live in
           let branch = pred-eq ∙ test in
@@ -188,32 +165,26 @@ initial-replay F add l initial-float inputs q in-grid capacity =
           let s42 = step s41 in
           let s43 = step s42 in
           let s44 = record s43 { pc = 44 } in
-          let output-only : List (Observation F) =
-            [ stored-at (cell l.out i) (add inputs.0 inputs.1) ] in
-          let second-and-output : List (Observation F) =
-            loaded (cell l.b i) inputs.1 ∷ output-only in
-          let all-accesses = active-log add l i inputs in
-          let finish : Replay F add l inputs q 1 true [] s44 =
-            plain refl refl (done refl λ _. refl) in
-          let do-store : Replay F add l inputs q 2 false output-only s43 =
+          let finish : Replay F add l inputs q 1 true s44 = plain refl refl (done refl λ _. refl) in
+          let do-store : Replay F add l inputs q 2 false s43 =
             write {s = s43} {s' = s44} refl live (rw (loaded-index, offset) refl) finish in
-          let compute-result : Replay F add l inputs q 9 false output-only s36 = plain refl refl (
+          let compute-result : Replay F add l inputs q 9 false s36 = plain refl refl (
             plain refl refl (
               plain refl refl (
                 plain refl refl (plain refl refl (plain refl refl (plain refl refl do-store)))))) in
-          let load-b : Replay F add l inputs q 10 false second-and-output s35 =
+          let load-b : Replay F add l inputs q 10 false s35 =
             read {s = s35} {x = cell l.b i} {continue = read-b} refl live from-b refl
               (rw (loaded-index, offset) refl) compute-result in
-          let address-b : Replay F add l inputs q 16 false second-and-output s29 = plain refl refl (
+          let address-b : Replay F add l inputs q 16 false s29 = plain refl refl (
             plain refl refl
               (plain refl refl (plain refl refl (plain refl refl (plain refl refl load-b))))) in
-          let load-a : Replay F add l inputs q 17 false all-accesses s28 =
+          let load-a : Replay F add l inputs q 17 false s28 =
             read {s = s28} {x = cell l.a i} {continue = read-a} refl live from-a refl
               (rw (loaded-index, offset) refl) address-b in
-          let body : Replay F add l inputs q 23 false all-accesses s22 = plain refl refl (
+          let body : Replay F add l inputs q 23 false s22 = plain refl refl (
             plain refl refl
               (plain refl refl (plain refl refl (plain refl refl (plain refl refl load-a))))) in
-          let after : Replay F add l inputs q 24 false all-accesses s21 =
+          let after : Replay F add l inputs q 24 false s21 =
             plain {s = s21} {s' = s22} refl (rw branch refl) body in
-          rw test (prefix 24 all-accesses after)
+          rw test (prefix 24 after)
     ]

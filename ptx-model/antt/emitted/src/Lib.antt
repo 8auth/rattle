@@ -6,4 +6,3 @@ pub mod EmittedVectorAdd
 pub mod EmittedVectorAddStatement
 pub mod EmittedVectorAddExamples
 pub mod EmittedVectorAddProof
-pub mod EmittedVectorAddWeak
