@@ -534,7 +534,7 @@ class PassedBase(unittest.TestCase):
 def step_script(workflow, step_id):
     """The `run:` text of one step, as the runner would get it."""
     text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
-    block = re.search(rf"^      - id: {step_id}\n(?:        .*\n)*?        run: \|\n((?:(?:          .*)?\n)+)", text, re.M)[1]
+    block = re.search(rf"^      - (?:name: .*\n        )?id: {step_id}\n(?:        .*\n)*?        run: \|\n((?:(?:          .*)?\n)+)", text, re.M)[1]
     return "".join(line[10:] if line.strip() else "\n" for line in block.splitlines(keepends=True))
 
 
@@ -774,7 +774,9 @@ class Workflows(unittest.TestCase):
     def test_every_workflow_that_can_pile_up_has_a_group(self):
         for name, on in self.on.items():
             if set(on) & {"push", "pull_request", "schedule", "workflow_run"}:
-                self.assertIsNotNone(concurrency(self.texts[name]), f"{name} has no concurrency group")
+                text = self.texts[name]  # one for the whole workflow, or each job its own
+                self.assertTrue(concurrency(text) or all("    concurrency:\n" in body for body in jobs(text).values()),
+                                f"{name} has no concurrency group")
 
     def test_the_required_checks_always_report(self):
         # Never a path filter on the workflow of a required check: the check
