@@ -14,6 +14,7 @@ mod context_menu;
 mod data_table;
 mod date_picker;
 mod dialog;
+mod file_drop;
 mod hover_card;
 mod loading;
 mod menu;
