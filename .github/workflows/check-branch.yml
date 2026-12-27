@@ -99,6 +99,7 @@ jobs:
       - name: The check
         id: check
         env:
+          CHECK_HAS_EVERY_TOOL: "true"   # so a step that can't start here fails, instead of being left out
           CHECK: ${{ inputs.check }}
           COMMIT: ${{ inputs.commit }}
         run: |

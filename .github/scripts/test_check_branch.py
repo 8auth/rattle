@@ -49,6 +49,7 @@ class CheckBranch(unittest.TestCase):
             return text.split("      - name: Get actionlint\n", 1)[1].split("\n      - ", 1)[0]
         repo = (ROOT / ".github/workflows/antt.yml").read_text(encoding="utf-8")
         self.assertIn("      - name: Get actionlint\n", CODE)
+        self.assertIn('          CHECK_HAS_EVERY_TOOL: "true"', CODE.split("      - name: The check\n", 1)[1].split("        run: |\n", 1)[0])
         self.assertEqual(whole(CODE), whole(repo))
         self.assertIn('echo "$SHA256  $f" | sha256sum -c -', step("Get actionlint"))
         self.assertLess(CODE.index("Get actionlint"), CODE.index("Merge the branch into main"))

@@ -470,9 +470,9 @@ CONTROLS = [
     (CHECK, "(args.merge_of or current)[:12]", 'git("rev-parse", "HEAD").stdout.strip()[:12]',
      "test_check.Report", "test_a_merge_with_main_names_the_branch_and_not_the_merge"),
     # A runner of CI that lacks a tool skips the step and stays green.
-    (CHECK, "lacks = in_ci and not step.left_out", "lacks = False",
+    (CHECK, "lacks = equipped and not step.left_out", "lacks = False",
      "test_check.Report", ("test_a_step_that_a_runner_of_ci_could_not_start_fails_there",
-                           "test_a_runner_of_ci_is_known_by_its_environment")),
+                           "test_the_workflow_that_installs_the_tools_says_so")),
     # Every step that lacks its tool counts as left out by choice.
     (CHECK, "left_out=bool(long)", "left_out=True",
      "test_check.Report", "test_only_the_long_tests_are_left_out_by_choice"),

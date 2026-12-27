@@ -218,22 +218,24 @@ def shown(out):
     return named + lines[-END:]
 
 
-def on_a_runner():
-    return os.environ.get("GITHUB_ACTIONS") == "true"
+def has_every_tool():
+    """Whether who started this says so. check-branch.yml does, since the same file installs the tools; a workflow
+    that is older than a step here doesn't, and then the step is not run, as on any machine that lacks its tool."""
+    return os.environ.get("CHECK_HAS_EVERY_TOOL") == "true"
 
 
-def report(steps, runner=None, say=None, in_ci=None):
+def report(steps, runner=None, say=None, equipped=None):
     """Run each step; returns (names that failed, names not run).
 
-    On a runner of CI a step that can't start has failed: a tool that is not installed there is a fault of the
-    workflow, and a green run would say that the step passed. Only a step that is left out by choice is not run.
+    Where every tool is said to be installed, a step that can't start has failed: a green run would say that it
+    passed. Only a step that is left out by choice is not run there.
     """
     runner, say = runner or run, say or print
-    in_ci = on_a_runner() if in_ci is None else in_ci
+    equipped = has_every_tool() if equipped is None else equipped
     failed, skipped = [], []
     for step in steps:
         if step.missing:
-            lacks = in_ci and not step.left_out
+            lacks = equipped and not step.left_out
             say(f"{'FAILED ' if lacks else 'NOT RUN'}  {step.name}: {step.missing}")
             (failed if lacks else skipped).append(step.name)
             continue
