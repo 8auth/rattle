@@ -205,8 +205,7 @@ pub fn joined(
         let pairs = match key {
             Some((old, new)) => {
                 spent = charge(spent, table.rows.len(), 1)?;
-                for row in table.rows.iter().filter(|row| row[new] != Value::Null) {
-                    let ri = table.rows.iter().position(|r| std::ptr::eq(r, row)).unwrap();
+                for (ri, row) in table.rows.iter().enumerate().filter(|(_, row)| row[new] != Value::Null) {
                     by_value.entry(&row[new]).or_default().push(ri);
                 }
                 out.rows.iter().fold(0usize, |n, row| n.saturating_add(by_value.get(&row[old]).map_or(0, Vec::len)))
