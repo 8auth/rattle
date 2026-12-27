@@ -31,7 +31,7 @@ FOLDERS = ("antt", "rattle", "x86-model")
 UNREAD = (
     "antt/bench", "antt/docs", "antt/editors", "antt/fixtures", "antt/mathlib",
     "rattle/docs", "rattle/examples", "rattle/reference", "rattle/tests",
-    "rattle/library/unproved", "x86-model/x86-demo", "x86-model/x86-examples",
+    "rattle/library/third_party/num-bigint", "rattle/library/unproved", "x86-model/x86-demo", "x86-model/x86-examples",
 )
 PAGE = "README.md"
 
