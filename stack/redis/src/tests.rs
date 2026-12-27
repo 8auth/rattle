@@ -20,7 +20,7 @@ use crate::{Config, Connection, Options};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 // ---- helpers for bytes ----
 
