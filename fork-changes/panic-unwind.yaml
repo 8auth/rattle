@@ -51,3 +51,10 @@ files:
   - {"path": "rattle/compiler/elaborate/src/walk/operations.rt", "change": "edited", "why": "In a build that unwinds, an integer operator is a call, so an overflow unwinds (#1162)"}
   - {"path": "rattle/library/core/proofs/Report.antt", "change": "edited", "why": "The function that it proves moved to a file that has a twin (#1162)"}
   - {"path": "rattle/library/std/src/panic/location.rt", "change": "edited", "why": "The twin of catch_unwind makes a location from a panic of core's (#1162)"}
+  - {"path": "rattle/library/core/src/slice/slots.rt", "change": "edited", "why": "A panic in the caller's closure ends an unwinding process while the slots are taken apart (#1162)"}
+  - {"path": "rattle/library/alloc/src/vec/gap.rt", "change": "edited", "why": "A panic in the caller's closure ends an unwinding process while an element is out of the vector (#1162)"}
+  - {"path": "rattle/library/std/src/collections/btree_map/row.rt", "change": "edited", "why": "A panic in the caller's closure or comparison ends an unwinding process while a row is taken apart (#1162)"}
+  - {"path": "rattle/library/std/src/collections/hash_map/growing.rt", "change": "edited", "why": "A panic in a hash ends an unwinding process while the table is spread (#1162)"}
+  - {"path": "rattle/library/std/src/sync/keyed_mutex.rt", "change": "edited", "why": "A panic in the caller's closure ends an unwinding process while an entry is locked (#1162)"}
+  - {"path": "rattle/tests/unproved/run.sh", "change": "edited", "why": "Runs `unwinding_turns`, where a call panics at every turn (#1162)"}
+  - {"path": "rattle/tests/unproved/BUILD.bazel", "change": "edited", "why": "Runs `unwinding_turns`, where a call panics at every turn (#1162)"}

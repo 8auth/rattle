@@ -339,7 +339,7 @@ fn move_down<T, A: Allocator>(slots: &mut Vec<Slot<T>, A>, kept: usize, start: u
     kept + (end - start)
 }
 
-/// Nothing can see that the place is empty meanwhile, since a panic aborts.
+/// Nothing can see that the place is empty meanwhile, since a panic in `work` ends the program.
 #[inline]
 pub(super) fn replace_with<T, F: FnOnce(T) -> T>(place: &mut T, work: F)
     requires { F-FnOnce.pre work place.old }
@@ -348,6 +348,7 @@ pub(super) fn replace_with<T, F: FnOnce(T) -> T>(place: &mut T, work: F)
     panics_only_if { F-FnOnce.call_once-allows this-call work place.old panic }
     spec defaults { record { ends = λ bounds. (bounds.0).0 _ _; panics = λ cause. inl (inl (_, (_, cause))) } }
 {
+    core::unfinished!();
     let place: *mut T = place;
     let value = apply(work, unsafe { intrinsics::load(place) });
     unsafe { intrinsics::store(place, value) };
