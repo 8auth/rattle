@@ -1,4 +1,5 @@
 """tools/maintainer/land-pr.sh checks the reviewed commit before it runs anything from the PR."""
+import ast
 import json
 import os
 import re
@@ -30,7 +31,7 @@ class Order(unittest.TestCase):
 
     def test_generated_conflicts_resolve_themselves(self):
         text = LAND.read_text(encoding="utf-8")
-        block = text[text.index("if ! git merge -q --no-edit origin/main; then"):]
+        block = text[text.index("if ! git -c merge.conflictStyle=merge merge -q --no-edit origin/main; then"):]
         block = block[:block.index("\nfi\n")]
         self.assertNotIn("FORK-CHANGES.md", text)
         self.assertIn("grep -vxF -e FORK-CHANGES.yaml -e MISTAKES.yaml -e REDTEST-CHECKLIST.yaml", block)
@@ -49,7 +50,7 @@ class Order(unittest.TestCase):
         found = re.search(r"^page_paths='([^']+)'$", text, re.M)
         self.assertIsNotNone(found, "land-pr.sh has no page_paths pattern")
         pattern = found.group(1)
-        self.assertIn('git diff --name-only "$main_before" HEAD | grep -qE "$page_paths"', text)
+        self.assertIn('git -c core.quotePath=false diff --name-only "$main_before" HEAD | grep -qE "$page_paths"', text)
         workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
         paths = json.loads(re.search(r"^    paths: (\[.*\])$", workflow, re.M).group(1))
         for glob in paths:
@@ -60,6 +61,52 @@ class Order(unittest.TestCase):
             with self.subTest(other=other):
                 self.assertIsNone(re.search(pattern, other), other)
 
+    def test_the_page_builds_imported_scripts_are_listed(self):
+        """Every script the page build imports must be in both path lists."""
+        build = (ROOT / ".github/scripts/build_site.sh").read_text(encoding="utf-8")
+        pending = set(re.findall(r"\.github/scripts/(\w+\.py)", build))
+        required = set()
+        while pending:
+            name = pending.pop()
+            rel = f".github/scripts/{name}"
+            if rel in required:
+                continue
+            required.add(rel)
+            path = ROOT / rel
+            if not path.is_file():
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                mods = []
+                if isinstance(node, ast.Import):
+                    mods = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    mods = [node.module]
+                for mod in mods:
+                    top = mod.split(".")[0]
+                    cand = f"{top}.py"
+                    if (ROOT / ".github/scripts" / cand).is_file():
+                        rel2 = f".github/scripts/{cand}"
+                        if rel2 not in required:
+                            pending.add(cand)
+        self.assertTrue(required, "no page-build scripts found in build_site.sh")
+        text = LAND.read_text(encoding="utf-8")
+        found = re.search(r"^page_paths='([^']+)'$", text, re.M)
+        self.assertIsNotNone(found, "land-pr.sh has no page_paths pattern")
+        pattern = found.group(1)
+        workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+        paths = json.loads(re.search(r"^    paths: (\[.*\])$", workflow, re.M).group(1))
+        for rel in sorted(required):
+            with self.subTest(script=rel):
+                self.assertIn(rel, paths, rel)
+                self.assertIsNotNone(re.search(pattern, rel), rel)
+
+    def test_the_page_diff_quotes_non_ascii_paths(self):
+        text = LAND.read_text(encoding="utf-8")
+        self.assertIn("git -c core.quotePath=false diff --name-only", text)
 
 def check(conclusion, status="completed", number=1, app=ci_ok.ACTIONS, name="ci-ok"):
     return {"id": number, "name": name, "status": status, "conclusion": conclusion, "app": {"id": app}}
@@ -290,6 +337,22 @@ class Landing(unittest.TestCase):
         self.assertEqual((merges, out.returncode), ([], 1), out.stderr)
         self.assertIn("resolve these by hand", out.stderr)
         self.assertEqual(self.git("ls-remote", "origin", "topic").split()[0], self.reviewed)
+
+    def test_fork_changes_rows_that_both_sides_add_keep_both_with_zdiff3(self):
+        """zdiff3 writes its common section between the sides, which the resolver must not keep."""
+        self.git("config", "merge.conflictStyle", "zdiff3")
+        head = "files:\n"
+        base = '  - {"path": "a", "change": "edited", "why": "base"}\n'
+        mine = '  - {"path": "b", "change": "edited", "why": "mine"}\n'
+        yours = '  - {"path": "c", "change": "edited", "why": "yours"}\n'
+        self.both_change("FORK-CHANGES.yaml", head + base, head + base + mine, head + base + yours)
+        out, merges = self.land(green="all")
+        self.assertEqual((out.returncode, len(merges)), (0, 1), out.stderr)
+        self.git("fetch", "-q", "origin", "topic")
+        got = self.git("show", "FETCH_HEAD:FORK-CHANGES.yaml")
+        self.assertEqual(got, (head + base + mine + yours).rstrip("\n"))
+        for marker in ("<<<<<<<", "|||||||", "=======", ">>>>>>>"):
+            self.assertNotIn(marker, got)
 
     def test_a_green_commit_is_merged_at_that_commit(self):
         out, merges = self.land(green="all")
