@@ -1,4 +1,4 @@
-//! Line, bar, pie, histogram and sparkline charts, drawn as SVG from plain data. A chart is an
+//! Line, bar, pie, histogram, area and sparkline charts, drawn as SVG from plain data. A chart is an
 //! element tree, so a page made on a server has it without any script, and
 //! every renderer shows it.
 //!
@@ -11,6 +11,7 @@
 //! dashes, bars and slices by their hatching. A screen reader gets a table
 //! with the numbers instead of the drawing.
 
+mod area;
 mod bar;
 mod draw;
 mod histogram;
