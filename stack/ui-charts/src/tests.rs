@@ -5,6 +5,7 @@ mod area;
 mod bar;
 mod histogram;
 mod line;
+mod log_line;
 mod pie;
 mod scale;
 mod sparkline;

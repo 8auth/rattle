@@ -24,6 +24,10 @@ let histogram = chart.histogram(&ranges)?;
 let areas = chart.area(&words)?;
 let spark = SparklineWords { first: "First", last: "Last", lowest: "Lowest", highest: "Highest" };
 let sparkline = chart.sparkline(&words, &spark)?;
+
+let growth = Chart::new("growth", "Growth", &["Jan", "Feb", "Mar"])
+    .series("Users", &[Some(10.0), Some(100.0), Some(1_000.0)]);
+let log_lines = growth.log_line(&words)?;
 ```
 
 ## What it does
@@ -33,6 +37,7 @@ let sparkline = chart.sparkline(&words, &spark)?;
 | [`src/lib.rs`](src/lib.rs) | `Chart`: the labels and series, the title, the legend and the table |
 | [`src/scale.rs`](src/scale.rs) | `Scale`: round numbers around the data, also for no number, one number, and very large or nearly equal ones |
 | [`src/line.rs`](src/line.rs) | Lines with a mark at each number; a missing value leaves a gap |
+| [`src/log_line.rs`](src/log_line.rs) | Lines on a logarithmic scale; marks at powers of ten, zero and negative numbers give a clear error |
 | [`src/bar.rs`](src/bar.rs) | Bars side by side, always from zero, down for negative numbers |
 | [`src/pie.rs`](src/pie.rs) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |

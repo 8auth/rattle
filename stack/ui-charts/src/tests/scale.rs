@@ -37,3 +37,29 @@ fn very_large_very_small_and_nearly_equal_numbers_stay_on_the_scale() {
         }
     }
 }
+
+#[test]
+fn a_log_scale_marks_powers_of_ten_and_between_them_when_the_range_is_small() {
+    let wide = Scale::log([1.0, 1_000_000.0].into_iter()).unwrap();
+    assert_eq!(wide.ticks(), [1.0, 10.0, 100.0, 1_000.0, 10_000.0, 100_000.0, 1_000_000.0]);
+    let small = Scale::log([10.0, 80.0].into_iter()).unwrap();
+    assert_eq!(small.ticks(), [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0]);
+}
+
+#[test]
+fn a_log_scale_rejects_zero_and_negative_numbers() {
+    assert!(Scale::log([0.0, 10.0].into_iter()).is_err());
+    assert!(Scale::log([-1.0, 10.0].into_iter()).is_err());
+}
+
+#[test]
+fn a_log_scale_handles_empty_data_and_one_number() {
+    let empty = Scale::log(std::iter::empty()).unwrap();
+    assert_eq!(empty.ticks(), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
+    let one = Scale::log([5.0].into_iter()).unwrap();
+    assert_eq!(one.ticks(), [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
+    let (low, high) = (*one.ticks().first().unwrap(), *one.ticks().last().unwrap());
+    assert!(one.share(5.0) > 0.0 && one.share(5.0) < 1.0);
+    assert_eq!(one.share(low), 0.0);
+    assert_eq!(one.share(high), 1.0);
+}
