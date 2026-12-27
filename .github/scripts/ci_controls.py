@@ -210,8 +210,11 @@ CONTROLS = [
     (ANTT, "          STACK_RATTLE: ${{ runner.temp }}/rattle/package\n        run: |\n          # shellcheck disable=SC2086 # CRATES is split into words on purpose\n          python3 -B stack/controls.py",
      "        run: |\n          # shellcheck disable=SC2086 # CRATES is split into words on purpose\n          python3 -B stack/controls.py",
      "test_stack_controls", "test_every_part_of_ci_has_the_compiler_and_names_it"),
-    ("../stack/controls.py", "os.killpg(process.pid, signal.SIGKILL)", "process.kill()",
+    ("../stack/controls.py", "            end_group(process.pid)\n", "            process.kill()\n",
      "test_stack_controls", "test_a_program_that_takes_too_long_is_stopped_with_what_it_started"),
+    ("../stack/controls.py", "    end_when_told()\n", "",
+     "test_stack_controls", ("test_a_run_that_is_told_to_stop_ends_its_test_programs_and_leaves_no_folder",
+                             "test_a_run_that_is_told_to_stop_ends_the_build_of_the_clean_code")),
     # A planted bug that is built with Rattle rebuilt every library of the stack (7 seconds of each control, 24 Dec 2026).
     # test.sh and rattle.sh make one choice of what to build (stack/reach.sh), so a test of each watches it.
     ("CODEOWNERS", "/stack/test.sh                 @noler-projects @openrattleorg/core-maintainers\n", "",

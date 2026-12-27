@@ -33,6 +33,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 STACK = os.path.dirname(os.path.abspath(__file__))
@@ -16630,6 +16631,39 @@ class TooMuchMemory(Exception):
     pass
 
 
+class Stopped(Exception):
+    """This run was told to stop, so it starts nothing more."""
+
+
+# The process groups that this run started and that have not ended, and whether it was told to stop. A group of its
+# own gets no signal that this program gets: a test program of a run that was stopped stayed for four days.
+GROUPS = set()
+STOPPED = threading.Event()
+
+
+def end_group(group):
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def end_with(number, _):
+    """Ends what this run started. Leaving main then takes its folder away."""
+    signal.signal(number, signal.SIG_IGN)
+    STOPPED.set()
+    for group in list(GROUPS):
+        end_group(group)
+    raise SystemExit(128 + number)
+
+
+def end_when_told():
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        # (one that is ignored stays so, as under nohup)
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, end_with)
+
+
 def memory_of(group):
     """The memory that the processes of a process group hold together, in bytes."""
     listed = subprocess.run(["ps", "-axo", "pgid=,rss="], capture_output=True, text=True).stdout
@@ -16641,9 +16675,14 @@ def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
     """What a command prints. It is stopped, with every program it started,
     when they take too much memory or too long."""
     started = time.monotonic()
+    if STOPPED.is_set():
+        raise Stopped()
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, start_new_session=True)
+    GROUPS.add(process.pid)
     try:
+        if STOPPED.is_set():  # (since it was asked above, so nobody has ended this group)
+            raise Stopped()
         while True:
             try:
                 out, err = process.communicate(timeout=0.25)
@@ -16655,11 +16694,9 @@ def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
                     raise
     finally:
         if process.returncode is None:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            end_group(process.pid)
             process.communicate()
+        GROUPS.discard(process.pid)
 
 
 # What rattle.sh runs the tests with, from the root of the repository.
@@ -16675,9 +16712,13 @@ def package_of(setting):
 
 def build_clean(work, folder, package):
     """Builds the clean libraries into FOLDER; what went wrong, or None."""
-    build = subprocess.run([os.path.join(work, "rattle.sh"), package], capture_output=True, text=True,
-                           env=dict(os.environ, STACK_OUT=folder, STACK_BUILD_ONLY="1"))
-    return (build.stdout + build.stderr)[-2000:] if build.returncode else None
+    build = subprocess.Popen([os.path.join(work, "rattle.sh"), package], stdout=subprocess.PIPE, text=True,
+                             stderr=subprocess.STDOUT, start_new_session=True,
+                             env=dict(os.environ, STACK_OUT=folder, STACK_BUILD_ONLY="1"))
+    GROUPS.add(build.pid)
+    said = build.communicate()[0]
+    GROUPS.discard(build.pid)
+    return said[-2000:] if build.returncode else None
 
 
 def run(control, work, clean, package):
@@ -16797,6 +16838,7 @@ def main():
 
     bad = 0
     took = {}  # crate: the seconds of each of its controls
+    end_when_told()
     with tempfile.TemporaryDirectory() as tmp, concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         for job in range(jobs):
             work = os.path.join(tmp, str(job), "stack")
