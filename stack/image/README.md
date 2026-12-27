@@ -53,7 +53,7 @@ let picture = match image::icc::to_srgb(&picture) {
 ## What it does not do
 
 - **AVIF and WebP**: the next step of #323. An AV1 encoder is its own large piece of work.
-- **GIF**, and the other frames of an animated PNG.
+- **Animated GIFs**: only the first frame is read; the other frames of an animated PNG are not.
 - **Colour conversion** to anything but sRGB, and from profiles with tables or of grey.
 - **16-bit output**: 16-bit PNGs are read as 8 bits.
 - **The smallest PNG**: `png::encode` compares its direct layout with a palette layout when one is available (for images with at most 256 distinct RGBA pixels), compressing each with `compress::zlib`. That encoder chooses the shortest stored, fixed-code or dynamic-code DEFLATE form, but the result is not guaranteed to be smaller than another encoder's PNG.

@@ -1,0 +1,1 @@
+// Tests for GIF reading live here.
