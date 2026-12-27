@@ -267,11 +267,13 @@ impl<'a> Reader<'a> {
                     self.deeper_lists += 1;
                 }
                 self.end_block(false);
+                // An item that holds a list is that list.
+                self.explicit = None;
             }
             _ if BLOCKS.contains(&name) => {
                 let explicit = match name { "p" => Some("p"), "li" => Some("li"), _ => None };
                 self.end_block(self.explicit == explicit);
-                self.explicit = explicit;
+                self.explicit = explicit.or(self.explicit);
                 if name == "pre" {
                     (self.pre, self.pre_starts) = (self.pre + 1, true);
                 } else if name == "li" && self.lists.is_empty() {
@@ -429,7 +431,10 @@ impl<'a> Reader<'a> {
             (None, None) => Kind::Paragraph,
         };
         let is_block = !self.block.is_empty() || (self.keep_empty && keep_explicit && self.explicit.is_some());
-        self.explicit = None;
+        // An item without text can still hold a block without text: it ends with the item.
+        if is_block || keep_explicit || self.explicit != Some("li") {
+            self.explicit = None;
+        }
         // The last break of a block only gives it its height.
         if self.block.last() == Some('\n') {
             self.pop();
