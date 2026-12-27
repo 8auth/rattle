@@ -11,6 +11,9 @@ both inputs, the theorem proves that no turn fails in any finite sequence
 of turns within the grid. Different threads cannot access the same cell
 if either access is a write. When all threads return, each launched index
 below the length has its sum and nothing outside those output cells changes.
+The theorem leaves open whether a schedule that gives each thread 45 turns
+makes every thread return. The proof checks the 45-turn active and 23-turn
+inactive traces for one thread in isolation.
 
 `emitted/src/Emitted.antt` interprets the instruction forms in the saved `vector_add.ptx`. The table compares its interpreter with `PTXModel/Emitted.lean` at the base of this branch. Section numbers refer to the [PTX ISA 8.0 manual](https://docs.nvidia.com/cuda/archive/12.0.0/parallel-thread-execution/index.html).
 
