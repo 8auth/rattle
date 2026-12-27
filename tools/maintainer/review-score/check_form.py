@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import itertools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -149,9 +150,14 @@ def from_info(info):
     return info["head"], lambda side, file: sides[side].get(file)
 
 
-def set_of(infos):
-    """A name for a set of cases, from what is known of each, so that answers can say which set they belong to."""
-    return hashlib.sha256(json.dumps(infos, sort_keys=True).encode()).hexdigest()
+def set_of(folder, cases):
+    """A name for a set of cases, from all its files, so that answers can say which set they belong to."""
+    name = hashlib.sha256()
+    for case in sorted(cases):
+        for file in (f"check/{case}.json", f"review/{case}.md"):
+            with open(os.path.join(folder, file), "rb") as text:
+                name.update(f"{file} {hashlib.sha256(text.read()).hexdigest()}\n".encode())
+    return name.hexdigest()
 
 
 def line_count(data):

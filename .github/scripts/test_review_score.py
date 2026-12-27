@@ -373,6 +373,12 @@ class Real(unittest.TestCase):
             self.assertEqual([len(name) for name in os.listdir(folder)], [64])  # nothing half written is left
         self.assertEqual(asked, ["repos/o/r/pulls/7"])
 
+    def test_a_folder_has_no_lines(self):
+        with mock.patch.object(check_form, "ask", lambda path, _: ("application/json", b"[]") if "src?" in path else ("text/plain", b"[]")):
+            self.assertEqual(make_real.GitHub("o/r").lines(HEAD, "a.json"), 1)
+            with self.assertRaisesRegex(ValueError, "is a folder"):
+                make_real.GitHub("o/r").lines(HEAD, "src")
+
 
 class Score(unittest.TestCase):
     ANSWERS = {
@@ -470,6 +476,12 @@ class Score(unittest.TestCase):
                                     folder + "/2.json", "--reviews", reviews], capture_output=True, text=True)
             self.assertEqual(mixed.returncode, 2)
             self.assertIn("another set", mixed.stderr)
+            shutil.copytree(folder + "/set", folder + "/set3")
+            with open(folder + "/set3/review/case-07.md", "a", encoding="utf-8") as file:
+                file.write("One more line.\n")  # the known files and lines are the same
+            other = subprocess.run([sys.executable, os.path.join(HERE, "score.py"), "--cases", folder + "/set3", "--answers",
+                                    answers, "--reviews", reviews], capture_output=True, text=True)
+            self.assertIn("another set", other.stderr)
             with open(answers, encoding="utf-8") as file:
                 known = json.load(file)["cases"]
             bugs = sum(answer["defect"] for answer in known.values())
@@ -480,7 +492,10 @@ class Score(unittest.TestCase):
                 with open(f"{reviews}/{case}.md", "w", encoding="utf-8") as file:
                     file.write(review(found, head=head))
             common = ("--cases", folder + "/set", "--answers", answers, "--reviews", reviews)
+            write(pairs, "")
+            os.chmod(pairs, 0o644)
             self.assertIn(f"0 found, 0 of them as blocking, 0 missed, {bugs} unjudged ({bugs} pairs", run("score.py", *common, "--pairs", pairs))
+            self.assertEqual(os.stat(pairs).st_mode & 0o777, 0o600)
             with open(pairs, encoding="utf-8") as file:
                 names = list(json.load(file))
             random.Random(1).shuffle(names)

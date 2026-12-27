@@ -148,7 +148,7 @@ def main():
     if not isinstance(judged, dict) or not set(judged.values()) <= {"yes", "no"}:
         parser.error('a reply is "yes" or "no"; leave a pair out if you can\'t tell')
     infos = {case: json.loads(read(os.path.join(args.cases, "check", case + ".json"))) for case in answers}
-    if about.get("set") != check_form.set_of(infos):
+    if about.get("set") != check_form.set_of(args.cases, answers):
         parser.error("these answers belong to another set of cases")
     diffs = {case: new_lines(read(os.path.join(args.cases, "review", case + ".md"))) for case in answers}
     paths = {case: os.path.join(args.reviews, case + ".md") for case in answers}
@@ -158,8 +158,8 @@ def main():
     if unknown:
         print(f"{len(unknown)} replies fit no pair and were not used", file=sys.stderr)
     if args.pairs:
-        os.umask(0o077)  # they tell the defects
         with open(args.pairs, "w", encoding="utf-8") as file:
+            os.fchmod(file.fileno(), 0o600)  # they tell the defects; the file may have been there, open to all
             json.dump(pairs, file, indent=1)
     if args.json:
         print(json.dumps(result, indent=1))

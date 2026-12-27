@@ -171,7 +171,7 @@ def save(out, answers, made, about):
     for case, parts in made.items():
         write(os.path.join(out, "review", case + ".md"), f"{parts['description']}\n{fenced(parts['diff'])}")
         write(os.path.join(out, "check", case + ".json"), json.dumps(parts["check"], indent=1) + "\n")
-    about["set"] = check_form.set_of({case: parts["check"] for case, parts in made.items()})
+    about["set"] = check_form.set_of(out, made)
     write(answers, json.dumps(about, indent=1) + "\n")
     print(f"{len(made)} cases in {out}")
 

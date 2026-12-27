@@ -53,6 +53,8 @@ class GitHub:
         got = check_form.ask(f"repos/{self.repo}/{path}", accept)
         if got is None:
             raise ValueError(f"GitHub has no {path}")
+        if accept.endswith("raw") and got[0] == "application/json":  # as in check_form.lines_at
+            raise ValueError(f"{path} is a folder")
         if kept:
             with open(f"{kept}.{os.getpid()}", "wb") as file:
                 file.write(got[1])

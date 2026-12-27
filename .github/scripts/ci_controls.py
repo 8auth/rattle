@@ -1433,8 +1433,14 @@ CONTROLS = [
     ("../tools/maintainer/review-score/make_cases.py", "if os.path.commonpath([out, answers]) in (out, answers):", "if False:",
      "test_review_score", "test_the_answers_stay_apart"),
     # The answers of one set are taken for those of another.
-    ("../tools/maintainer/review-score/score.py", 'if about.get("set") != check_form.set_of(infos):', "if False:",
+    ("../tools/maintainer/review-score/score.py", 'if about.get("set") != check_form.set_of(args.cases, answers):', "if False:",
      "test_review_score", "test_from_a_set_to_a_score"),
+    # The name of a set leaves out what its cases show.
+    ("../tools/maintainer/review-score/check_form.py", 'for file in (f"check/{case}.json", f"review/{case}.md"):', 'for file in (f"check/{case}.json",):',
+     "test_review_score", "test_from_a_set_to_a_score"),
+    # A folder counts as a file of a few lines.
+    ("../tools/maintainer/review-score/make_real.py", 'if accept.endswith("raw") and got[0] == "application/json":', "if False:",
+     "test_review_score", "test_a_folder_has_no_lines"),
     # Two rows for one file make it count twice.
     ("../tools/maintainer/review-score/make_cases.py", """if any(item["file"] == f"stack/{entry[0]}" for item in pool):""", "if False:",
      "test_review_score", "test_a_file_has_one_row_in_the_pool"),
