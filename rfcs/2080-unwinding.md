@@ -41,7 +41,7 @@ match answer {
 | A `Mutex` whose holder panicked | Can't be seen | Poisoned |
 | `thread::panicking()` | `false` | `true` in a destructor that a panic runs |
 | `cfg!(panic = "unwind")` | `false` | `true` |
-| A panic at the top of `main` | Status 132 | Status 132, after the destructors |
+| A panic at the top of `main` | Status 132 | Status 101, after the destructors |
 | A full stack or heap | Status 133 | Status 133, not caught |
 
 All of a program's crates are built with the same choice. Linking refuses a mixture.
@@ -82,7 +82,7 @@ A call gets no test if the callee is an intrinsic, a foreign function or marked 
 ## Where it stops
 
 - **A panic in a destructor that a panic runs** ends the process with status 132. So does a panic that would leave an `extern "C"` function, since its caller doesn't test the word.
-- **`main` and a thread's first function** are where the word is looked at last. `main` ends with 132. A thread hands the payload to `join`.
+- **`main` and a thread's first function** are where the word is looked at last. `main` ends with 101, as in Rust. A thread hands the payload to `join`.
 - **An `async` function** that a panic leaves is finished: polling it again panics.
 
 ## The library
@@ -145,3 +145,4 @@ Can wait for the implementation:
 # Revisions
 
 - 2026-12-27: first draft.
+- 2026-12-27: a panic that leaves `main` in an unwinding build ends with status 101 and not 132, since programs that start others look for Rust's status.
