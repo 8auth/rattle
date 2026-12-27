@@ -144,11 +144,11 @@ def protected(files):
     return [f for f in files if f in alone or trusted_base.trusted(f, pats)]
 
 
-def waits(pr):
+def waits(pr, maintainers=None):
     """Why a pull request that changes protected files must wait for a person, or None."""
     if not applies(pr):
         return None
-    may = trusted_base.core_maintainers() | {OWNER}
+    may = (trusted_base.core_maintainers() if maintainers is None else maintainers) | {OWNER}
     if {who.lower() for who in [pr["user"]["login"], *pr["started_by"]]} & may:
         return None
     found = protected(pr["files"])

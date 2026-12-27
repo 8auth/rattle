@@ -39,6 +39,7 @@ GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_RUN_ID, GITHUB_TRIGGERING_ACTOR.
 """
 from __future__ import annotations
 
+import base64
 import collections
 import datetime as dt
 import functools
@@ -263,7 +264,26 @@ def in_the_way(runs: list[dict], jobs_of) -> list[dict]:
                                     and takes_no_slot(jobs_of(r["id"])))]
 
 
-def box_open(repo: str, number: int) -> bool:
+def maintainers_at(repo: str, since: str, api) -> set[str] | None:
+    """Core maintainers on `main` when `since` froze the PR's base commit, or None if unreadable."""
+    import trusted_base
+    commits = api(f"repos/{repo}/commits?sha=main&path=MAINTAINERS&until={since}&per_page=1", check=False)
+    if not isinstance(commits, list) or not commits:
+        return None
+    sha = commits[0].get("sha")
+    if not sha:
+        return None
+    item = api(f"repos/{repo}/contents/MAINTAINERS?ref={sha}", check=False)
+    if not isinstance(item, dict) or not item.get("content"):
+        return None
+    try:
+        text = base64.b64decode(item["content"]).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return trusted_base.core_maintainers(text)
+
+
+def box_open(repo: str, number: int, since: str | None = None, api=None) -> bool:
     """Whether the pull request's description now says its checks are green (pr_box.py)."""
     import pr_box
     try:
@@ -271,7 +291,16 @@ def box_open(repo: str, number: int) -> bool:
     except (subprocess.CalledProcessError, KeyError, TypeError, ValueError) as e:
         log(f"pump: cannot read the description of #{number} ({type(e).__name__}); it waits")
         return False
-    return pr_box.problem(pr) is None and pr_box.waits(pr) is None
+    if pr_box.problem(pr) is not None or pr_box.waits(pr) is not None:
+        return False
+    if since and api and (pr_box.protected(pr["files"]) or len(pr["files"]) >= pr_box.LISTED):
+        # On rerun-failed-jobs GitHub keeps pull_request.base.sha frozen at the run's
+        # original base commit, so antt.yml reads MAINTAINERS from that time, not main's tip.
+        base = maintainers_at(repo, since, api)
+        if base is not None and pr_box.waits(pr, base) is not None:
+            log(f"pump: #{number} still waits on MAINTAINERS from {since[:19]}; not re-running")
+            return False
+    return True
 
 
 def newest_at_head(runs: list[dict]) -> dict[str, dict]:
@@ -501,7 +530,7 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
 
     def may_start(run):
         why = why_stopped(jobs_of(run["id"]))
-        return box_open(repo, number_of[run["id"]]) if why == "box" else why != "real"
+        return box_open(repo, number_of[run["id"]], run.get("created_at"), api) if why == "box" else why != "real"
 
     going = in_the_way(tests, jobs_of)
 
