@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +32,7 @@ class Order(unittest.TestCase):
 
     def test_generated_conflicts_resolve_themselves(self):
         text = LAND.read_text(encoding="utf-8")
-        block = text[text.index("if ! git merge -q --no-edit origin/main; then"):]
+        block = text[text.index("if ! git -c merge.conflictStyle=merge merge -q --no-edit origin/main; then"):]
         block = block[:block.index("\nfi\n")]
         self.assertNotIn("FORK-CHANGES.md", text)
         self.assertIn("grep -vxF -e FORK-CHANGES.yaml -e MISTAKES.yaml -e REDTEST-CHECKLIST.yaml", block)
@@ -168,6 +169,46 @@ class Verdict(unittest.TestCase):
         again = []
         self.assertEqual(ci_ok.main(ask[:3] + ask[4:], lambda *_: [old, cut, green], rerun=again.append), 0)
         self.assertEqual(again, [])  # without --rerun nothing is started
+
+    def test_a_rerun_that_github_refused_is_asked_for_again(self):
+        """The run whose request failed stays red beside the newer one, so it must not count as judged."""
+        def of(suite, conclusion, number):
+            return {**check(conclusion, number=number, name="trusted-base"), "check_suite": {"id": suite}}
+        ask = ["a" * 40, "--check", "trusted-base", "--rerun", "--wait"]
+        old, green, asked = of(1, "failure", 1), of(2, "success", 2), []
+        def once_refused(run):
+            asked.append(run)
+            if len(asked) == 1:
+                raise OSError("HTTP 502")
+        got = ci_ok.main(ask, lambda *_: [of(1, "success", 3), green] if len(asked) > 1 else [old, green],
+                         lambda _: None, rerun=once_refused)
+        self.assertEqual((got, asked), (0, [old, old]))
+        asked.clear()
+        def refused(run):
+            asked.append(run)
+            raise OSError("HTTP 403")
+        self.assertEqual(ci_ok.main(ask, lambda *_: [old, green], lambda _: None, rerun=refused), 1)
+        self.assertEqual(len(asked), ci_ok.REFUSALS)
+
+    def test_a_run_that_never_starts_is_started_again(self):
+        """On 27 Dec 2026 GitHub failed to start a run, and the landing would have waited six hours for its check."""
+        def of(suite, conclusion, number):
+            return {**check(conclusion, number=number, name="trusted-base"), "check_suite": {"id": suite},
+                    "details_url": f"https://github.com/o/r/actions/runs/7{suite}/job/{number}"}
+        old, green = of(1, "failure", 1), of(2, "success", 2)
+        whole, now = [], [0]
+        def answer(*_):
+            return [of(1, "success", 3), green] if whole else [old, green]
+        def pass_time(seconds):
+            now[0] += seconds
+            self.assertLess(now[0], 3600, "it waits for ever")
+        got = ci_ok.main(["a" * 40, "--check", "trusted-base", "--rerun", "--wait"], answer, pass_time, lambda: now[0],
+                         rerun=lambda _: None, rerun_whole=whole.append)
+        self.assertEqual((got, whole), (0, [old]))
+        self.assertGreater(now[0], ci_ok.NO_START)
+        with unittest.mock.patch.object(ci_ok, "gh") as gh:
+            ci_ok.rerun_whole(old)
+        self.assertIn("/actions/runs/71/rerun", gh.call_args[0][2])
 
     def test_an_answer_github_did_not_give_is_no_pass(self):
         def down(*_):
@@ -337,6 +378,22 @@ class Landing(unittest.TestCase):
         self.assertEqual((merges, out.returncode), ([], 1), out.stderr)
         self.assertIn("resolve these by hand", out.stderr)
         self.assertEqual(self.git("ls-remote", "origin", "topic").split()[0], self.reviewed)
+
+    def test_fork_changes_rows_that_both_sides_add_keep_both_with_zdiff3(self):
+        """zdiff3 writes its common section between the sides, which the resolver must not keep."""
+        self.git("config", "merge.conflictStyle", "zdiff3")
+        head = "files:\n"
+        base = '  - {"path": "a", "change": "edited", "why": "base"}\n'
+        mine = '  - {"path": "b", "change": "edited", "why": "mine"}\n'
+        yours = '  - {"path": "c", "change": "edited", "why": "yours"}\n'
+        self.both_change("FORK-CHANGES.yaml", head + base, head + base + mine, head + base + yours)
+        out, merges = self.land(green="all")
+        self.assertEqual((out.returncode, len(merges)), (0, 1), out.stderr)
+        self.git("fetch", "-q", "origin", "topic")
+        got = self.git("show", "FETCH_HEAD:FORK-CHANGES.yaml")
+        self.assertEqual(got, (head + base + mine + yours).rstrip("\n"))
+        for marker in ("<<<<<<<", "|||||||", "=======", ">>>>>>>"):
+            self.assertNotIn(marker, got)
 
     def test_a_green_commit_is_merged_at_that_commit(self):
         out, merges = self.land(green="all")
