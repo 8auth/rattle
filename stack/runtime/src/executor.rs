@@ -75,6 +75,16 @@ struct TaskWaker {
     shared: Arc<Shared>,
 }
 
+impl TaskWaker {
+    /// Called right before a poll: a wake from here on queues the task again.
+    /// One that still found the flag set queued nothing, so the poll has to
+    /// see all that its thread wrote before it. Hence a swap: a store alone may still
+    /// be on its way while the poll reads, and then the wake is lost.
+    fn start_poll(&self) {
+        self.queued.swap(false, Ordering::AcqRel);
+    }
+}
+
 impl Wake for TaskWaker {
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
@@ -176,7 +186,7 @@ impl Core {
             slot.running = true;
             (future, waker)
         };
-        waker.queued.store(false, Ordering::Release);
+        waker.start_poll();
         self.polls.set(self.polls.get() + 1);
         let done = future.as_mut().poll(&mut Context::from_waker(&Waker::from(waker))).is_ready();
         let cancelled = {
@@ -233,7 +243,7 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
         let ready = shared.take_ready();
         for (id, generation) in ready {
             if id == MAIN {
-                main.queued.store(false, Ordering::Release);
+                main.start_poll();
                 core.polls.set(core.polls.get() + 1);
                 if let Poll::Ready(output) = future.as_mut().poll(&mut Context::from_waker(&main_waker)) {
                     return output;
