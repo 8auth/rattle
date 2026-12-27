@@ -1,6 +1,6 @@
 # ui-charts
 
-Line, bar, pie, histogram, area, sparkline and scatter charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram, area, sparkline, scatter and log-line charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
@@ -28,6 +28,10 @@ let points = Scatter::new("hw", "Height and weight", "Height", "Weight")
     .series("Team A", &[(Some(1.6), Some(60.0)), (Some(1.8), Some(80.0))])
     .series("Team B", &[(Some(1.7), Some(70.0)), (None, Some(65.0))]);
 let scatter = points.scatter(&words)?;
+
+let growth = Chart::new("growth", "Growth", &["Jan", "Feb", "Mar"])
+    .series("Users", &[Some(10.0), Some(100.0), Some(1_000.0)]);
+let log_lines = growth.log_line(&words)?;
 ```
 
 ## What it does
@@ -37,6 +41,7 @@ let scatter = points.scatter(&words)?;
 | [`src/lib.rt`](src/lib.rt) | `Chart`: the labels and series, the title, the legend and the table |
 | [`src/scale.rt`](src/scale.rt) | `Scale`: round numbers around the data, also for no number, one number, and very large or nearly equal ones |
 | [`src/line.rt`](src/line.rt) | Lines with a mark at each number; a missing value leaves a gap |
+| [`src/log_line.rt`](src/log_line.rt) | Lines on a logarithmic scale; marks at powers of ten, zero and negative numbers give a clear error |
 | [`src/bar.rt`](src/bar.rt) | Bars side by side, always from zero, down for negative numbers |
 | [`src/pie.rt`](src/pie.rt) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rt`](src/histogram.rt) | Counts of measurements in shared, round ranges; missing measurements do not count |

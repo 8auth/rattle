@@ -7,6 +7,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | File | Owns |
 |---|---|
 | [`src/dialog.rt`](src/dialog.rt) | A modal dialog: Tab and Shift+Tab stay inside, Escape closes, focus goes back to the opener |
+| [`src/sheet.rt`](src/sheet.rt) | A modal panel from an edge: Tab and Shift+Tab stay inside, Escape or a click outside or a drag closes it, a close button always does the same, and no movement for people who ask for less motion |
 | [`src/alert_dialog.rt`](src/alert_dialog.rt) | A question that must be answered: starts on the cancel button, Tab stays on the buttons, Escape cancels only if there is a cancel button, a click outside leaves it open |
 | [`src/popover.rt`](src/popover.rt) | A button and a panel; Escape or a click outside closes it |
 | [`src/menu.rt`](src/menu.rt) | A menu button: arrows go round the items, Home/End, typeahead, Enter chooses, Escape and Tab close, even with every item disabled |
