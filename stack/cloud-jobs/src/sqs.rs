@@ -123,7 +123,13 @@ impl Queue {
 
     /// Sends a job, to run after `delay` at the earliest, at most 15 minutes. Gives the queue's name for it. After
     /// `Error::Connection` it may be in the queue all the same, and sent again it is another job.
-    pub fn send(&self, body: &str, delay: Duration) -> Result<String, Error> {
+    pub fn send<G, D>(&self, body: &str, delay: Duration, group: G, dedup: D) -> Result<String, Error>
+    where
+        G: Into<String>,
+        D: Into<String>,
+    {
+        let group = group.into();
+        let dedup = dedup.into();
         if body.is_empty() || body.len() > MAX_BODY {
             return Err(Error::BadJob("a job has 1 byte to 1 MiB"));
         }
@@ -133,9 +139,34 @@ impl Queue {
         if delay > MAX_DELAY {
             return Err(Error::BadJob("a job waits for 15 minutes at most"));
         }
-        let asked = self.ask(vec![field("MessageBody", text(body)), field("DelaySeconds", seconds(delay))]);
+        let mut fields = vec![field("MessageBody", text(body)), field("DelaySeconds", seconds(delay))];
+        if !group.is_empty() {
+            fields.push(field("MessageGroupId", text(&group)));
+        }
+        if !dedup.is_empty() {
+            fields.push(field("MessageDeduplicationId", text(&dedup)));
+        }
+        let asked = self.ask(fields);
         let answer = self.api.call("AmazonSQS.SendMessage", &asked)?;
         answer.get("MessageId").and_then(|id| id.as_str()).map(str::to_string).ok_or(Error::Unreadable)
+    }
+
+    /// FIFO alias for `send`.
+    pub fn send_fifo<G, D>(&self, body: &str, delay: Duration, group: G, dedup: D) -> Result<String, Error>
+    where
+        G: Into<String>,
+        D: Into<String>,
+    {
+        self.send(body, delay, group, dedup)
+    }
+
+    /// FIFO alias for `send`.
+    pub fn send_grouped<G, D>(&self, body: &str, delay: Duration, group: G, dedup: D) -> Result<String, Error>
+    where
+        G: Into<String>,
+        D: Into<String>,
+    {
+        self.send(body, delay, group, dedup)
     }
 
     /// Waits for a job, 20 seconds at most, and hides it from others for the time of `hold`. The caller then has to

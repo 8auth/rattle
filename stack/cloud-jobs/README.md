@@ -76,7 +76,7 @@ Tested in `src/tests.rs`:
   time), or when it was sent twice because the answer to the first was lost.
 - A job that always fails comes back until the queue drops it. Set a dead-letter
   queue there.
-- Standard queues only, no first-in-first-out ones. One job for each request.
+- First-in-first-out queues too: give a group and a key against duplicates when sending, and the order within a group is kept, also when a job fails. One job for each request.
 - A token of the scheduler is good for up to an hour, for whoever has it.
 - Queues of other clouds, and schedules that send another kind of proof, are
   not here.

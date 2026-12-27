@@ -33,6 +33,10 @@ struct Stored {
     /// Hidden before this second.
     from: u64,
     receipt: String,
+    group: String,
+    dedup: String,
+    seq: u64,
+    in_flight: bool,
 }
 
 #[derive(Default)]
@@ -40,6 +44,7 @@ struct Service {
     jobs: Mutex<Vec<Stored>>,
     now: AtomicU64,
     given: AtomicU64,
+    seq: AtomicU64,
     /// Answers a delete, and delivers the job again all the same, as the real one may.
     keeps_deleted: AtomicBool,
     /// Every request: its action and what it asked.
@@ -47,6 +52,7 @@ struct Service {
     /// Answers all with this instead.
     says: Mutex<Option<(u16, String)>>,
     over: AtomicBool,
+    dedup_seen: Mutex<Vec<(String, String)>>,
 }
 
 impl Service {
@@ -60,19 +66,48 @@ impl Service {
         let given = self.given.fetch_add(1, SeqCst);
         match action {
             "SendMessage" => {
+                let group = asked.get("MessageGroupId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let dedup = asked.get("MessageDeduplicationId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if !dedup.is_empty() {
+                    let seen = self.dedup_seen.lock().unwrap();
+                    if let Some((_, id)) = seen.iter().find(|(k, _)| k == &dedup) {
+                        let id = id.clone();
+                        let answer = format!(r#"{{"MD5OfMessageBody":"","MessageId":"{id}"}}"#);
+                        return (200, answer);
+                    }
+                }
                 let id = format!("job-{given}");
+                let seq = self.seq.fetch_add(1, SeqCst);
                 let answer = format!(r#"{{"MD5OfMessageBody":"","MessageId":"{id}"}}"#);
-                jobs.push(Stored { id, body: word("MessageBody").to_string(), tries: 0, from: now + number("DelaySeconds"), receipt: String::new() });
+                jobs.push(Stored { id: id.clone(), body: word("MessageBody").to_string(), tries: 0, from: now + number("DelaySeconds"), receipt: String::new(), group, dedup: dedup.clone(), seq, in_flight: false });
+                if !dedup.is_empty() {
+                    self.dedup_seen.lock().unwrap().push((dedup, id));
+                }
                 (200, answer)
             }
             "ReceiveMessage" => {
-                let Some(job) = jobs.iter_mut().find(|job| job.from <= now) else { return (200, "{}".to_string()) };
-                (job.tries, job.from, job.receipt) = (job.tries + 1, now + number("VisibilityTimeout"), format!("receipt-{given}"));
+                // FIFO: a job is delivered only when no undeleted job in the same group has a smaller seq.
+                let mut chosen: Option<usize> = None;
+                for i in 0..jobs.len() {
+                    if jobs[i].from > now { continue; }
+                    if jobs[i].in_flight { continue; }
+                    let blocked = jobs.iter().enumerate().any(|(j, other)| j != i && other.group == jobs[i].group && other.seq < jobs[i].seq);
+                    if blocked { continue; }
+                    if chosen.is_none() || jobs[i].seq < jobs[chosen.unwrap()].seq {
+                        chosen = Some(i);
+                    }
+                }
+                let Some(i) = chosen else { return (200, "{}".to_string()) };
+                let job = &mut jobs[i];
+                job.tries += 1;
+                job.from = now + number("VisibilityTimeout");
+                job.receipt = format!("receipt-{given}");
+                job.in_flight = true;
                 (200, message(&job.id, &job.body, &job.tries.to_string(), &job.receipt))
             }
             "DeleteMessage" => {
                 if self.keeps_deleted.load(SeqCst) {
-                    jobs.iter_mut().for_each(|job| job.from = now);
+                    jobs.iter_mut().for_each(|job| { job.from = now; job.in_flight = false; });
                 } else {
                     jobs.retain(|job| job.receipt != word("ReceiptHandle"));
                 }
@@ -81,6 +116,7 @@ impl Service {
             "ChangeMessageVisibility" => {
                 let job = jobs.iter_mut().find(|job| job.receipt == word("ReceiptHandle")).unwrap();
                 job.from = now + number("VisibilityTimeout");
+                job.in_flight = false;
                 (200, String::new())
             }
             other => panic!("{other}"),
@@ -161,7 +197,7 @@ fn never(_: &Job) -> Result<(), String> {
 #[test]
 fn a_job_is_deleted_only_after_it_succeeded() {
     with_queue(|queue, service| {
-        let id = queue.send("mail \"1\"\né", ZERO).unwrap();
+        let id = queue.send("mail \"1\"\né", ZERO, "", "").unwrap();
         let run = |job: &Job| {
             assert_eq!((job.id.as_str(), job.body.as_str(), job.tries), (id.as_str(), "mail \"1\"\né", 1));
             // It is still in the queue, and hidden from the others.
@@ -179,7 +215,7 @@ fn a_job_is_deleted_only_after_it_succeeded() {
 #[test]
 fn a_job_that_fails_comes_back_after_a_wait_that_doubles() {
     with_queue(|queue, service| {
-        queue.send("report", ZERO).unwrap();
+        queue.send("report", ZERO, "", "").unwrap();
         let once = Recent::new(10);
         for (tries, wait) in [(1, 10), (2, 20), (3, 40)] {
             let failed = queue.work(ZERO, &once, |job| {
@@ -208,7 +244,7 @@ fn a_job_that_fails_comes_back_after_a_wait_that_doubles() {
 fn a_job_whose_machine_stops_comes_back() {
     with_queue(|queue, service| {
         let queue = queue.clone().hold(Duration::from_secs(60));
-        queue.send("report", ZERO).unwrap();
+        queue.send("report", ZERO, "", "").unwrap();
         let first = queue.receive(ZERO).unwrap().unwrap();
         service.now.store(59, SeqCst);
         assert_eq!(queue.receive(ZERO), Ok(None));
@@ -225,7 +261,7 @@ fn a_job_whose_machine_stops_comes_back() {
 fn a_job_delivered_twice_runs_once() {
     with_queue(|queue, service| {
         let (once, runs) = (Recent::new(10), AtomicU64::new(0));
-        queue.send("pay", ZERO).unwrap();
+        queue.send("pay", ZERO, "", "").unwrap();
         let work = || {
             queue.work(ZERO, &once, |_| {
                 runs.fetch_add(1, SeqCst);
@@ -237,6 +273,70 @@ fn a_job_delivered_twice_runs_once() {
         service.keeps_deleted.store(false, SeqCst);
         assert_eq!(work(), Ok(Some(Outcome::Repeated)));
         assert_eq!((runs.load(SeqCst), service.jobs.lock().unwrap().len()), (1, 0));
+    });
+}
+
+#[test]
+fn a_fifo_group_keeps_its_order() {
+    with_queue(|queue, service| {
+        let queue = queue.clone();
+        let g = "mail";
+        queue.send("first", ZERO, g, "d1").unwrap();
+        queue.send("second", ZERO, g, "d2").unwrap();
+        queue.send("third", ZERO, g, "d3").unwrap();
+        // received in send order
+        let mut bodies = Vec::new();
+        for _ in 0..3 {
+            let job = queue.receive(ZERO).unwrap().unwrap();
+            bodies.push(job.body.clone());
+            queue.delete(&job).unwrap();
+        }
+        assert_eq!(bodies, ["first", "second", "third"]);
+        assert_eq!(queue.receive(ZERO), Ok(None));
+    });
+}
+
+#[test]
+fn a_failed_fifo_job_keeps_the_order_of_its_group() {
+    with_queue(|queue, service| {
+        let queue = queue.clone();
+        let g = "mail";
+        queue.send("first", ZERO, g, "d1").unwrap();
+        queue.send("second", ZERO, g, "d2").unwrap();
+        let once = Recent::new(10);
+        // first fails
+        let failed = queue.work(ZERO, &once, |job| {
+            assert_eq!(job.body.as_str(), "first");
+            Err("no disk".to_string())
+        });
+        assert!(matches!(failed, Ok(Some(Outcome::Failed(_, _)))));
+        // while it is hidden, the second is not delivered
+        assert_eq!(queue.receive(ZERO), Ok(None));
+        // after the wait, the first comes back, not the second
+        service.now.fetch_add(10, SeqCst);
+        let job = queue.receive(ZERO).unwrap().unwrap();
+        assert_eq!(job.body.as_str(), "first");
+        queue.delete(&job).unwrap();
+        // now the second can run
+        let job = queue.receive(ZERO).unwrap().unwrap();
+        assert_eq!(job.body.as_str(), "second");
+        queue.delete(&job).unwrap();
+    });
+}
+
+#[test]
+fn a_fifo_job_sent_twice_is_one_job() {
+    with_queue(|queue, service| {
+        let queue = queue.clone();
+        let g = "mail";
+        let a = queue.send("pay", ZERO, g, "dup").unwrap();
+        let b = queue.send("pay", ZERO, g, "dup").unwrap();
+        assert_eq!(a, b);
+        // only one job in the queue
+        let job = queue.receive(ZERO).unwrap().unwrap();
+        assert_eq!(job.body.as_str(), "pay");
+        queue.delete(&job).unwrap();
+        assert_eq!(queue.receive(ZERO), Ok(None));
     });
 }
 
@@ -266,7 +366,7 @@ impl Once for Broken {
 #[test]
 fn a_job_waits_when_nobody_can_say_whether_it_was_done() {
     with_queue(|queue, service| {
-        queue.send("pay", ZERO).unwrap();
+        queue.send("pay", ZERO, "", "").unwrap();
         let failed = Err(Error::Once("no database".to_string()));
         assert_eq!(queue.work(ZERO, &Broken(true), never), failed);
         assert_eq!(service.jobs.lock().unwrap().len(), 1);
@@ -280,7 +380,7 @@ fn a_job_waits_when_nobody_can_say_whether_it_was_done() {
 #[test]
 fn a_request_asks_for_what_was_meant() {
     with_queue(|queue, service| {
-        queue.send("b", Duration::from_millis(1500)).unwrap();
+        queue.send("b", Duration::from_millis(1500), "", "").unwrap();
         queue.clone().hold(Duration::from_secs(1 << 40)).receive(Duration::from_secs(60)).unwrap();
         queue.clone().hold(ZERO).receive(ZERO).unwrap();
         let asked: Vec<String> = service.asked.lock().unwrap().iter().map(|(_, asked)| json::encode(asked)).collect();
@@ -297,12 +397,12 @@ fn a_request_asks_for_what_was_meant() {
 fn a_job_that_the_queue_would_refuse_is_not_sent() {
     with_queue(|queue, service| {
         for bad in ["".to_string(), "b".repeat(MAX_BODY + 1), "a\0".to_string(), "\u{1b}".to_string(), "\u{ffff}".to_string()] {
-            assert!(matches!(queue.send(&bad, ZERO), Err(Error::BadJob(_))), "{}", bad.len());
+            assert!(matches!(queue.send(&bad, ZERO, "", ""), Err(Error::BadJob(_))), "{}", bad.len());
         }
-        assert!(matches!(queue.send("b", Duration::from_millis(900_001)), Err(Error::BadJob(_))));
+        assert!(matches!(queue.send("b", Duration::from_millis(900_001), "", ""), Err(Error::BadJob(_))));
         assert!(service.actions().is_empty());
-        queue.send(&"\t".repeat(MAX_BODY), Duration::from_secs(900)).unwrap();
-        queue.send("\r\n\u{7f}\u{fffd}\u{10ffff}", ZERO).unwrap();
+        queue.send(&"\t".repeat(MAX_BODY), Duration::from_secs(900), "", "").unwrap();
+        queue.send("\r\n\u{7f}\u{fffd}\u{10ffff}", ZERO, "", "").unwrap();
         // The longest comes back whole.
         service.now.store(900, SeqCst);
         assert_eq!(queue.receive(ZERO).unwrap().unwrap().body.len(), MAX_BODY);
@@ -321,7 +421,7 @@ fn an_answer_that_cannot_be_read_is_an_error() {
         for empty in ["{}", r#"{"Messages":[]}"#] {
             *service.says.lock().unwrap() = Some((200, empty.to_string()));
             assert_eq!(queue.receive(ZERO), Ok(None));
-            assert_eq!(queue.send("b", ZERO), Err(Error::Unreadable));
+            assert_eq!(queue.send("b", ZERO, "", ""), Err(Error::Unreadable));
         }
         let refused = r#"{"__type":"com.amazonaws.sqs#QueueDoesNotExist","message":"no"}"#;
         *service.says.lock().unwrap() = Some((400, refused.to_string()));
