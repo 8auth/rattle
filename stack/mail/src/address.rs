@@ -269,7 +269,7 @@ impl Mailbox {
         let mut list = Vec::new();
         loop {
             parser.skip_space();
-            if list.len() == MAX_LIST {
+            if list.len() == MAX_LIST && parser.peek().is_some() {
                 return Err(parser.error(ErrorKind::ListTooLong));
             }
             list.push(parser.mailbox()?);
