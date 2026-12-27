@@ -624,9 +624,13 @@ def finish(owed):
         thank(number, gh(f"repos/{REPO}/pulls/{number}")["head"]["sha"], item["user"]["login"])
 
 
+def on_hold(labels):
+    return any(x["name"].lower() == "hold" for x in labels or [])
+
+
 def held_back(prs, entries):
     """The entries left once each queued pull request that a person has put `hold` on is out, whoever queued it."""
-    held = {p["number"]: p["node_id"] for p in prs if any(x["name"].lower() == "hold" for x in p.get("labels") or [])}
+    held = {p["number"]: p["node_id"] for p in prs if on_hold(p.get("labels"))}
     left = []
     for entry in entries:
         number = entry["number"]
@@ -634,6 +638,10 @@ def held_back(prs, entries):
             left.append(entry)
             continue
         try:
+            # Asked again: a person may have taken the label off, and queued it anew, since the list was read.
+            if not on_hold(gh(f"repos/{REPO}/issues/{number}/labels?per_page=100")):
+                left.append(entry)
+                continue
             gh("graphql", "-f", f"query={merge_queue.DEQUEUE}", "-f", f"id={held[number]}")
             log(f"queue: #{number} has the hold label: taken out")
         except subprocess.CalledProcessError as e:  # it merged or left a moment ago, or the next pass tries again
@@ -678,7 +686,10 @@ def merge():
     # What the bot queued merges without asking again, so it is in the day's allowance already.
     by_bot = {e["number"] for e in entries if e["by_bot"]}
     total += len(by_bot)
-    for author in [p["user"]["id"] for p in prs if p["number"] in by_bot]:
+    whose = {p["number"]: p["user"]["id"] for p in prs if p["number"] in by_bot}
+    for number in by_bot:
+        # One that merged since is no open pull request any more, and still its author's.
+        author = whose.get(number) or gh(f"repos/{REPO}/pulls/{number}")["user"]["id"]
         per_author[author] = per_author.get(author, 0) + 1
     stale, fresh = checklist_stale()
     ctx["regenerated"] = fresh

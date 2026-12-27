@@ -715,8 +715,12 @@ CONTROLS = [
      "test_merge_queue", ("test_the_thanks_wait_until_mains_gates_have_started",
                           "test_what_the_queue_merged_is_thanked_and_starts_mains_gates")),
     # What waits in the queue is not in the day's allowance.
-    ("scripts/automerge_bot.py", "    for author in [p[\"user\"][\"id\"] for p in prs if p[\"number\"] in by_bot]:", "    for author in []:",
-     "test_merge_queue", "test_what_waits_in_the_queue_is_in_the_days_allowance"),
+    ("scripts/automerge_bot.py", "    for number in by_bot:\n", "    for number in []:\n",
+     "test_merge_queue", ("test_what_waits_in_the_queue_is_in_the_days_allowance",
+                          "test_what_merges_while_the_bot_counts_is_in_the_days_allowance")),
+    # A hold that a person has just taken off still takes the pull request out of the queue.
+    ("scripts/automerge_bot.py", "if not on_hold(gh(", "if False and not on_hold(gh(",
+     "test_merge_queue", "test_a_hold_taken_off_since_the_list_was_read_takes_nothing_out"),
     # A hold does not stop what the bot has queued.
     ("scripts/automerge_bot.py", "if not (number in held and acting()):", "if True:",
      "test_merge_queue", ("test_a_hold_takes_what_the_bot_queued_out_again",

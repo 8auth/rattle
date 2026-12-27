@@ -193,7 +193,7 @@ esac
 class Bot(unittest.TestCase):
     """merge() when main has the queue."""
 
-    def go(self, bodies=(), waiting=(), owed=(), refused=False, held=(), gates_fail=False, closed=(), by_bot=True, act="merge"):
+    def go(self, bodies=(), waiting=(), owed=(), refused=False, held=(), lifted=(), gates_fail=False, closed=(), by_bot=True, act="merge"):
         facts = {"head_sha": HEAD, "author_id": 1, "author_login": "someone"}
         seen = {"ran": [], "said": [], "thanked": [], "gates": [], "log": [], "read": [], "out": [], "today": [], "order": []}
 
@@ -208,7 +208,9 @@ class Bot(unittest.TestCase):
                 seen["out"].append(args)
                 return None
             if path.endswith("pulls/5"):
-                return {"head": {"sha": HEAD}}
+                return {"head": {"sha": HEAD}, "user": {"id": 1}}
+            if "/labels" in path:
+                return [{"name": "Hold"}] if int(path.split("/")[4]) in set(held) - set(lifted) else []
             if data:
                 seen["thanked"].append((path, data["body"]))
             return None
@@ -267,8 +269,12 @@ class Bot(unittest.TestCase):
     def test_what_merges_while_the_bot_counts_is_in_the_days_allowance(self):
         """Read after the day's merges, one that merged in between was in neither, and the cap let one more through."""
         self.assertEqual(self.go(waiting=[5])["order"][:2], ["queue", "day"])
-        # It is no open pull request any more, so nobody knows whose it was.
-        self.assertEqual(self.go(waiting=[5], closed=[5])["today"], [(0, 1)])
+        # It is no open pull request any more, and still its author's.
+        self.assertEqual(self.go(waiting=[5], closed=[5])["today"], [(1, 1)])
+
+    def test_a_hold_taken_off_since_the_list_was_read_takes_nothing_out(self):
+        for act in ("hold", "merge"):
+            self.assertEqual(self.go(waiting=[5, 7], held=[7], lifted=[7], act=act)["out"], [])
 
     def test_a_hold_takes_out_what_anyone_queued_as_soon_as_it_is_put_on(self):
         for by_bot in (True, False):
