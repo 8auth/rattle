@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::{attr, with_role};
 use crate::table_of_contents::{Heading, TableOfContents};
 use ui::a11y::Role;

@@ -3,6 +3,8 @@
 //! the headings are and how far the page is scrolled, and it decides which
 //! one is current, also at the very end of the page.
 
+#![dialect(Rust)]
+
 use crate::part::Part;
 use ui::element::{BuildError, Element};
 
