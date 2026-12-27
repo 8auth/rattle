@@ -118,12 +118,30 @@ impl Database {
                 Err(e) => return Err(shown(e)),
             }
         }
-        // Stage into a unique sibling file so concurrent handles never unlink or rename each other's in-flight write.
-        let mut stage = self.path.clone().into_os_string();
-        stage.push(format!(".{}.{}.partial", std::process::id(), NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
-        let stage = PathBuf::from(stage);
-        // `create_new` refuses to follow or overwrite a pre-existing symlink or file raced into place.
-        let mut out = OpenOptions::new().write(true).create_new(true).open(&stage).map_err(shown)?;
+        // Stage into a short unique sibling file so long database basenames stay
+        // under NAME_MAX and concurrent handles never unlink or rename each other's write.
+        const MAX_TRIES: usize = 64;
+        let folder = self.path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let (stage, mut out) = {
+            let mut last = None;
+            let mut opened = None;
+            for _ in 0..MAX_TRIES {
+                let candidate = folder.join(format!(".rattle.{}.{}.partial", std::process::id(), NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
+                // `create_new` refuses to follow or overwrite a pre-existing symlink or file raced into place.
+                match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                    Ok(file) => {
+                        opened = Some((candidate, file));
+                        break;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+                    Err(e) => return Err(shown(e)),
+                }
+            }
+            match opened {
+                Some(pair) => pair,
+                None => return Err(shown(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not create staging file")))),
+            }
+        };
         let encoded = file::encode(tables);
         let result = (|| -> std::io::Result<()> {
             out.write_all(&encoded)?;

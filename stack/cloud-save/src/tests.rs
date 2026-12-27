@@ -538,3 +538,23 @@ fn who_is_signed_in_is_never_sent_in_the_clear() {
         assert!(matches!(&error, Some(Error::Refused(why)) if !why.contains("secret")), "{address}: {error:?}");
     }
 }
+
+#[test]
+fn write_reclaims_dead_process_stage_and_keeps_same_process_stage() {
+    let root = std::env::temp_dir().join(format!("rattle_cs_stage_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let folder = Folder::open(&root, Limits::default(), || 1).unwrap();
+    let saves = folder.of("alice");
+    let _ = saves.save("main", b"v1", &[]).unwrap();
+    let user_dir = fs::read_dir(&root).unwrap().next().unwrap().unwrap().path();
+    let other_pid = std::process::id().wrapping_add(1).max(1);
+    let stale_other = user_dir.join(format!("main.{other_pid}.7.partial"));
+    let active_same = user_dir.join(format!("main.{}.99999.partial", std::process::id()));
+    fs::write(&stale_other, b"abandoned").unwrap();
+    fs::write(&active_same, b"in-flight").unwrap();
+    let saved = saves.save("main", b"v2", &[]).unwrap();
+    assert!(matches!(saved, Saved::Conflict(_)) || matches!(saved, Saved::Kept(_)));
+    assert!(!stale_other.exists(), "dead-process stage should be reclaimed");
+    assert_eq!(fs::read(&active_same).unwrap(), b"in-flight", "same-process stage must not be deleted");
+    let _ = fs::remove_dir_all(&root);
+}

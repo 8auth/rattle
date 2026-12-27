@@ -571,15 +571,31 @@ fn put(path: &Path, bytes: &[u8]) -> Result<(), AssetError> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
+    const MAX_TRIES: usize = 64;
     let error = |e: std::io::Error| AssetError::Write { path: path.to_path_buf(), error: e.to_string() };
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(error)?;
-    }
-    // Use a unique staging path so overlapping builds never unlink or rename each other's in-flight file.
-    let mut beside = path.as_os_str().to_owned();
-    beside.push(format!(".{}.{}.partial", std::process::id(), NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
-    let beside = PathBuf::from(beside);
-    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&beside).map_err(error)?;
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::create_dir_all(parent).map_err(error)?;
+    // Use a short unique staging name in the same directory so long destination
+    // basenames stay under NAME_MAX and overlapping builds never collide.
+    let (beside, mut out) = {
+        let mut last = None;
+        let mut opened = None;
+        for _ in 0..MAX_TRIES {
+            let candidate = parent.join(format!(".rattle.{}.{}.partial", std::process::id(), NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
+            match fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                Ok(file) => {
+                    opened = Some((candidate, file));
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+                Err(e) => return Err(error(e)),
+            }
+        }
+        match opened {
+            Some(pair) => pair,
+            None => return Err(error(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not create staging file")))),
+        }
+    };
     let res = out.write_all(bytes).and_then(|()| out.sync_all()).and_then(|()| {
         drop(out);
         fs::rename(&beside, path)

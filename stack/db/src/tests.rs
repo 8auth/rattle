@@ -515,6 +515,32 @@ fn save_recovers_from_regular_partial_file() {
 }
 
 #[test]
+fn save_uses_short_stage_and_retries_collision_without_deleting() {
+    let dir = std::env::temp_dir().join(format!("rattle_db_stage_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let long_name = format!("{}.db", "a".repeat(244)); // 247 bytes, formerly broke NAME_MAX=255
+    let path = dir.join(long_name);
+    let mut db = Database::open(&path).unwrap();
+    db.execute("CREATE TABLE a (x INTEGER)", &[]).unwrap();
+    // Pre-create colliding staging files for the current PID; save must skip them without deleting.
+    let pid = std::process::id();
+    let collide0 = dir.join(format!(".rattle.{pid}.0.partial"));
+    let collide1 = dir.join(format!(".rattle.{pid}.1.partial"));
+    let collide2 = dir.join(format!(".rattle.{pid}.2.partial"));
+    for c in [&collide0, &collide1, &collide2] {
+        fs::write(c, b"keep-me").unwrap();
+    }
+    db.execute("INSERT INTO a VALUES (42)", &[]).unwrap();
+    for c in [&collide0, &collide1, &collide2] {
+        assert_eq!(fs::read(c).unwrap(), b"keep-me");
+    }
+    let mut reopened = Database::open(&path).unwrap();
+    assert_eq!(reopened.execute("SELECT x FROM a", &[]).unwrap().rows.len(), 1);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_damaged_file_on_the_disk_is_refused_on_open() {
     let path = scratch("damaged");
     let mut db = Database::open(&path).unwrap();
