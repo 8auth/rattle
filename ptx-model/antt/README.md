@@ -33,15 +33,11 @@ project uses natural numbers and is checked independently.
 - **Self-contained**: the project only mounts `std` and `native` from the
   AnTT library. No external IEEE-754 library dependency.
 
-## Building AnTT
+## AnTT executable
 
-From the `antt/` workspace root:
-
-```sh
-cargo build --release -p antt
-```
-
-The binary is `target/release/antt` (or `target/release/antt.exe` on Windows).
+Put an installed `antt` executable on `PATH` before running the checks.
+Use an executable that supports this checkout's AnTT library and `nat`
+extension.
 
 ## Checking
 
