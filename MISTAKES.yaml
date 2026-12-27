@@ -13,6 +13,9 @@ enforcement:
   a-hook-failed-without-a-name:
   - test:.github/scripts/test_pre_push_hook.py::test_a_push_runs_no_test_that_the_whole_check_runs
   - test:.github/scripts/test_ci_controls.py::test_a_push_runs_the_controls_of_what_it_changes_and_the_new_rows
+  a-landing-was-refused-without-the-reason:
+  - test:.github/scripts/test_land_pr.py::test_a_refused_landing_ends_with_the_reason
+  - gate:.github/scripts/ci_controls.py
   a-log-typed-by-hand-stopped-after-a-day:
   - test:.github/scripts/test_plan.py::test_the_release_notes_are_the_tags
   - gate:.github/scripts/floor_docs.py
@@ -518,6 +521,10 @@ lessons:
     cause: 'The pre-push hook ran every planted bug, 15 minutes and more, on each push that touched one CI file, and threw the output away: a failed push named no control, so the whole run had to be made again to learn which one it was (26 Dec 2026)'
     prevention: A hook takes seconds and runs no test that the whole check runs too; tools/check.py shows each failure at the end, and the repo checks job runs all of it again
     guards: [.github/scripts/test_pre_push_hook.py, .github/scripts/test_ci_controls.py]
+  a-landing-was-refused-without-the-reason:
+    cause: 'Approved pull requests of contributors waited for a day. Each pass over the queue said that ci-ok and trusted-base had not all passed; that a line was missing in the description stood only in the log of the check.'
+    prevention: 'land-pr.sh ends a refused landing with why_red.py''s line: each red check with the first reason it gave, and land-queue.py hands that line on. A program that refuses names what is missing in the same line.'
+    guards: [ci]
   a-log-typed-by-hand-stopped-after-a-day:
     cause: 'FIXLOG.yaml was filled by hand on 20 Dec 2026 and never again, RELEASE_NOTES.yaml had two entries for tags that do not exist, and MYTHOS-QUESTIONS.yaml never had a row. A reader could not tell an empty log from a forgotten one.'
     prevention: 'No list repeats by hand what git or GitHub already knows. FIXLOG.yaml says how to ask the history, the release notes are compared with the tags, and a retired document cannot come back.'

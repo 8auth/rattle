@@ -177,6 +177,47 @@ logic_test(
 )
 
 logic_test(
+    name = "num_bigint_test",
+    size = "medium",
+    compiler = "//bazel:rattle",
+    data = [
+        "//library/access:access_files",
+        "//library/alloc:alloc_files",
+        "//library/core:core_files",
+        "//library/global:global_files",
+        "//library/heap:heap_files",
+        "//library/os:os_files",
+        "//library/std:std_files",
+        "//library/unproved/mimalloc:mimalloc_files",
+        "//library/unproved/num_bigint:num_bigint_files",
+    ],
+    program = "num_bigint.sh",
+    tags = [
+        "runs_program",
+    ],
+)
+
+logic_test(
+    name = "serde_json_test",
+    size = "medium",
+    compiler = "//bazel:rattle",
+    data = [
+        "//library/access:access_files",
+        "//library/alloc:alloc_files",
+        "//library/core:core_files",
+        "//library/global:global_files",
+        "//library/heap:heap_files",
+        "//library/os:os_files",
+        "//library/std:std_files",
+        "//library/unproved/serde_json:serde_json_files",
+    ],
+    program = "serde_json.sh",
+    tags = [
+        "runs_program",
+    ],
+)
+
+logic_test(
     name = "lints_test",
     size = "small",
     compiler = "//bazel:rattle",
