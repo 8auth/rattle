@@ -1,6 +1,6 @@
 # ui-charts
 
-Line, bar, pie, histogram, area and sparkline charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, pie, histogram, area, sparkline and heat map charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
@@ -24,6 +24,7 @@ let histogram = chart.histogram(&ranges)?;
 let areas = chart.area(&words)?;
 let spark = SparklineWords { first: "First", last: "Last", lowest: "Lowest", highest: "Highest" };
 let sparkline = chart.sparkline(&words, &spark)?;
+let heat = chart.heatmap(&words)?;
 ```
 
 ## What it does
@@ -38,11 +39,12 @@ let sparkline = chart.sparkline(&words, &spark)?;
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
 | [`src/area.rs`](src/area.rs) | Filled areas under a line, down to zero; a missing value leaves a gap |
 | [`src/sparkline.rs`](src/sparkline.rs) | A small line without axes, beside a number in a table |
+| [`src/heatmap.rs`](src/heatmap.rs) | A grid of shaded cells, one for each series and label; a missing value is left clear |
 | [`src/draw.rs`](src/draw.rs) | Marks, dashes, hatching and the axis |
 | `src/tests.rs` and [`src/tests/`](src/tests/) | The tests |
 
 - **Histogram ranges.** `[a, b)` counts a measurement equal to `a` in that range and one equal to `b` in the next. The last range also counts its upper edge (`[a, b]`). The drawing, legend and table use the same per-series counts; a series with no measurements shows the missing-data text.
-- **Without colours.** Lines differ by their marks and dashes, bars and slices by their hatching. Everything is drawn in `currentColor`; to add colours, set `color` on `[data-series="0"]`, `[data-series="1"]` and so on.
+- **Without colours.** Lines differ by their marks and dashes, bars and slices by their hatching. Heat maps differ by shade. Everything is drawn in `currentColor`; to add colours, set `color` on `[data-series="0"]`, `[data-series="1"]` and so on.
 - **For a screen reader.** The drawing and the legend are hidden from it. It gets a table with the same numbers, which the eye does not see.
 - **Words.** Numbers, percentages and headings are written by the app, in the user's language.
 - **Room.** A chart takes the width it gets and keeps its proportions (`size`). Labels are left out evenly when there is less than 72 units for each. The width of text is not measured, so a longer label can still touch the next one.
