@@ -23,7 +23,7 @@
 
 use crate::{
     closing, ends_at_close, final_answer, parse_more, pull, refusal, sweep, Call, Conn, Drain, DrainPlace, End, Handle, Handler, Patience, Plain,
-    Sent, Server, Shared, CONTINUE, DRAIN_TIME, MAX_BODY, MAX_DRAIN, MAX_REQUESTS, MAX_UPGRADED, TIMEOUT,
+    Sent, Server, Shared, CONTINUE, DRAIN_TIME, MAX_BODY, MAX_DRAIN, MAX_REQUESTS, MAX_UPGRADED, TIMEOUT, WRITE_SLICE,
 };
 use http::chunked::{self, Decoder};
 use http::request::{Framing, Parsed};
@@ -287,26 +287,34 @@ enum Stop {
 }
 
 /// `fut`'s output, unless the connection is cut, `until` passes, or (when `stopping` is given) the server is
-/// stopping, first.
+/// stopping, first. The deadline is checked before `fut` is polled, as `before_read` and `put` of `lib.rs` check
+/// what is left before each read or write: an operation that starts before its deadline may finish and keeps its
+/// result and side effects. A completed operation is never reclassified as a timeout. Callers that do long work
+/// in pieces check the same absolute deadline before each piece (`put` does).
 async fn guarded<T>(gate: &Gate, stopping: Option<&AtomicBool>, until: Option<Instant>, fut: impl Future<Output = T>) -> Result<T, Stop> {
+    guarded_with(gate, stopping, until.map(runtime::sleep_until), fut).await
+}
+
+/// `guarded` with its deadline as a future (`None`: no deadline); tests pass one they control.
+async fn guarded_with<T, TMR: Future<Output = ()> + Unpin>(gate: &Gate, stopping: Option<&AtomicBool>, mut timer: Option<TMR>, fut: impl Future<Output = T>) -> Result<T, Stop> {
     let mut fut = std::pin::pin!(fut);
-    let mut timer = until.map(runtime::sleep_until);
     std::future::poll_fn(move |cx| {
         // The waker first, then the flags: a cut that comes in between has set its flag before it wakes.
         gate.register(cx.waker());
         if gate.is_cut() {
             return Poll::Ready(Err(Stop::Cut));
         }
+        // The deadline first: an operation whose deadline passed before it is polled must not start.
+        if let Some(timer) = &mut timer {
+            if std::pin::Pin::new(timer).poll(cx).is_ready() {
+                return Poll::Ready(Err(Stop::Timeout));
+            }
+        }
         if let Poll::Ready(output) = fut.as_mut().poll(cx) {
             return Poll::Ready(Ok(output));
         }
         if stopping.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
             return Poll::Ready(Err(Stop::Stopping));
-        }
-        if let Some(timer) = &mut timer {
-            if std::pin::Pin::new(timer).poll(cx).is_ready() {
-                return Poll::Ready(Err(Stop::Timeout));
-            }
         }
         Poll::Pending
     })
@@ -611,14 +619,25 @@ impl Io {
         guarded(&self.gate, None, None, blocking(&self.ctx.workers, job)).await.map_err(|_| ErrorKind::ConnectionAborted.into())
     }
 
-    /// Writes all of `bytes` within the timeout of now, as `put` of `lib.rs` does.
-    async fn put(&self, bytes: &[u8]) -> io::Result<()> {
+    /// Writes all of `bytes` within the timeout of now, in slices, as `put` of `lib.rs` does: the same absolute
+    /// deadline is checked before each slice, so a client that reads too slowly is cut between slices and a last
+    /// slice that completed keeps its success.
+    async fn put(&self, mut bytes: &[u8]) -> io::Result<()> {
         let until = Instant::now().checked_add(self.ctx.config.timeout);
-        match guarded(&self.gate, None, until, self.stream.write_all(bytes)).await {
-            Ok(written) => written,
-            Err(Stop::Timeout) => Err(ErrorKind::TimedOut.into()),
-            Err(_) => Err(ErrorKind::ConnectionAborted.into()),
+        while !bytes.is_empty() {
+            let slice = &bytes[..bytes.len().min(WRITE_SLICE)];
+            let written = match guarded(&self.gate, None, until, self.stream.write(slice)).await {
+                Ok(Ok(written)) => written,
+                Ok(Err(error)) => return Err(error),
+                Err(Stop::Timeout) => return Err(ErrorKind::TimedOut.into()),
+                Err(_) => return Err(ErrorKind::ConnectionAborted.into()),
+            };
+            if written == 0 {
+                return Err(ErrorKind::WriteZero.into());
+            }
+            bytes = &bytes[written..];
         }
+        Ok(())
     }
 }
 
@@ -905,4 +924,70 @@ async fn send_streamed(io: &Io, response: &Response, head: bool) -> io::Result<S
             Some(Err(_)) => return Ok(Sent::Cut),
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_expired_deadline_cuts_before_the_operation_is_polled() {
+    let gate = Gate::new();
+    let ran = Rc::new(Cell::new(false));
+    let marker = Rc::clone(&ran);
+    let until = Instant::now() + Duration::from_millis(20);
+    let outcome = runtime::block_on(guarded(&gate, None, Some(until), async move {
+        runtime::sleep_until(until).await;
+        marker.set(true);
+        7
+    }));
+    assert_eq!(outcome, Err(Stop::Timeout));
+    assert!(!ran.get(), "the operation ran after its deadline");
+}
+
+#[cfg(test)]
+#[test]
+fn an_immediately_ready_operation_is_not_polled_after_its_deadline() {
+    let gate = Gate::new();
+    let ran = Rc::new(Cell::new(false));
+    let marker = Rc::clone(&ran);
+    let until = Instant::now();
+    std::thread::sleep(Duration::from_millis(20));
+    let outcome = runtime::block_on(guarded(&gate, None, Some(until), async move {
+        marker.set(true);
+        7
+    }));
+    assert_eq!(outcome, Err(Stop::Timeout));
+    assert!(!ran.get(), "an immediate operation ran after its deadline");
+}
+
+#[cfg(test)]
+struct ReleasedTimer(Rc<Cell<bool>>);
+
+#[cfg(test)]
+impl Future for ReleasedTimer {
+    type Output = ();
+    fn poll(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> Poll<()> {
+        if self.0.get() { Poll::Ready(()) } else { Poll::Pending }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn an_operation_started_before_the_deadline_keeps_its_result() {
+    let gate = Gate::new();
+    let expired = Rc::new(Cell::new(false));
+    let ran = Rc::new(Cell::new(false));
+    let timer_expired = Rc::clone(&expired);
+    let operation_expired = Rc::clone(&expired);
+    let operation_ran = Rc::clone(&ran);
+    // The timer is controlled, not timed: it is pending before the operation is polled and becomes due inside
+    // that poll, so the operation started before its deadline and completed after it. Its result and side effect
+    // must be kept, not reclassified as a timeout by a post-check.
+    let timer = ReleasedTimer(timer_expired);
+    let outcome = runtime::block_on(guarded_with(&gate, None, Some(timer), async move {
+        operation_ran.set(true);
+        operation_expired.set(true);
+        7
+    }));
+    assert_eq!(outcome, Ok(7));
+    assert!(ran.get(), "the operation did not run");
+    assert!(expired.get(), "the deadline did not become due during the operation");
 }
