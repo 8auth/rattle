@@ -1126,6 +1126,9 @@ CONTROLS = [
     # A run that GitHub failed to start is waited for until the landing's time is over.
     ("../tools/maintainer/ci_ok.py", "if started and tries < 2 and", "if False and",
      "test_land_pr", "test_a_run_that_never_starts_is_started_again"),
+    # A refused landing says that something is red, and not what.
+    ("../tools/maintainer/land-pr.sh", 'is not green: $(python3 -B "$aside/why_red.py" "$head"', 'is not green: $(true',
+     "test_land_pr", "test_a_refused_landing_ends_with_the_reason"),
     # A status that anybody set counts as the owner's approval.
     ("../tools/maintainer/land-queue.py", 'return (status.get("creator") or {}).get("login") == OWNER', "return True",
      "test_land_queue", "test_the_approval_of_a_commit_that_the_landing_pushed_counts"),

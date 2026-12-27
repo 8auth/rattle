@@ -79,6 +79,7 @@ workflows:
   antt.yml: tests
   landing.yml: long
   slow-kernel.yml: paths
+  antt-with-rattle.yml: paths
   codegen-bench.yml: paths
   models.yml: paths
   model-hardware.yml: paths
