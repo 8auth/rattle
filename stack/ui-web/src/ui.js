@@ -506,8 +506,7 @@ export function mount(host, app, {hydrate, report, emit, log, work} = {}) {
             // custom event's name comes first, after its length.
             const short = events.indexOf(type);
             const custom = isCustomEvent(event);
-            if (call === undefined && custom && short >= 0 && short < CUSTOM) return;
-            const kind = call !== undefined ? ANSWER : !custom && short >= 0 && short < CUSTOM ? short : !custom && typed.has(type) ? typed.get(type)[0] : CUSTOM;
+            const kind = call !== undefined ? ANSWER : short >= 0 && short < CUSTOM ? short : !custom && typed.has(type) ? typed.get(type)[0] : CUSTOM;
             const text = kind === 1 ? draft ?? inputValue(target) : kind === 3 ? event.key :
                 kind === CUSTOM || kind === ANSWER ? detailJson(event) : "";
             const name = kind === CUSTOM ? encoder.encode(type) : null;

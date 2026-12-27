@@ -936,29 +936,43 @@ async function every_standard_event_reaches_the_app(wasm) {
     // A component's own event keeps its detail, whatever its name.
     field.dispatchEvent(new CustomEvent("change", {detail: {a: 1}}));
     check(last() === 'form Custom { name: "change", detail: "{\\"a\\":1}" }', "a custom change is custom: " + last());
-    // A CustomEvent named like one of the four DELIVERED events is dropped
-    // without tearing down the app, even if Symbol.toStringTag is spoofed.
-    const beforeSpoof = log().length;
-    for (const name of ["click", "input", "submit", "keydown"]) {
+    // The four DELIVERED names stay standard events even for a CustomEvent
+    // (as documented in README.md for web components), while other names like
+    // `change` stay CUSTOM even across realms or with a spoofed toStringTag.
+    const beforeDelivered = log().length;
+    for (const [name, expected] of [
+        ["click", "field Click { x: 0, y: 0 }"],
+        ["input", 'field Input { value: "hello" }'],
+        ["submit", "form Submit"],
+        ["keydown", 'field KeyDown { key: "" }'],
+    ]) {
+        const beforeOne = log().length;
         const target = name === "submit" ? field.form : field;
         target.dispatchEvent(new CustomEvent(name, {bubbles: true, detail: {spoof: true}}));
+        check(log()[beforeOne] === expected, "CustomEvent " + name + " stayed standard: " + log().slice(beforeOne));
     }
-    const taggedSpoof = new CustomEvent("click", {bubbles: true, detail: {x: 1}});
-    Object.defineProperty(taggedSpoof, Symbol.toStringTag, {value: "Event"});
-    field.dispatchEvent(taggedSpoof);
-    check(log().length === beforeSpoof, "CustomEvent with a DELIVERED name was ignored: " + log().slice(beforeSpoof));
+    const taggedDelivered = new CustomEvent("click", {bubbles: true, detail: {x: 1}});
+    Object.defineProperty(taggedDelivered, Symbol.toStringTag, {value: "Event"});
+    const beforeTaggedDelivered = log().length;
+    field.dispatchEvent(taggedDelivered);
+    check(log()[beforeTaggedDelivered] === "field Click { x: 0, y: 0 }",
+          "toStringTag-spoofed CustomEvent click stayed standard: " + log().slice(beforeTaggedDelivered));
     const frame = document.body.appendChild(document.createElement("iframe"));
     try {
         const OtherCustom = frame.contentWindow.CustomEvent;
+        const beforeFrameClick = log().length;
         field.dispatchEvent(new OtherCustom("click", {bubbles: true, detail: {x: 1}}));
-        check(log().length === beforeSpoof, "cross-realm CustomEvent click was ignored: " + log().slice(beforeSpoof));
+        check(log()[beforeFrameClick] === "field Click { x: 0, y: 0 }",
+              "cross-realm CustomEvent click stayed standard: " + log().slice(beforeFrameClick));
+        const beforeFrameChange = log().length;
         field.dispatchEvent(new OtherCustom("change", {bubbles: true, detail: {a: 1}}));
-        check(log().length === beforeSpoof + 1 &&
+        check(log().length === beforeFrameChange + 1 &&
               last() === 'form Custom { name: "change", detail: "{\\"a\\":1}" }',
-              "cross-realm CustomEvent change arrived as custom: " + log().slice(beforeSpoof));
+              "cross-realm CustomEvent change arrived as custom: " + log().slice(beforeFrameChange));
     } finally {
         frame.remove();
     }
+    check(log().length > beforeDelivered, "DELIVERED checks emitted events");
     // Standard Events keep their kind even when Symbol.toStringTag or prototype is spoofed.
     const beforeTagged = log().length;
     const taggedClick = new Event("click", {bubbles: true});
