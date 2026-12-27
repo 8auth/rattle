@@ -54,7 +54,9 @@ struct Session<A: App> {
 enum Step {
     Send(String),
     Ignore,
-    /// The session is gone, or another connection holds it now.
+    /// Another connection holds the session now.
+    Moved,
+    /// The session ended after a handler panicked, so the browser may reconnect.
     Gone,
 }
 
@@ -137,8 +139,12 @@ where
                     }
                 }
                 Step::Ignore => {}
-                Step::Gone => {
+                Step::Moved => {
                     let _ = socket.close(CloseCode::NORMAL, "the session moved");
+                    return;
+                }
+                Step::Gone => {
+                    let _ = socket.close(CloseCode::INTERNAL_ERROR, "the session ended");
                     return;
                 }
             }
@@ -171,7 +177,7 @@ where
 
     fn event(&self, id: &str, owner: u64, data: &[u8]) -> Step {
         let mut sessions = lock(&self.sessions);
-        let Some(session) = sessions.get_mut(id).filter(|s| s.owner == owner) else { return Step::Gone };
+        let Some(session) = sessions.get_mut(id).filter(|s| s.owner == owner) else { return Step::Moved };
         let Some((seen, frame)) = data.split_first_chunk::<4>() else { return Step::Ignore };
         let Some((path, event)) = ui_web::event(frame) else { return Step::Ignore };
         // The path was found in a tree older than the server's: send the

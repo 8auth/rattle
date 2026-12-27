@@ -177,17 +177,24 @@ test("a newer queued input on the same field still defers restoring it", () => {
     stop();
 });
 
-test("closing because the session moved stops reconnecting", () => {
+test("closing because the session moved stops reconnecting and cleans up", () => {
     reset();
-    connect(host, url, {retry: 250});
+    const {host: h} = eventHost();
+    connect(h, url, {retry: 250});
     assert.equal(FakeSocket.instances.length, 1);
-    FakeSocket.instances[0].onclose({code: 1000, reason: "the session moved"});
+    const socket = FakeSocket.instances[0];
+    // Queue a pending event while one is in flight, then take over the session.
+    h.send({type: "input"});
+    h.send({type: "input"});
+    assert.equal(socket.sent.length, 1);
+    socket.onclose({code: 1000, reason: "the session moved"});
     assert.equal(timers.size, 0, "a moved session scheduled a retry");
     runTimers();
     assert.equal(FakeSocket.instances.length, 1, "a moved session opened another socket");
+    assert.throws(() => h.send({type: "input"}), /no listener/, "a moved session left listeners attached");
 
-    // Ordinary closes (different code or reason) still reconnect.
-    for (const event of [{code: 1000, reason: "bye"}, {code: 1006, reason: "the session moved"}]) {
+    // Ordinary closes and panic closes still reconnect.
+    for (const event of [{code: 1000, reason: "bye"}, {code: 1006, reason: "the session moved"}, {code: 1011, reason: "the session ended"}]) {
         reset();
         connect(host, url, {retry: 250});
         FakeSocket.instances[0].onclose(event);
