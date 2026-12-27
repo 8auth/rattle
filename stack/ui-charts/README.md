@@ -1,6 +1,6 @@
 # ui-charts
 
-Line, bar, pie, histogram, area, sparkline, scatter, log-line, time line and heat map charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
+Line, bar, stacked bar, pie, histogram, area, sparkline, scatter, log-line, time line and heat map charts, drawn as SVG from plain data. A chart is an element tree of [`ui`](../ui/README.md): a page made on a server has it without any script, and every renderer shows it.
 
 ## Use
 
@@ -44,7 +44,7 @@ let heat = chart.heatmap(&words)?;
 | [`src/lib.rs`](src/lib.rs) | `Chart`: the labels and series, the title, the legend and the table |
 | [`src/scale.rs`](src/scale.rs) | `Scale`: round numbers around the data, also for no number, one number, and very large or nearly equal ones |
 | [`src/line.rs`](src/line.rs) | Lines with a mark at each number; a missing value leaves a gap |
-| [`src/bar.rs`](src/bar.rs) | Bars side by side, always from zero, down for negative numbers |
+| [`src/bar.rs`](src/bar.rs) | Bars side by side, and stacked bars with positive parts up and negative parts down, always from zero |
 | [`src/pie.rs`](src/pie.rs) | The first series as shares of a whole; what is missing, zero or negative gets no slice |
 | [`src/histogram.rs`](src/histogram.rs) | Counts of measurements in shared, round ranges; missing measurements do not count |
 | [`src/area.rs`](src/area.rs) | Filled areas under a line, down to zero; a missing value leaves a gap |
