@@ -19,6 +19,7 @@ let chart = Chart::new("sales", "Sales", &["Jan", "Feb", "Mar"])
     .series("Milk", &[Some(1.0), Some(-2.0), Some(4.0)]);
 let lines = chart.line(&words)?;
 let bars = chart.bar(&words)?;
+let stacked = chart.stacked_bar(&words)?;
 let ranges = Words { label: "Range", ..words };
 let histogram = chart.histogram(&ranges)?;
 let areas = chart.area(&words)?;
