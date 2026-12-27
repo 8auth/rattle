@@ -840,6 +840,12 @@ CONTROLS = [
     # A lesson's guard is a workflow file that exists, whatever step went from it.
     ("scripts/mistakes.py", "return None if name in named else", "return None if named else",
      "test_mistakes", "test_a_workflow_ref_names_a_step_or_a_job_that_is_there"),
+    # A `hold` label stands for ever without a reason, a stranger gives it one, or the owner never hears of it.
+    ("scripts/holds.py", "        return None  # the event", "        return ''  # the event", "test_holds.Note", "test_the_label_is_told_from_others"),
+    ("scripts/holds.py", 'if reason(c["body"])\n            and (', 'if reason(c["body"])\n            or (', "test_holds.Note", "test_what_is_no_reason"),
+    ("scripts/holds.py", "HOURS = 48", "HOURS = 480", "test_holds.Note", "test_the_owner_is_told_after_two_days_without_news"),
+    ("scripts/holds.py", "dt.timedelta(hours=1)\n", "dt.timedelta(hours=99)\n", "test_holds.Note", "test_what_is_no_reason"),
+    ("scripts/automerge_bot.py", "            if text and text != before:\n", "            if text:\n", "test_holds.Told", "test_a_note_is_written_once_and_taken_back"),
     # The merge bot looks at a pull request's own tree, not at what the merge would make.
     ("scripts/automerge_bot.py", '    return not passed\n', '    return False\n',
      "test_automerge_bot", "test_two_changes_that_only_break_together_are_held"),

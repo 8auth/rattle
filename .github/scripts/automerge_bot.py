@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import automerge_gate as G
+import holds
 import merge_queue
 import pr_box
 import review_hold
@@ -657,6 +658,27 @@ def hold():
     return 0
 
 
+def tell_holds(prs):
+    """Ask for the reason of each `hold` label that has none, and tell the owner of one without news (holds.py)."""
+    if not any(on_hold(p.get("labels")) for p in prs):
+        return
+    owner, name = REPO.split("/")
+    after = None
+    while True:
+        more = ["-f", f"after={after}"] if after else []
+        page = gh("graphql", "-f", f"query={holds.QUERY}", "-f", f"owner={owner}", "-f", f"name={name}",
+                  *more)["data"]["repository"]["pullRequests"]
+        for pr in page["nodes"]:
+            text, before = holds.note(pr, now()), holds.said(pr)
+            if text and text != before:
+                say(pr["number"], text, mark=holds.MARK)
+            elif not text and before not in (None, holds.GONE):
+                clear(pr["number"], holds.MARK, holds.GONE)
+        if not page["pageInfo"]["hasNextPage"]:
+            return
+        after = page["pageInfo"]["endCursor"]
+
+
 def checklist_stale():
     git("fetch", "--quiet", "origin", "main")
     fresh = regenerate()
@@ -679,6 +701,10 @@ def merge():
         return 0
     prs = open_prs()
     entries = held_back(prs, entries)
+    try:
+        tell_holds(prs)
+    except (subprocess.CalledProcessError, KeyError, TypeError) as e:  # a note is worth no merge: the next pass tells
+        log(f"holds: not told this time ({e})")
     start_queued(entries)
     # Last, since it stops the pass if a gate of main can't be started.
     if acting():
