@@ -11,6 +11,7 @@ mod scale;
 mod scatter;
 mod sparkline;
 mod table;
+mod time;
 
 use crate::{Chart, Words};
 use ui::element::{Element, Node};
