@@ -17,9 +17,11 @@ stack-was-rattle-in-name-only). This reads names and a few lines, builds nothing
 and with --base REF, against that commit:
 - hidden-from-rattle: more `#[cfg(panic = "unwind")]` lines in a crate than before
   (what it marks is in no build: Rattle ends a panic with an abort);
-- contracts-lost: NAME.rt gone and NAME.rs there in its place.
+- contracts-lost: NAME.rt gone and NAME.rs there in its place;
+- rust-comes-back: a `.rs` file or a Cargo.toml that the commit does not have, wherever it is. Rust only goes: a new file
+  is a `.rt` file. Upstream's own files, with --upstream=REF, and those of BEFORE_THE_BAN may come in.
 
-    python3 -B .github/scripts/source_language.py [--base REF]
+    python3 -B .github/scripts/source_language.py [--base REF] [--upstream=REF]
 """
 import re
 import subprocess
@@ -31,8 +33,31 @@ CARGO = ("antt/", "rattle/bootstrap/image/", "rattle/examples/ptx-host/")
 # Programs for a browser, macOS or Windows: they wait for Rattle's target (.github/rattle-compiler.json).
 WAITING = ("stack/ui-web/examples/", "stack/ui-web/tests/", "stack/ui-desktop/examples/",
               "stack/ui-live/examples/", "stack/ui-primitives/examples/", "stack/ui-state/browser/")
+# New files of pull requests that were open when the ban began, 27 Dec 2026. No path is added here; a line goes with its merge.
+BEFORE_THE_BAN = (
+    "stack/foreign/src/path.rs",  # 1974
+    "rattle/bootstrap/macos/tests/casts/src/rust.rs",  # 998
+    "stack/ui-web/src/window.rs", "stack/ui-web/src/tests/window.rs",  # 1290 and 2088
+    # 2099
+    "antt/crates/antt-elab/src/fixity/barred.rs",
+    "antt/crates/antt-elab/src/lookup.rs",
+    "antt/crates/antt-elab/tests/e280_covered_mutual.rs",
+    "antt/crates/antt-elab/tests/e280_covered_where.rs",
+    "antt/crates/antt-elab/tests/e280_ghost_opus.rs",
+    "antt/crates/antt-elab/tests/e280_ghost_waiver.rs",
+    "antt/crates/antt-elab/tests/e280_hidden_face.rs",
+    "antt/crates/antt-elab/tests/e280_hidden_fixity.rs",
+    "antt/crates/antt-elab/tests/e280_hidden_longer.rs",
+    "antt/crates/antt-elab/tests/e280_hidden_plain.rs",
+    "antt/crates/antt-elab/tests/e280_hidden_where.rs",
+    "antt/crates/antt-elab/tests/e280_reading_pairs.rs",
+    "antt/crates/antt-elab/tests/e281_offered_by_a_glob.rs",
+    "antt/crates/antt-elab/tests/syntax_beside_an_operator.rs",
+)
 HIDDEN = '#[cfg(panic = "unwind")]'
-ROOTS = ("src/lib.rs", "src/main.rs")
+ROOTS = ("src/lib.rs", "src/main.rs", "src/lib.rt", "src/main.rt")
+# Built and proved by crypto-proofs.yml instead of stack/rattle.sh.
+PROVED_ALONE = ("db-proofs",)
 
 
 def crates(test_sh):
@@ -64,7 +89,7 @@ def state_problems(files, built):
         if crate is None:
             continue
         rest = f.split("/", 2)[2]
-        if rest in ROOTS and crate not in built:
+        if rest in ROOTS and crate not in built and crate not in PROVED_ALONE:
             out.append(f"crate-not-built: {f}: stack/{crate} is not in CRATES of stack/test.sh, so the "
                        "Rattle compiler (stack/rattle.sh) would not build it. Add its line there")
         if f.endswith(".rs") and name != "build.rs" and not rest.startswith("src/") and not f.startswith(WAITING):
@@ -99,6 +124,20 @@ def delta_problems(old_files, new_files, old_hidden, new_hidden):
     return out
 
 
+def comes_back(old_files, new_files, upstream=()):
+    """The Rust files that a change brings in; a moved one counts too."""
+    known = {*old_files, *upstream, *BEFORE_THE_BAN}
+    out = []
+    for f in sorted(set(new_files) - known):
+        if f.endswith(".rs"):
+            how = ("antt/ becomes Rattle, so put this into a file that is there" if f.startswith("antt/") else
+                   f"name it {f[:-3]}.rt, and if its code is in the Rust dialect, give it the line #![dialect(Rust)] after its header")
+            out.append(f"rust-comes-back: {f}: no new Rust file comes in. We write Rattle: {how}")
+        elif f.rsplit("/", 1)[-1] == "Cargo.toml":
+            out.append(f"rust-comes-back: {f}: no new Cargo crate comes in. The Rattle compiler needs no Cargo.toml")
+    return out
+
+
 def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
@@ -114,11 +153,14 @@ def tree(ref):
 
 def main(argv):
     base = argv[argv.index("--base") + 1] if "--base" in argv else None
+    # As one word, so that tree_checks.py can leave it empty where upstream's main is not here.
+    upstream = next((a.split("=", 1)[1] for a in argv if a.startswith("--upstream=")), "")
     files, texts = tree("HEAD")
     problems = state_problems(files, crates(git("show", "HEAD:stack/test.sh")))
     if base:
         old_files, old_texts = tree(base)
         problems += delta_problems(old_files, files, hidden(old_texts), hidden(texts))
+        problems += comes_back(old_files, files, tree(upstream)[0] if upstream else ())
     for line in problems:
         print(f"source_language: {line}", file=sys.stderr)
     if problems:
