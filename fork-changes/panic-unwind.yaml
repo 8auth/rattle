@@ -30,3 +30,6 @@ files:
   - {"path": "rattle/library/std/src/panic/hook.rt", "change": "edited", "why": "A hook stays set if the program goes on (#1162)"}
   - {"path": "rattle/library/std/src/rt.rt", "change": "edited", "why": "How a program ends has a twin for a build that unwinds (#1162)"}
   - {"path": "rattle/library/std/README.md", "change": "edited", "why": "Say when `catch_unwind` gives an `Err` (#1162)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Answers/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Invariants.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
+  - {"path": "rattle/compiler/elaborate/proofs/Invariants/Walk.antt", "change": "edited", "why": "The module that proves the test after a call (#1162)"}
