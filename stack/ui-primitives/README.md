@@ -25,7 +25,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/password_field.rs`](src/password_field.rs) | A password typed in a masked box, with a button that shows or hides it; submitting hides it again, and the browser fills a current or a new password as the caller says |
 | [`src/calendar.rs`](src/calendar.rs) | A month as a grid: arrows by day and week, Page Up/Down by month, Home/End in the week, disabled days and limits |
 | [`src/date_picker.rs`](src/date_picker.rs) | A button showing the chosen day that opens a calendar; choosing or Escape closes it |
-| [`src/date_range_picker.rs`](src/date_range_picker.rs) | A button showing the chosen range that opens a calendar: the first choice sets one end, the second the other, and Escape gives back the old range |
+| [`src/date_range_picker.rt`](src/date_range_picker.rt) | A button showing the chosen range that opens a calendar: the first choice sets one end, the second the other, and Escape gives back the old range |
 | [`src/week.rs`](src/week.rs) | The day a week starts on, by the place or the language of a locale |
 | [`src/color_picker.rs`](src/color_picker.rs) | A colour by hue, saturation and lightness sliders or typed as `#rrggbb`; greys keep the last hue |
 | [`src/toggle_group.rs`](src/toggle_group.rs) | Buttons that stay pressed, one at most or any number, as one Tab stop |
