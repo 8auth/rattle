@@ -733,6 +733,8 @@ pub const limit: u32 = 1;
 pub static Place: u32 = 2;
 pub mod Inner { }
 pub fn OtherName(SomeValue: u32, _someValue: u32) -> u32 { SomeValue + _someValue }
+pub trait Drawer { fn draw(SomeValue: u32); }
+pub fn localNames() -> u32 { let mut _someValue = 1; _someValue += 1; _someValue }
 END
     finds names$file \
         "names$file:1:12 warning: type \`point_a\` should have a name \`LikeThis\` [non_camel_case_types]" \
@@ -748,7 +750,10 @@ END
         "names$file:8:9 warning: module \`Inner\` should have a name \`like_this\` [non_snake_case]" \
         "names$file:9:8 warning: function \`OtherName\` should have a name \`like_this\` [non_snake_case]" \
         "names$file:9:18 warning: variable \`SomeValue\` should have a name \`like_this\` [non_snake_case]" \
-        "names$file:9:34 warning: variable \`_someValue\` should have a name \`like_this\` [non_snake_case]"
+        "names$file:9:34 warning: variable \`_someValue\` should have a name \`like_this\` [non_snake_case]" \
+        "names$file:10:28 warning: variable \`SomeValue\` should have a name \`like_this\` [non_snake_case]" \
+        "names$file:11:8 warning: function \`localNames\` should have a name \`like_this\` [non_snake_case]" \
+        "names$file:11:38 warning: variable \`_someValue\` should have a name \`like_this\` [non_snake_case]"
 
     # None of these may be warned about.
     cat > fine$file <<'END'
@@ -829,6 +834,26 @@ pub struct Named;
 pub const LIMIT: u32 = 3;
 pub fn pattern_names(Named: Named, LIMIT: u32) {
     drop((Named, LIMIT));
+}
+pub fn nested_opaque_loop() {
+    loop {
+        assert!(next_turn!());
+        break;
+    }
+}
+#[repr(/* ] */ C)]
+pub struct ffi_type { pub x: u32 }
+mod values { pub const SOME_VALUE: u32 = 1; }
+use values::SOME_VALUE as someValue;
+pub fn imported_pattern(value: u32) -> u32 {
+    match value { someValue => someValue, _ => 2 }
+}
+pub fn borrows() -> i32 {
+    let cell = std::cell::RefCell::new(1);
+    return *cell.borrow();
+}
+pub fn temporary_bool(cell: &std::cell::RefCell<bool>, other: bool) -> (bool, bool) {
+    (if *cell.borrow() { true } else { false }, other)
 }
 END
     finds fine$file
