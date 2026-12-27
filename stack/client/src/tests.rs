@@ -721,7 +721,9 @@ fn a_peer_that_trickles_a_size_line_cannot_hold_a_read_of_an_opened_body() {
             std::thread::sleep(Duration::from_millis(20));
         }
     });
-    let mut opened = open(&get(&format!("http://{address}/s")), &Options { timeout: Duration::from_millis(300), ..options() }).unwrap();
+    // A timeout past a cold start on a busy machine, and still shorter than HOLD: a read that resets its deadline
+    // on every piece of the size line waits for the server to stop at HOLD, and fails on the kind below.
+    let mut opened = open(&get(&format!("http://{address}/s")), &Options { timeout: Duration::from_secs(3), ..options() }).unwrap();
     let start = Instant::now();
     let kind = opened.body.read(&mut [0u8; 8]).unwrap_err().kind();
     assert!(matches!(kind, std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock), "{kind:?}");

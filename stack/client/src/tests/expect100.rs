@@ -204,8 +204,10 @@ fn no_answer_in_time_sends_the_body_anyway() {
     let started = std::time::Instant::now();
     let r = send(&post(address), &options()).unwrap();
     assert_eq!((r.status, r.body.as_slice()), (200, &b"ok"[..]));
-    // The client waited about CONTINUE_WAIT for the 100, then sent the body.
-    assert!(started.elapsed() >= CONTINUE_WAIT, "{:?}", started.elapsed());
+    // The client waited CONTINUE_WAIT for the 100, then sent the body. A 10 ms allowance covers the kernel timer's
+    // granularity; sending 40 ms early (at 460 ms) still fails. The server answers only after it has the body, so
+    // the 200 above already shows it was sent before the overall timeout.
+    assert!(started.elapsed() >= CONTINUE_WAIT - Duration::from_millis(10), "{:?}", started.elapsed());
     assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     let received = String::from_utf8(thread.join().unwrap()).unwrap();
     let head_end = received.find("\r\n\r\n").unwrap() + 4;
@@ -359,11 +361,15 @@ fn a_final_head_split_across_the_wait_is_not_lost() {
         stream.set_nodelay(true).unwrap();
         let head = read_request_head(&mut stream);
         let length = content_length(&head);
+        std::thread::sleep(Duration::from_millis(300));
         stream.write_all(b"HTTP/1.1 417 Ex").unwrap();
-        std::thread::sleep(CONTINUE_WAIT + Duration::from_millis(100));
-        stream.write_all(b"pectation Failed\r\nContent-Length: 0\r\n\r\n").unwrap();
+        // Read the body the client sends when its wait for the rest of the head ends, then finish the head. If the
+        // whole final head went out first, a client that was not scheduled for a while would rightly send no body.
+        // The first part arrives at 300 ms, early enough that even a client resetting its deadline after reading it
+        // still waits at least the full 500 ms for the rest.
         let mut body = vec![0u8; length];
         stream.read_exact(&mut body).unwrap();
+        stream.write_all(b"pectation Failed\r\nContent-Length: 0\r\n\r\n").unwrap();
         let mut received = head;
         received.extend_from_slice(&body);
         received
@@ -372,7 +378,9 @@ fn a_final_head_split_across_the_wait_is_not_lost() {
     let r = send(&post(address), &options()).unwrap();
     assert_eq!(r.status, 417);
     assert!(r.body.is_empty());
-    assert!(started.elapsed() >= CONTINUE_WAIT, "{:?}", started.elapsed());
+    // The server waits for the body before it finishes the head, so the body was sent only after this wait.
+    // The 10 ms allowance is for the kernel timer; sending 40 ms early still fails.
+    assert!(started.elapsed() >= CONTINUE_WAIT - Duration::from_millis(10), "{:?}", started.elapsed());
     let received = String::from_utf8(server.join().unwrap()).unwrap();
     let head_end = received.find("\r\n\r\n").unwrap() + 4;
     assert_eq!(&received[head_end..], "some bytes");
