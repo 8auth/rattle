@@ -14,6 +14,8 @@ owner's paths until the owner's approval is on the commit, and nothing starts
 it again when that approval arrives. Then it does the same for each older run of
 the check that is still red: GitHub refuses the merge while one is, though a newer
 run passed. One goes at a time, for trusted-base.yml cancels the run before it.
+A run that GitHub fails to start leaves no check to wait for, so after ten minutes
+without one the run is started again, twice at most.
 
 Exit 0: the check, reported by GitHub Actions, passed on SHA. 1: it ended any
 other way. 2: no verdict yet, or GitHub could not be asked.
@@ -29,6 +31,7 @@ CHECK = "ci-ok"
 ACTIONS = 15368  # the GitHub Actions app; a check of this name from another app counts for nothing
 EVERY = int(os.environ.get("CI_OK_EVERY", "60"))  # seconds between two questions
 LONGEST = 6 * 3600
+NO_START = 600  # seconds without a new check after which a started run counts as not started
 
 
 def newest(runs, check=CHECK, after=0):
@@ -71,7 +74,13 @@ def rerun(run):
     gh("-X", "POST", f"repos/{REPO}/actions/jobs/{run['id']}/rerun")
 
 
-def main(argv, ask=ask, sleep=time.sleep, clock=time.monotonic, rerun=rerun):
+def rerun_whole(run):
+    """Start the whole run of a check again. GitHub refuses while the run is still going."""
+    whole = run["details_url"].partition("/runs/")[2].partition("/")[0]
+    gh("-X", "POST", f"repos/{REPO}/actions/runs/{whole}/rerun")
+
+
+def main(argv, ask=ask, sleep=time.sleep, clock=time.monotonic, rerun=rerun, rerun_whole=rerun_whole):
     argv = list(argv)
     wait, again, check = "--wait" in argv, "--rerun" in argv, CHECK
     if "--check" in argv[:-1]:
@@ -81,6 +90,7 @@ def main(argv, ask=ask, sleep=time.sleep, clock=time.monotonic, rerun=rerun):
         print("usage: ci_ok.py FULL_SHA [--check NAME] [--rerun] [--wait]", file=sys.stderr)
         return 2
     sha, start, after, once_more, judged = shas[0], clock(), 0, again, set()
+    started, since, tries = None, start, 0  # the run started last, when, and how often it was started again
     while True:
         try:
             runs = ask(sha, check)
@@ -89,6 +99,7 @@ def main(argv, ask=ask, sleep=time.sleep, clock=time.monotonic, rerun=rerun):
                 # Only a run newer than the failed one counts from here on.
                 again, failed = False, newest(runs, check, after)
                 rerun(failed)
+                started, since, tries = failed, clock(), 0
                 after, now = failed["id"], "pending"
                 print(f"{check}: failed on {sha[:9]}; started once more")
             old = [r for r in old_red(runs, check) if r["check_suite"]["id"] not in judged] if once_more else []
@@ -97,7 +108,12 @@ def main(argv, ask=ask, sleep=time.sleep, clock=time.monotonic, rerun=rerun):
                 judged.add(old[0]["check_suite"]["id"])
                 again = False  # what comes back from here on has had its second run
                 rerun(old[0])
+                started, since, tries = old[0], clock(), 0
                 print(f"{check}: an older run on {sha[:9]} is red beside the newer one; started once more")
+            if started and tries < 2 and newest(runs, check, after) is None and clock() - since > NO_START:
+                since, tries = clock(), tries + 1
+                rerun_whole(started)
+                print(f"{check}: the run started on {sha[:9]} never came; started again")
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
             print(f"{check}: could not ask GitHub: {e}", file=sys.stderr)
             now = "pending"

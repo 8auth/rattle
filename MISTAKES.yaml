@@ -12,6 +12,8 @@ enforcement:
   a-hook-failed-without-a-name:
   - test:.github/scripts/test_pre_push_hook.py::test_a_failed_control_is_named_in_what_the_push_prints
   - test:.github/scripts/test_ci_controls.py::test_a_push_runs_the_controls_of_what_it_changes_and_the_new_rows
+  a-landing-waited-for-a-run-that-never-started:
+  - test:.github/scripts/test_land_pr.py::test_a_run_that_never_starts_is_started_again
   a-log-typed-by-hand-stopped-after-a-day:
   - test:.github/scripts/test_plan.py::test_the_release_notes_are_the_tags
   - gate:.github/scripts/floor_docs.py
@@ -507,6 +509,10 @@ lessons:
     cause: 'The pre-push hook ran every planted bug, 15 minutes and more, on each push that touched one CI file, and threw the output away: a failed push named no control, so the whole run had to be made again to learn which one it was (26 Dec 2026)'
     prevention: A hook runs what the push changes and prints the last lines of what failed; the repo checks job runs all of it
     guards: [.github/scripts/test_pre_push_hook.py, .github/scripts/test_ci_controls.py, its planted bug in ci_controls.py]
+  a-landing-waited-for-a-run-that-never-started:
+    cause: 'A landing started an old red check again, GitHub answered with a startup failure, which makes no check, and the landing waited for that check without a word for 51 minutes while it held the lander for every other pull request (27 Dec 2026, #1123)'
+    prevention: 'Who starts a run and waits for its check also says what happens when none comes: after ten minutes the run is started again, twice at most'
+    guards: [test_land_pr.py, its planted bug in ci_controls.py]
   a-log-typed-by-hand-stopped-after-a-day:
     cause: 'FIXLOG.yaml was filled by hand on 20 Dec 2026 and never again, RELEASE_NOTES.yaml had two entries for tags that do not exist, and MYTHOS-QUESTIONS.yaml never had a row. A reader could not tell an empty log from a forgotten one.'
     prevention: 'No list repeats by hand what git or GitHub already knows. FIXLOG.yaml says how to ask the history, the release notes are compared with the tags, and a retired document cannot come back.'

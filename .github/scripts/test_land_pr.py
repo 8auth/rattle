@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -120,6 +121,26 @@ class Verdict(unittest.TestCase):
         again = []
         self.assertEqual(ci_ok.main(ask[:3] + ask[4:], lambda *_: [old, cut, green], rerun=again.append), 0)
         self.assertEqual(again, [])  # without --rerun nothing is started
+
+    def test_a_run_that_never_starts_is_started_again(self):
+        """On 27 Dec 2026 GitHub failed to start a run, and the landing would have waited six hours for its check."""
+        def of(suite, conclusion, number):
+            return {**check(conclusion, number=number, name="trusted-base"), "check_suite": {"id": suite},
+                    "details_url": f"https://github.com/o/r/actions/runs/7{suite}/job/{number}"}
+        old, green = of(1, "failure", 1), of(2, "success", 2)
+        whole, now = [], [0]
+        def answer(*_):
+            return [of(1, "success", 3), green] if whole else [old, green]
+        def pass_time(seconds):
+            now[0] += seconds
+            self.assertLess(now[0], 3600, "it waits for ever")
+        got = ci_ok.main(["a" * 40, "--check", "trusted-base", "--rerun", "--wait"], answer, pass_time, lambda: now[0],
+                         rerun=lambda _: None, rerun_whole=whole.append)
+        self.assertEqual((got, whole), (0, [old]))
+        self.assertGreater(now[0], ci_ok.NO_START)
+        with unittest.mock.patch.object(ci_ok, "gh") as gh:
+            ci_ok.rerun_whole(old)
+        self.assertIn("/actions/runs/71/rerun", gh.call_args[0][2])
 
     def test_an_answer_github_did_not_give_is_no_pass(self):
         def down(*_):
