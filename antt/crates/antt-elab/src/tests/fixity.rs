@@ -27,12 +27,18 @@ struct Operator {
 struct Table {
     ops: Vec<Operator>,
     patterns: Vec<Vec<PatElem>>,
+    /// an operator that is offered with several fixities (its own is then none), and these
+    offered: Option<(OpId, Vec<Fixity>)>,
 }
 
 impl Table {
     fn new(ops: Vec<Operator>) -> Table {
         let patterns = ops.iter().map(|o| pattern(&o.name)).collect();
-        Table { ops, patterns }
+        Table {
+            ops,
+            patterns,
+            offered: None,
+        }
     }
 }
 
@@ -84,6 +90,13 @@ impl Operators for Table {
 
     fn barred(&self, op: OpId) -> bool {
         self.ops[op.0 as usize].barred
+    }
+
+    fn fixities(&self, op: OpId) -> Vec<Fixity> {
+        match &self.offered {
+            Some((it, all)) if *it == op => all.clone(),
+            _ => self.fixity(op).into_iter().collect(),
+        }
     }
 
     fn pays(&self, op: OpId, barred: OpId) -> bool {
@@ -1226,11 +1239,15 @@ fn read_once(ops: &[Operator], src: &str) -> (bool, bool, Vec<OpId>) {
 /// The second reader over `src`: whether it reads to the end, and the barred operator a
 /// reading uses, if any does.
 fn second_reads(ops: &[Operator], src: &str) -> Option<Option<OpId>> {
+    second_reads_over(&Table::new(ops.to_vec()), src)
+}
+
+fn second_reads_over(table: &Table, src: &str) -> Option<Option<OpId>> {
     let mut ast = Ast::default();
-    let its = items(&mut ast, ops, src);
+    let its = items(&mut ast, &table.ops, src);
     barred::reads(
         &ast,
-        &Table::new(ops.to_vec()),
+        table,
         &its,
         Span::new(0, src.split_whitespace().count() * 10),
         antt_terms::StackBudget::UNLIMITED,
@@ -1303,6 +1320,51 @@ fn a_barred_operator_reads_what_it_read_before() {
     assert!(
         used > 0 && not_used > 0,
         "{used} used, {not_used} not used, {skipped} skipped"
+    );
+}
+
+/// A barred operator that is offered with two fixities is found wherever it would be found with one of them; and where the text has it once at most, only there.
+#[test]
+fn a_barred_operator_with_two_fixities_reads_what_it_reads_with_either() {
+    let mut rng = Seeded(0x5eed_0003);
+    let (mut by_one_alone, mut by_neither) = (0, 0);
+    for _ in 0..20_000 {
+        let Some(mut ops) = drawn_table(&mut rng) else {
+            continue;
+        };
+        let src = drawn_text(&mut rng, &ops);
+        let g = rng.draw(ops.len());
+        let Some(one) = ops[g].fixity else { continue };
+        let other = Fixity {
+            assoc: [Assoc::Left, Assoc::Right, Assoc::Non][rng.draw(3)],
+            level: rng.draw(10) as u32,
+        };
+        ops[g].barred = true;
+        let it = OpId(g as u32);
+        let mut found_with = |fixity| {
+            ops[g].fixity = Some(fixity);
+            second_reads(&ops, &src) == Some(Some(it))
+        };
+        let (with_one, with_other) = (found_with(one), found_with(other));
+        ops[g].fixity = None;
+        let name = ops[g].name.clone();
+        let mut table = Table::new(ops);
+        table.offered = Some((it, vec![one, other]));
+        let with_both = second_reads_over(&table, &src) == Some(Some(it));
+        let first = name.split('◌').find(|part| !part.is_empty());
+        let times = (src.split_whitespace()).filter(|word| Some(*word) == first);
+        let said = format!("{name} at {one:?} and {other:?}: {src}");
+        if with_one || with_other {
+            assert!(with_both, "{said}");
+            by_one_alone += usize::from(with_one != with_other);
+        } else if times.count() <= 1 {
+            assert!(!with_both, "{said}");
+            by_neither += 1;
+        }
+    }
+    assert!(
+        by_one_alone > 0 && by_neither > 0,
+        "{by_one_alone} by one alone, {by_neither} by neither"
     );
 }
 

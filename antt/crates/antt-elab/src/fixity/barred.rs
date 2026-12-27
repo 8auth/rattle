@@ -153,7 +153,7 @@ fn owes_nothing<O: Operators>(ops: &O, used: OpId, span: Span) -> Result<(), Fix
         let its = ops.fixity(barred);
         let other_level =
             || matches!((its_own, its), (Some(own), Some(its)) if own.level != its.level);
-        let several = ops.has_several_fixities(barred);
+        let several = ops.fixities(barred).len() > 1;
         let clash = match led {
             true => several || its != its_own,
             false => ends_open(used) && ends_open(barred) && (several || other_level()),
@@ -220,6 +220,12 @@ pub(crate) fn reads<O: Operators>(
         ast,
         seq_span,
         depths: depths(items, saved),
+        last_at: (items.iter().enumerate())
+            .filter_map(|(k, item)| match item {
+                SeqItem::Part { text, .. } => Some((text.as_str(), k)),
+                _ => None,
+            })
+            .collect(),
         memo: Map::new(),
     };
     let outcomes = reader.expr(0, MIN, None, &[]);
@@ -264,6 +270,8 @@ struct Reader<'a, O: Operators> {
     seq_span: Span,
     /// the depth in force at each item: of the last Σ binder before it, or the sequence's own
     depths: Vec<u32>,
+    /// for each name part, the last item that it is
+    last_at: Map<&'a str, usize>,
     memo: Map<MemoKey, Vec<Outcome>>,
 }
 
@@ -295,6 +303,16 @@ impl<O: Operators> Reader<'_, O> {
     fn fixity_at(&self, pos: usize, op: OpId) -> Option<Fixity> {
         self.at_depth(pos);
         self.ops.fixity(op)
+    }
+
+    /// What `op` may be read with at `pos`: each fixity that it may have, or none if it has none.
+    fn choices_at(&self, pos: usize, op: OpId) -> Vec<Option<Fixity>> {
+        self.at_depth(pos);
+        let all = self.ops.fixities(op);
+        match all.is_empty() {
+            true => vec![None],
+            false => all.into_iter().map(Some).collect(),
+        }
     }
 
     fn barred_at(&self, pos: usize, op: OpId) -> Option<Used> {
@@ -387,9 +405,8 @@ impl<O: Operators> Reader<'_, O> {
                     && nud.iter().any(|c| {
                         let prefix = matches!(c.pat.last(), Some(PatElem::Hole));
                         !prefix
-                            || self
-                                .fixity_at(pos, c.op)
-                                .is_none_or(|f| (f.level as i64) >= min)
+                            || (self.choices_at(pos, c.op).into_iter())
+                                .any(|f| f.is_none_or(|f| (f.level as i64) >= min))
                     })
             }
             Some(_) => false,
@@ -397,9 +414,7 @@ impl<O: Operators> Reader<'_, O> {
     }
 
     fn still_to_come(&self, pos: usize, parts: &[String]) -> bool {
-        self.items[pos.min(self.items.len())..].iter().any(
-            |item| matches!(item, SeqItem::Part { text, .. } if parts.iter().any(|p| p == text)),
-        )
+        (parts.iter()).any(|part| self.last_at.get(&**part).is_some_and(|last| *last >= pos))
     }
 
     /// Refuses, as [`super::Resolver::may_follow`] does, whether `fx` cannot follow here.
@@ -495,13 +510,14 @@ impl<O: Operators> Reader<'_, O> {
                         continue;
                     }
                     let is_section = matches!(self.peek(at), Some(SeqItem::Section { .. }));
-                    // (each distinct fixity is a choice; a candidate with none has, for this
+                    // (each distinct fixity is a choice, so a candidate that has several stands in several; one with none has, for this
                     // reading, the current minimum as its level, and stands beside anything)
                     let mut choices: Vec<Option<Fixity>> = Vec::new();
                     for c in &cands {
-                        let f = self.fixity_at(at, c.op);
-                        if !choices.contains(&f) {
-                            choices.push(f);
+                        for f in self.choices_at(at, c.op) {
+                            if !choices.contains(&f) {
+                                choices.push(f);
+                            }
                         }
                     }
                     for choice in choices {
@@ -513,7 +529,7 @@ impl<O: Operators> Reader<'_, O> {
                         }
                         let pool: Vec<Cand> = cands
                             .iter()
-                            .filter(|c| self.fixity_at(at, c.op) == choice)
+                            .filter(|c| self.choices_at(at, c.op).contains(&choice))
                             .cloned()
                             .collect();
                         let all_postfix = !pool.is_empty() && pool.iter().all(Cand::ends_in_a_part);
@@ -704,13 +720,15 @@ impl<O: Operators> Reader<'_, O> {
                     // (each distinct level of the prefix candidates is a choice; closed ones
                     // go with every choice, and one with no fixity has the current minimum)
                     let effective = |this: &Self, c: &Cand| {
-                        this.fixity_at(pos, c.op).map_or(min, |f| f.level as i64)
+                        let all = this.choices_at(pos, c.op).into_iter();
+                        Vec::from_iter(all.map(|f| f.map_or(min, |f| f.level as i64)))
                     };
                     let mut levels: Vec<i64> = Vec::new();
                     for c in &prefix {
-                        let level = effective(self, c);
-                        if !levels.contains(&level) {
-                            levels.push(level);
+                        for level in effective(self, c) {
+                            if !levels.contains(&level) {
+                                levels.push(level);
+                            }
                         }
                     }
                     for level in levels {
@@ -723,7 +741,7 @@ impl<O: Operators> Reader<'_, O> {
                         });
                         let allowed: Vec<OpId> = cands
                             .iter()
-                            .filter(|c| !is_prefix(c) || effective(self, c) == level)
+                            .filter(|c| !is_prefix(c) || effective(self, c).contains(&level))
                             .map(|c| c.op)
                             .collect();
                         for (end, winner, holes_barred) in self.match_pattern(

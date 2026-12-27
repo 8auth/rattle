@@ -65,9 +65,9 @@ pub trait Operators {
     fn barred(&self, _op: OpId) -> bool {
         false
     }
-    /// Whether `op`, which is barred here, is offered with more than one fixity, so that no one of them is its own.
-    fn has_several_fixities(&self, _op: OpId) -> bool {
-        false
+    /// Every fixity that `op` may have. They are several only where it is barred and is offered with more than one: then no one of them is its own, and [`Self::fixity`] gives none.
+    fn fixities(&self, op: OpId) -> Vec<Fixity> {
+        self.fixity(op).into_iter().collect()
     }
     /// Whether `op`, new notation, is declared for the place where `barred` is hidden, so a use
     /// of `op` written in its parts pays what that hiding would otherwise refuse.

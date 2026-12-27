@@ -525,6 +525,34 @@ fn two_globs_with_two_fixities_are_refused_in_either_order() {
     }
 }
 
+/// The live reading has a closed operator, which has no fixity to clash by. Only the looser of the two fixities reads the text whole, `(zero ≐ f) ⊢ (zero ≐ (zero ⊣))`.
+#[test]
+fn a_reading_with_either_fixity_of_two_globs_is_found() {
+    let live = "\
+infix 5 ◌≐◌
+abbrev ◌≐◌ : ℕ → ℕ → ℕ
+a ≐ b = a
+
+infixl 9 ◌⊣
+abbrev ◌⊣ : ℕ → ℕ
+◌⊣ a = a
+
+abbrev ⊢◌⊣ : ℕ → ℕ
+⊢◌⊣ a = a
+
+abbrev f : ℕ → ℕ
+f a = a
+";
+    for (first, second) in [("Four", "Seven"), ("Seven", "Four"), ("Four", "FourToo")] {
+        let used = "zero ≐ f ⊢ zero ≐ zero ⊣";
+        let (said, _) = refusal_of(&under_two_globs(first, second, live, used), "sample");
+        assert!(said.contains("`◌⊢◌` is not in scope"), "{said}");
+        let used = "zero ≐ f (⊢ zero ≐ zero ⊣)";
+        let good = under_two_globs(first, second, live, used);
+        assert_accepted(&good, &format!("{first}, then {second}, in parentheses"));
+    }
+}
+
 #[test]
 fn two_globs_with_one_fixity_are_read_in_either_order() {
     for (first, second) in [("Four", "FourToo"), ("FourToo", "Four")] {
