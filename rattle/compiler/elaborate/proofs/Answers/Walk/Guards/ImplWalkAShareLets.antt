@@ -22,9 +22,9 @@ pub walk-guards-impl-Walk-a-share_lets-loop-patterns-preserved :
     walk-guards-impl-Walk-a-share_lets-loop-patterns-preserved-goal
 walk-guards-impl-Walk-a-share_lets-loop-patterns-preserved known =
     let (kept, each) = known.loop-patterns.invariant in
-    let split =
-      bridge.popped _ (sym known.in-Some.is ∙ known.pop.ensures.last) known.pop.ensures.rest in
-    let (front, last) = All-pop _ _ _ (some known.in-Some.field-0) split each in
     let shared = known.share_let.ensures.value in
     (first_of (grind bounds, grind (usual, bounds), grind (usual, common_steps)),
-      subst⁻¹ (λ tree. All (HasPattern tree) known.borrow-pop.new) shared.1.0 front)
+      (let split =
+         bridge.popped _ (sym known.in-Some.is ∙ known.pop.ensures.last) known.pop.ensures.rest in
+       subst⁻¹ (λ tree. All (HasPattern tree) known.borrow-pop.new) shared.1.0
+         (All-pop _ _ _ (some known.in-Some.field-0) split each).0))
