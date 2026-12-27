@@ -83,9 +83,21 @@ def run(directory):
         browser.evaluate("document.querySelector('#before').focus()")
         tab(browser)
         browser.wait(ACTIVE, "implicit", "native disclosure adds its own stop")
+        # The README asks for a tabindex on a box that scrolls.
+        for name, given, wanted in [("bare", "", "box"), ("marked", ' tabindex="-1"', "after")]:
+            page = directory / f"scroller-{name}.html"
+            page.write_text(f"""<!doctype html><button id="before">Before</button>
+                <div id="box"{given} style="height:20px;overflow:auto"><div style="height:200px">Notes</div></div>
+                <button id="after">After</button>""", encoding="utf-8")
+            browser.page("Page.navigate", {"url": page.as_uri()})
+            browser.wait("location.href", page.as_uri(), f"{name} scroller")
+            browser.wait("!!document.querySelector('#after')", True, f"{name} scroller")
+            browser.evaluate("document.querySelector('#before').focus()")
+            tab(browser)
+            browser.wait(ACTIVE, wanted, f"{name} scroller")
     finally:
         browser.close()
-    print("Tree grid: six snapshots and one native disclosure page, Tab in both directions, LTR and RTL, and accessibility roles checked")
+    print("Tree grid: six snapshots, one native disclosure page and two boxes that scroll, Tab in both directions, LTR and RTL, and accessibility roles checked")
 
 
 if __name__ == "__main__":

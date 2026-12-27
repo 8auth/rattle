@@ -75,7 +75,9 @@ are kept in its content and removed from the Tab sequence. Use a cell
 for a single keyboard target and put independently operated controls
 outside the grid. A cell containing `details` needs an authored
 `summary` child. The constructor returns `CellContent` with the row and
-column when the browser would generate its own disclosure control.
+column when the browser would generate its own disclosure control. Give a
+box in a cell that scrolls `tabindex="-1"`: Chrome makes it a Tab stop
+otherwise, and the grid can't see from a stylesheet that it scrolls.
 
 Tab enters the last used row, or the first row on a new grid. Up/Down and
 Home/End move among visible rows. Right opens a closed parent or enters
