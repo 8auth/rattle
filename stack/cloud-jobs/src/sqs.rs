@@ -123,7 +123,26 @@ impl Queue {
 
     /// Sends a job, to run after `delay` at the earliest, at most 15 minutes. Gives the queue's name for it. After
     /// `Error::Connection` it may be in the queue all the same, and sent again it is another job.
-    pub fn send<G, D>(&self, body: &str, delay: Duration, group: G, dedup: D) -> Result<String, Error>
+    pub fn send(&self, body: &str, delay: Duration) -> Result<String, Error> {
+        if body.is_empty() || body.len() > MAX_BODY {
+            return Err(Error::BadJob("a job has 1 byte to 1 MiB"));
+        }
+        if !body.chars().all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)) {
+            return Err(Error::BadJob("a job has a character that the queue refuses"));
+        }
+        if delay > MAX_DELAY {
+            return Err(Error::BadJob("a job waits for 15 minutes at most"));
+        }
+        let asked = self.ask(vec![field("MessageBody", text(body)), field("DelaySeconds", seconds(delay))]);
+        let answer = self.api.call("AmazonSQS.SendMessage", &asked)?;
+        answer.get("MessageId").and_then(|id| id.as_str()).map(str::to_string).ok_or(Error::Unreadable)
+    }
+
+    /// Sends a job to a first-in-first-out queue. `group` keeps the order of the jobs in it: a later one is not run
+    /// before an earlier one that has not finished. `dedup` is a key against duplicates: a second send with the same
+    /// key within the queue's 5-minute deduplication interval is the same job, not a new one. An empty key does not
+    /// deduplicate. A FIFO queue takes no per-message delay, so none is sent.
+    pub fn send_fifo<G, D>(&self, body: &str, group: G, dedup: D) -> Result<String, Error>
     where
         G: Into<String>,
         D: Into<String>,
@@ -136,10 +155,7 @@ impl Queue {
         if !body.chars().all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)) {
             return Err(Error::BadJob("a job has a character that the queue refuses"));
         }
-        if delay > MAX_DELAY {
-            return Err(Error::BadJob("a job waits for 15 minutes at most"));
-        }
-        let mut fields = vec![field("MessageBody", text(body)), field("DelaySeconds", seconds(delay))];
+        let mut fields = vec![field("MessageBody", text(body))];
         if !group.is_empty() {
             fields.push(field("MessageGroupId", text(&group)));
         }
@@ -149,24 +165,6 @@ impl Queue {
         let asked = self.ask(fields);
         let answer = self.api.call("AmazonSQS.SendMessage", &asked)?;
         answer.get("MessageId").and_then(|id| id.as_str()).map(str::to_string).ok_or(Error::Unreadable)
-    }
-
-    /// FIFO alias for `send`.
-    pub fn send_fifo<G, D>(&self, body: &str, delay: Duration, group: G, dedup: D) -> Result<String, Error>
-    where
-        G: Into<String>,
-        D: Into<String>,
-    {
-        self.send(body, delay, group, dedup)
-    }
-
-    /// FIFO alias for `send`.
-    pub fn send_grouped<G, D>(&self, body: &str, delay: Duration, group: G, dedup: D) -> Result<String, Error>
-    where
-        G: Into<String>,
-        D: Into<String>,
-    {
-        self.send(body, delay, group, dedup)
     }
 
     /// Waits for a job, 20 seconds at most, and hides it from others for the time of `hold`. The caller then has to
