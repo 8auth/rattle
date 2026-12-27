@@ -4877,7 +4877,7 @@ CONTROLS = [
       "the_search_list_has_every_module_and_item_with_its_place",
       "a_search_finds_names_the_best_match_first")),
     ("docs", "docs/src/run.rt",
-     "    match (flat.is_file(), nested.is_file()) {", "    match (flat.is_file(), nested.is_file() && !flat.is_file()) {",
+     "    match (there.next(), there.next()) {", "    match (there.next(), None::<&PathBuf>) {",
      "a_missing_module_file_stops_the_run_before_any_page"),
     ("docs", "docs/src/run.rt",
      "    if out_full.starts_with(&src) || out_full.starts_with(&src_absolute) {", "    if out_full == src || out_full == src_absolute {",
