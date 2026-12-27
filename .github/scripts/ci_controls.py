@@ -1285,6 +1285,9 @@ CONTROLS = [
      "    found = {posixpath.basename(f) for f in ERROR.findall(said)}\n"
      "    return sorted(f for f in found if not f.endswith(planted) and not planted.endswith(f))",
      "test_model_checks", "test_an_error_in_another_folder_with_the_same_name_is_seen"),
+    # A pull request assigned to a person counts as one of their open claims.
+    ("scripts/claim.py", 'if item.get("pull_request") is None:', 'if True:',
+     "test_claim", "test_open_claims_counts_only_open_claimed_issues_for_the_person"),
 ]
 
 
