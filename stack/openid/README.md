@@ -1,6 +1,6 @@
 # openid
 
-Sign in with any OpenID Connect provider, from the button to a checked ID token (OpenID Connect Core 1.0, the authorization code flow with PKCE), and with GitHub and Discord. Tracking: [#1408](https://github.com/openrattleorg/rattle/issues/1408). The checks are [`auth`](../auth/README.md)'s; this crate makes the requests over https with [`client`](../client/README.md), keeps what a sign-in needs until the person comes back, and ties it to their browser.
+Sign in with any OpenID Connect provider, from the button to a checked ID token (OpenID Connect Core 1.0, the authorization code flow with PKCE), and with GitHub and Discord. Issue: [#1408](https://github.com/openrattleorg/rattle/issues/1408). The checks are [`auth`](../auth/README.md)'s; this crate makes the requests over https with [`client`](../client/README.md), keeps what a sign-in needs until the person comes back, and ties it to their browser.
 
 ```rust
 let sign_in = openid::SignIn::connect(app, roots, now)?;  // once, at start: reads the provider's document and keys
@@ -81,7 +81,7 @@ impl Drop for SignIn {
 
 Handle `data-on-sign-in-done` on the root element and call `task.take()` once. Other apps can call `sign_in` on their own worker. Use `(person.id.issuer(), person.id.subject())` to identify the account. The app owns the tokens and chooses whether to store a refresh token in its platform credential store.
 
-With rustc on macOS or Linux, `sign_in` launches `/usr/bin/open` or `/usr/bin/gio` directly. A missing executable, handler or failed launch returns `Error::Browser`. These platforms also support `sign_in_with`. A Rattle program on Linux needs `sign_in_with` today because its standard library cannot launch a subprocess. Both entry points return `Error::Unsupported` on Windows.
+On macOS or Linux, `sign_in` launches `/usr/bin/open` or `/usr/bin/gio` directly. A missing executable, handler or failed launch returns `Error::Browser`. These platforms also support `sign_in_with`. A program needs `sign_in_with` today, because Rattle's standard library cannot launch a subprocess yet. Both entry points return `Error::Unsupported` on Windows.
 
 An app using `sign_in_with` can ask its UI to display the checked HTTPS link for the person to open in their system browser. The opener returns promptly with `true` when it has handed off the address. Return `false` to report a launch failure.
 
