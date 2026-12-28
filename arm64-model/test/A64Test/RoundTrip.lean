@@ -79,4 +79,7 @@ theorem fnmaddDoubleRoundTrip : decode (encode (.fnmadd true 1 2 3 31)) =
 theorem fnmaddSingleRoundTrip : decode (encode (.fnmadd false 31 30 29 4)) =
     some (.fnmadd false 31 30 29 4) := by decide
 
+theorem fcmpeRoundTrip : decode (encode (.fcmpe true 1 2)) = some (.fcmpe true 1 2) := by decide
+theorem fcselRoundTrip : decode (encode (.fcsel true 1 2 3 0)) = some (.fcsel true 1 2 3 0) := by decide
+
 end A64Test

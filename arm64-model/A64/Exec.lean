@@ -380,6 +380,12 @@ def exec (s : State) (i : Instr) : State :=
   | .fcmp double rn rm =>
     let read := readFloat s (widthOf double)
     { nextPc s with flags := compareFlags (format double) (read rn) (read rm) }
+  | .fcmpe double rn rm =>
+    let read := readFloat s (widthOf double)
+    { nextPc s with flags := compareFlags (format double) (read rn) (read rm) }
+  | .fcsel double rd rn rm cond =>
+    writeFloat (nextPc s) rd (if condHolds s.flags cond
+      then readFloat s (widthOf double) rn else readFloat s (widthOf double) rm)
   | .fcvt double rd rn => float1 s (!double) rd rn (·.convert (format double))
   | .fmovTo double rd rn => writeFloat (nextPc s) rd ((readReg s rn).toNat % (1 <<< widthOf double))
   | .fmovFrom double rd rn => writeReg (nextPc s) rd (BitVec.ofNat 64 (readFloat s (widthOf double) rn))

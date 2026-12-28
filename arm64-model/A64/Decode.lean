@@ -161,6 +161,9 @@ def decodeFloat (x : Nat) : Option Instr :=
   else if x &&& 0xFFA08000 == 0x1F008000 then some (.fmsub double rd rn rm (register x 10))
   else if x &&& 0xFFA08000 == 0x1F200000 then some (.fnmadd double rd rn rm (register x 10))
   else if x &&& 0xFFA0FC1F == 0x1E202000 then some (.fcmp double rn rm)
+  else if x &&& 0xFFA0FC1F == 0x1E202010 then some (.fcmpe double rn rm)
+  else if x &&& 0xFFA00C00 == 0x1E200C00 then
+    some (.fcsel (x.testBit 22) (register x 0) (register x 5) (register x 16) (Fin.ofNat 16 (field x 15 12)))
   else none
 
 /-- Loads and stores of one register with their width in [31:30]. The 64-bit forms with an unsigned
