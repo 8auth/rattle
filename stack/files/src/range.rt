@@ -47,6 +47,8 @@ pub fn select(value: &str, len: u64) -> Selection {
     let specs: Vec<&str> = set.split(',').map(|s| s.trim_matches(is_blank)).filter(|s| !s.is_empty()).collect();
     let mut parsed = Vec::new();
     for spec in &specs {
+        // Two Range lines joined by field() become "bytes=0-1, bytes=5-6".
+        let spec = spec.strip_prefix("bytes=").or_else(|| spec.strip_prefix("BYTES=")).unwrap_or(spec);
         let Some(spec) = Spec::parse(spec) else { return Selection::Whole };
         parsed.push(spec);
     }

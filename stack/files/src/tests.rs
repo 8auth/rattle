@@ -501,7 +501,7 @@ fn several_ranges_are_answered_as_multipart_and_bad_ones_as_whole_file() {
     let joined = planned("GET", &[("Range", "bytes=0-5,4-8")]);
     assert_eq!((joined.status, joined.body), (206, Some((0, 9))));
     assert_eq!(joined.parts, Vec::<(u64, u64)>::new());
-    assert_eq!(field(&joined, "Content-Range"), Some("bytes 0-5/10000"));
+    assert_eq!(field(&joined, "Content-Range"), Some("bytes 0-8/10000"));
 
     // One out of range is ignored when others are satisfiable.
     let one_bad = planned("GET", &[("Range", "bytes=10000-,0-1,5-6")]);
