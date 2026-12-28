@@ -174,6 +174,8 @@ impl Pool {
                     let Some(entry) = state.idle.pop_back() else { continue };
                     if now >= deadline {
                         state.idle.push_back(entry);
+                        drop(state);
+                        shared.free.notify_one();
                         return Err(PoolError::Timeout { waited: now.saturating_duration_since(start), max_size: shared.pool.max_size });
                     }
                     if entry.conn.has_pending() || !entry.conn.is_reusable() || reuse::on_idle(&shared.pool, entry.born, entry.since, now).is_some() {
@@ -184,6 +186,8 @@ impl Pool {
                 }
                 Next::Create => {
                     if now >= deadline {
+                        drop(state);
+                        shared.free.notify_one();
                         return Err(PoolError::Timeout { waited: now.saturating_duration_since(start), max_size: shared.pool.max_size });
                     }
                     state.open += 1;

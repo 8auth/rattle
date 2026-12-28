@@ -162,7 +162,7 @@ Looking up a host name has no deadline (`std` cannot bound it); an address needs
 
 ## Not here yet
 
-A client certificate for TLS, the system's root store, addresses written as `redis://` or `rediss://` (the host, the port and TLS are set one by one), the other start-up options of `HELLO` (such as `SETNAME`), push message delivery to a callback on a `Connection` (a push message is read and dropped while the client waits for a reply; it is never taken for the reply), subscribing to patterns (`PSUBSCRIBE`) and to shard channels (`SSUBSCRIBE`), whose messages a `Subscriber` refuses as a protocol error, other commands on a RESP3 connection while it is subscribed, subscribing again by itself after a lost connection, connection pooling (see `postgres` for a pool) and connecting again by itself.
+A client certificate for TLS, the system's root store, addresses written as `redis://` or `rediss://` (the host, the port and TLS are set one by one), the other start-up options of `HELLO` (such as `SETNAME`), push message delivery to a callback on a `Connection` (a push message is read and dropped while the client waits for a reply; it is never taken for the reply), subscribing to patterns (`PSUBSCRIBE`) and to shard channels (`SSUBSCRIBE`), whose messages a `Subscriber` refuses as a protocol error, other commands on a RESP3 connection while it is subscribed, subscribing again by itself after a lost connection, connection pooling (`Pool` keeps signed-in connections for reuse) and connecting again by itself.
 
 ```sh
 stack/test.sh redis
