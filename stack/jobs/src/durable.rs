@@ -478,9 +478,11 @@ fn no_follow_flag() -> i32 {
 /// (via `fstat` and `fchmod`, never a symlink's mode) so compaction never
 /// widens access or loses bits to `umask`. Group bits are only applied when
 /// the target file's group matches the journal's group; mismatched fresh files
-/// omit group bits, and mismatched reused files are accepted only when private
-/// (no group/other bits set) so a queue can retry its own retained scratch file
-/// without risking exposure or truncating an unrelated file before refusing it.
+/// omit group bits, and mismatched reused files are accepted only when they
+/// carry no group bits and no other bits beyond the journal's own other bits
+/// so a queue can retry its own retained scratch file (including for a `0644`
+/// journal whose scratch was created as `0604`) without risking exposure or
+/// truncating an unrelated file before refusing it.
 /// If opening a leftover file for write fails with `PermissionDenied` on Unix
 /// (e.g. mode `0400`), a no-follow read-only handle verifies it is a safe
 /// single-link regular file (`nlink() == 1`), adds owner-write (`0o200`) only,
@@ -490,6 +492,14 @@ fn no_follow_flag() -> i32 {
 /// reflect the ACL mask rather than the owning group's grant; pure `std`
 /// metadata cannot inspect extended ACL entries, so callers relying on POSIX
 /// ACLs should keep the queue directory restricted to authorized principals.
+/// Returns whether a reused scratch file with `existing_mode` is safe when its
+/// group differs from the journal's group: no group bits may be set, and no
+/// `other` bits beyond those already on the journal (`source_mode`).
+#[cfg(unix)]
+pub(crate) fn mismatched_mode_allowed(existing_mode: u32, source_mode: u32) -> bool {
+    (existing_mode & 0o077 & !(source_mode & 0o007)) == 0
+}
+
 fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
@@ -546,7 +556,7 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
                         ));
                     }
                     let existing_mode = ro_meta.permissions().mode() & 0o777;
-                    if source_mode & 0o070 != 0 && ro_meta.gid() != source_gid && (existing_mode & 0o077) != 0 {
+                    if source_mode & 0o070 != 0 && ro_meta.gid() != source_gid && !mismatched_mode_allowed(existing_mode, source_mode) {
                         return Err(std::io::Error::new(
                             std::io::ErrorKind::PermissionDenied,
                             "compact file group does not match journal",
@@ -577,7 +587,7 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
         let existing_mode = file_meta.permissions().mode() & 0o777;
         let mut mode = source_mode;
         if source_mode & 0o070 != 0 && file_meta.gid() != source_gid {
-            if reused && (existing_mode & 0o077) != 0 {
+            if reused && !mismatched_mode_allowed(existing_mode, source_mode) {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     "compact file group does not match journal",

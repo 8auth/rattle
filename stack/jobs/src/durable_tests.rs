@@ -692,3 +692,31 @@ fn compaction_refuses_hard_linked_read_only_scratch() {
     assert_eq!(std::fs::read(&other).unwrap(), b"do-not-overwrite");
     assert_eq!(std::fs::symlink_metadata(&other).unwrap().permissions().mode() & 0o777, 0o400);
 }
+
+#[cfg(unix)]
+#[test]
+fn compaction_allows_mismatched_group_other_bits_matching_journal() {
+    use crate::durable::mismatched_mode_allowed;
+    use std::os::unix::fs::PermissionsExt;
+    // A 0644 journal creates scratch as 0604 when groups differ; retries must accept 0604/0404
+    // while still refusing group bits or extra `other` bits.
+    assert!(mismatched_mode_allowed(0o604, 0o644));
+    assert!(mismatched_mode_allowed(0o404, 0o644));
+    assert!(!mismatched_mode_allowed(0o644, 0o644));
+    assert!(!mismatched_mode_allowed(0o606, 0o644));
+    assert!(!mismatched_mode_allowed(0o604, 0o660));
+    assert!(mismatched_mode_allowed(0o600, 0o660));
+    // Also exercise reusing an empty 0604 leftover for a 0644 journal end-to-end.
+    let dir = tempdir("compact-0644-reuse");
+    let path = dir.join("queue.log");
+    let mut q = Durable::open(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    q.enqueue("a", b"keep", 1).unwrap();
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".compact");
+    let tmp = PathBuf::from(name);
+    std::fs::write(&tmp, b"").unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o604)).unwrap();
+    q.compact().unwrap();
+    assert_eq!(q.pending(), 1);
+}
