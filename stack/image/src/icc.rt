@@ -64,15 +64,23 @@ const TO_SRGB: [[f64; 3]; 3] = [
 /// `Invalid` if it is damaged. Convert before `resize`, which takes the
 /// numbers for sRGB's.
 pub fn to_srgb(image: &Image) -> Result<Image, Error> {
-    let profile = image.icc.as_deref().map(read).transpose()?;
-    let mut pixels = image.pixels.clone();
+    let profile = image.icc().map(read).transpose()?;
+    let mut pixels = image.pixels().to_vec();
     if let Some((curves, matrix)) = profile {
+        if image.depth() != 8 {
+            return Err(Error::Unsupported("16-bit colour conversion"));
+        }
         let encoder = Encoder::new();
         if !is_srgb(&curves, &matrix, &encoder) {
             convert(&mut pixels, &curves, &matrix, &encoder);
         }
     }
-    Ok(Image { width: image.width, height: image.height, pixels, icc: None })
+    let out = if image.depth() == 16 {
+        Image::new_u16(image.width(), image.height(), pixels)
+    } else {
+        Image::new(image.width(), image.height(), pixels)
+    };
+    Ok(out.ok_or(Error::TooLarge)?.with_icc(None))
 }
 
 /// The light, 0 to 1, of each 8-bit value of a channel.
