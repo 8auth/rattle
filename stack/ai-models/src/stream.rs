@@ -6,6 +6,7 @@
 //! (`chat.rs`).
 
 use crate::chat::{self, Stop, Usage};
+use crate::tools::{Pieces, ToolCall};
 use crate::Error;
 use json::Value;
 use rpc::sse::Parser;
@@ -22,9 +23,14 @@ pub struct Stream {
     parser: Parser,
     /// Pieces that were read and not given yet.
     ready: VecDeque<String>,
+    /// The calls as far as they came, and all of them once it has ended.
+    pieces: Pieces,
+    calls: Vec<ToolCall>,
     deadline: Instant,
     /// Bytes that may still come.
     left: usize,
+    /// The most tokens that the model may write.
+    limit: Option<u64>,
     stop: Option<Stop>,
     usage: Option<Usage>,
     /// What to give after `ready`.
@@ -33,13 +39,16 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub(crate) fn new(body: client::Body, deadline: Instant, most: usize) -> Stream {
+    pub(crate) fn new(body: client::Body, deadline: Instant, most: usize, limit: Option<u64>) -> Stream {
         Stream {
             body,
             parser: Parser::new(),
             ready: VecDeque::new(),
+            pieces: Pieces::default(),
+            calls: Vec::new(),
             deadline,
             left: most,
+            limit,
             stop: None,
             usage: None,
             failed: None,
@@ -50,6 +59,13 @@ impl Stream {
     /// Why the model stopped; known once the stream has ended.
     pub fn stop(&self) -> Option<&Stop> {
         self.stop.as_ref()
+    }
+
+    /// What the model asks the program to call; known once the stream has
+    /// ended, and empty when it failed or the model was not finished. That is
+    /// only sure when `Chat::max_tokens` is set and the service sends `usage`.
+    pub fn calls(&self) -> &[ToolCall] {
+        &self.calls
     }
 
     /// What the service counted. Many send it only when `Chat::extra` asks
@@ -103,6 +119,7 @@ impl Stream {
             if !text.is_empty() {
                 self.ready.push_back(text.to_string());
             }
+            self.pieces.take(delta)?;
         }
         self.stop = chat::stop(choice).or(self.stop.take());
         Ok(())
@@ -111,6 +128,10 @@ impl Stream {
     fn end(&mut self) -> Result<(), Error> {
         if self.stop.is_none() {
             return Err(Error::Cut);
+        }
+        self.stop = self.stop.take().map(|stop| stop.checked(self.usage, self.limit));
+        if let Some(stop) = &self.stop {
+            self.calls = std::mem::take(&mut self.pieces).finish(stop)?;
         }
         self.ended = true;
         Ok(())

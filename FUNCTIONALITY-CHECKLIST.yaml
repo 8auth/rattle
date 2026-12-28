@@ -4296,11 +4296,11 @@ rows:
     rust: "the cloud SDKs"
     openrattle: "Yes"
     origin: fork
-    evidence: [stack/ai-models/src/lib.rs, stack/ai-models/src/stream.rs, stack/ai-models/README.md]
+    evidence: [stack/ai-models/src/lib.rs, stack/ai-models/src/stream.rs, stack/ai-models/src/tools.rt, stack/ai-models/README.md]
     test_file: stack/ai-models/src/tests.rs
     test_name: a_recorded_answer_is_read_whole_and_streamed
     issue: 1431
-    reason: "The chat completions API, whole or streamed, tested against answers recorded from vLLM; no answer of a hosted service has been read yet."
+    reason: "The chat completions API, whole or streamed, with tool calls, tested against answers recorded from vLLM; no answer of a hosted service has been read yet."
     achieved_at: 2026-12-23
   - id: infra-spanner
     area: cloud

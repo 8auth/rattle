@@ -4,18 +4,19 @@
 //! Owns: `Client`, which sends a conversation to the "chat completions" API
 //! that many services and model servers share, and reads the answer whole
 //! (`Client::chat`) or as it is written (`Client::stream`); and `Error`.
-//! `chat` holds what is said and what comes back, `stream` an answer in
-//! pieces. HTTP is `client`'s, JSON is `json`'s, and events are read by
-//! `rpc::sse`.
+//! `chat` holds what is said and what comes back, `tools` the functions that
+//! a model may ask for and its calls of them, `stream` an answer in pieces.
+//! HTTP is `client`'s, JSON is `json`'s, and events are read by `rpc::sse`.
 //!
 //! The properties it keeps, tested in `tests.rs` against answers recorded
 //! from vLLM: an answer that was cut off is an error, whole or streamed,
 //! never a short answer, and one that reached its token limit says so
-//! (`Stop::Length`); a service that asks to slow down is `Error::Busy`, apart
-//! from every other refusal, with the wait it asked for; a time limit and a
-//! size limit hold for both ways to read; a key is never sent in clear text
-//! to another machine unless the caller allows it, and never appears in
-//! `Debug` output.
+//! (`Stop::Length`); tool calls are given only when the model was finished,
+//! and nothing is called by itself; a service that asks to slow down is
+//! `Error::Busy`, apart from every other refusal, with the wait it asked for;
+//! a time limit and a size limit hold for both ways to read; a key is never
+//! sent in clear text to another machine unless the caller allows it, and
+//! never appears in `Debug` output.
 //!
 //! Nothing is sent again by itself: when to retry is for the caller to say.
 //!
@@ -24,9 +25,11 @@
 
 pub mod chat;
 pub mod stream;
+pub mod tools;
 
 pub use chat::{Answer, Chat, Message, Role, Stop, Usage};
 pub use stream::Stream;
+pub use tools::{Tool, ToolCall};
 
 use client::request::Request;
 use client::url::Url;
@@ -175,7 +178,7 @@ impl Client {
         if !(200..300).contains(&response.status) {
             return Err(refusal(response.status, response.header("retry-after"), &response.body));
         }
-        Answer::read(&response.body)
+        Ok(Answer::read(&response.body)?.within(chat.limit()))
     }
 
     /// Sends the conversation and gives the text of the answer in pieces, as
@@ -197,7 +200,7 @@ impl Client {
             return Err(Error::Malformed("not a stream of events"));
         }
         let deadline = start.checked_add(self.longest_stream).ok_or(Error::BadRequest("the time for a stream is too long"))?;
-        Ok(Stream::new(opened.body, deadline, self.options.max_body))
+        Ok(Stream::new(opened.body, deadline, self.options.max_body, chat.limit()))
     }
 
     fn request(&self, chat: &Chat, stream: bool) -> Result<Request, Error> {
