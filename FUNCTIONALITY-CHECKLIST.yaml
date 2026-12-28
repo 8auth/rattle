@@ -1686,11 +1686,14 @@ rows:
     area: backend
     feature: "Graceful shutdown on SIGTERM: finish open requests, then stop"
     rust: "axum with_graceful_shutdown"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/server/src/signals.rt, stack/server/src/lib.rs, stack/server/README.md, stack/cloud/smoke.sh]
+    test_file: stack/server/src/tests/signals.rt
+    test_name: a_signal_finishes_the_request_in_flight_and_then_serve_returns
     issue: 279
-    reason: "A program can stop the server cleanly (Stopper in stack/server/src/lib.rs); nothing catches SIGTERM yet, which needs unsafe or a crate."
-    done_steps: [a program can stop the server cleanly]
-    open_steps: [SIGTERM starts it]
+    reason: "The test gets its signals from a channel, since Rattle's std can't send one; stack/cloud/smoke.sh sends a real SIGTERM to the notes container. Linux only: Windows has no SIGTERM."
+    achieved_at: 2026-12-27
   - id: http-client
     area: backend
     feature: "An HTTP client"
@@ -2101,10 +2104,10 @@ rows:
     feature: "Editions 2015, 2018 and 2021 for .rs files"
     rust: "edition in Cargo.toml, rustc --edition"
     openrattle: "No"
-    evidence: [rattle/tests/dialect/README.md, rattle/tests/dialect/late_temporaries/BUILD.bazel, rattle/tests/dialect/edition_2018/BUILD.bazel, rattle/tests/dialect/edition_2021/BUILD.bazel, rattle/tests/dialect/expr_2021/BUILD.bazel, rattle/tests/dialect/older_panics/BUILD.bazel, rattle/tests/dialect/older_c_strings/BUILD.bazel, rattle/tests/dialect/older_paths/BUILD.bazel, rattle/tests/dialect/older_fragments/BUILD.bazel, rattle/tests/dialect/older_captures/BUILD.bazel, rattle/tests/dialect/older_never/BUILD.bazel]
+    evidence: [rattle/tests/dialect/README.md, rattle/tests/dialect/expr_2021/BUILD.bazel]
     issue: 1500
     reason: "Refused: `use *` for the whole root in 2015, and syntax that only 2015 has, such as `async` as a name; a difference that rattle/tests/dialect/README.md (Older editions) doesn't list follows 2024."
-    done_steps: [the drop order of temporaries, what a closure captures, into_iter on arrays and boxed slices, the traits of the prelude, the type after a panic, panic! with one argument, C strings in macros and the paths of 2015, each with a test program]
+    done_steps: [the drop order of temporaries, what a closure captures, into_iter on arrays and boxed slices, the traits of the prelude, the type after a panic, panic! with one argument, C strings in macros and the paths of 2015]
     open_steps: [use * for the root in 2015, names of 2015 that are keywords since]
   - id: lang-type-aliases
     area: language
@@ -2466,7 +2469,7 @@ rows:
     feature: "Panics that unwind and run destructors"
     rust: "panic=unwind, catch_unwind"
     openrattle: "Others"
-    reason: "Upstream design in rattle/docs/REFERENCE.md: a panic aborts and nothing unwinds, so proofs never need an unwind path. catch_unwind exists but cannot catch a panic."
+    reason: "By default a panic aborts and nothing unwinds, so proofs never need an unwind path, and catch_unwind can't catch a panic. A program built with --unproved --panic unwind runs its destructors, and catch_unwind, join and a poisoned lock work as in Rust (rfcs/2080-unwinding.md). One difference stays: a panic that leaves a destructor always ends that program, and Rust unwinds unless another panic runs the destructor."
   - id: compiler-warnings
     area: compiler
     feature: "Warnings and lint levels"
@@ -2587,7 +2590,7 @@ rows:
     issue: 1152
     origin: fork
     achieved_at: 2026-12-23
-    evidence: [rattle/library/std/src/env/changes.rt, rattle/tests/library/process/changed_variables.rs]
+    evidence: [rattle/library/std/src/env/changes.rt, rattle/tests/library/process/changed_variables.rt]
     test_file: rattle/tests/ffi/doubled_variables/src/main.rt
     test_name: "fn are_listed"
   - id: lib-ffi-strings
@@ -2833,7 +2836,7 @@ rows:
     rust: "std::os::unix::net"
     openrattle: "Yes"
     origin: upstream
-    evidence: [rattle/library/std/src/os/unix/net.rt, rattle/tests/library/net/unix_sockets.rs, .github/workflows/rattle-programs.yml]
+    evidence: [rattle/library/std/src/os/unix/net.rt, rattle/tests/library/net/unix_sockets.rt, .github/workflows/rattle-programs.yml]
     achieved_at: 2026-12-23
   - id: lib-fs-directories-metadata
     area: library
