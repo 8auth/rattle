@@ -1686,11 +1686,14 @@ rows:
     area: backend
     feature: "Graceful shutdown on SIGTERM: finish open requests, then stop"
     rust: "axum with_graceful_shutdown"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/server/src/signals.rt, stack/server/src/lib.rs, stack/server/README.md, stack/cloud/smoke.sh]
+    test_file: stack/server/src/tests/signals.rt
+    test_name: a_signal_finishes_the_request_in_flight_and_then_serve_returns
     issue: 279
-    reason: "A program can stop the server cleanly (Stopper in stack/server/src/lib.rs); nothing catches SIGTERM yet, which needs unsafe or a crate."
-    done_steps: [a program can stop the server cleanly]
-    open_steps: [SIGTERM starts it]
+    reason: "The test gets its signals from a channel, since Rattle's std can't send one; stack/cloud/smoke.sh sends a real SIGTERM to the notes container. Linux only: Windows has no SIGTERM."
+    achieved_at: 2026-12-27
   - id: http-client
     area: backend
     feature: "An HTTP client"
@@ -2466,7 +2469,7 @@ rows:
     feature: "Panics that unwind and run destructors"
     rust: "panic=unwind, catch_unwind"
     openrattle: "Others"
-    reason: "Upstream design in rattle/docs/REFERENCE.md: a panic aborts and nothing unwinds, so proofs never need an unwind path. catch_unwind exists but cannot catch a panic."
+    reason: "By default a panic aborts and nothing unwinds, so proofs never need an unwind path, and catch_unwind can't catch a panic. A program built with --unproved --panic unwind runs its destructors, and catch_unwind, join and a poisoned lock work as in Rust (rfcs/2080-unwinding.md). One difference stays: a panic that leaves a destructor always ends that program, and Rust unwinds unless another panic runs the destructor."
   - id: compiler-warnings
     area: compiler
     feature: "Warnings and lint levels"
