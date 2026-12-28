@@ -27,7 +27,7 @@ theorem addsHighIsNone : decode 0xB1400420 = none := by decide -- adds x0, x1, #
 theorem ornLsrIsNone : decode 0xAA620C20 = none := by decide -- orn x0, x1, x2, lsr #3
 theorem mul32IsNone : decode 0x1B027C20 = none := by decide -- mul w0, w1, w2
 theorem ubfx32IsNone : decode 0x53001C20 = none := by decide -- uxtb w0, w1
-theorem ldrswIsNone : decode 0xB9800020 = none := by decide -- ldrsw x0, [x1]
+theorem ldrswWIsNone : decode 0xB9C00020 = none := by decide -- ldrsw w0, [x1] (reserved)
 theorem ldrPostIsNone : decode 0xF8408420 = none := by decide -- ldr x0, [x1], #8
 theorem ldrOffsetIsNone : decode 0xF8626820 = none := by decide -- ldr x0, [x1, x2]
 theorem ldrDoubleIsNone : decode 0xFD400020 = none := by decide -- ldr d0, [x1]

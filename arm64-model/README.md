@@ -19,6 +19,8 @@ has no dependencies beyond Lean core. Tracking issue:
 - `CSEL`/`CSINC` (so `CSET`)
 - `LDR`/`STR` of 8, 16, 32 and 64 bits, unsigned offset scaled by the width,
   and `LDUR`/`STUR` of the same widths; the narrow loads fill with zeros
+- `LDRSB`, `LDRSH` and `LDRSW`, unsigned offset scaled by the width, signed
+  loads that extend the sign (to 32 or 64 bits)
 - `LDAR`/`STLR`, and `SWPAL`, `CASAL`, `LDADDAL`, `LDCLRAL`, `LDEORAL`,
   `LDSETAL` and signed and unsigned `LDMAXAL`/`LDMINAL`, of every width, as one
   thread sees them
@@ -81,7 +83,7 @@ yield zero and writes are discarded. An SP that is not 16-byte aligned is
 not checked; hardware faults on a load or store through one.
 
 Out of scope: other 32-bit variants, shifted-register forms beyond LSL,
-other loads and stores (`LDNP`/`STNP`, sign-extending loads, register
+other loads and stores (`LDNP`/`STNP`, register
 offsets, pre- and post-index `LDR`/`STR`), exclusive loads and stores and
 `CLREX` (the state has no monitor), other orderings of the atomic forms, the
 rest of the system instructions, floating point in half precision and on

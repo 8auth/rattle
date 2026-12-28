@@ -167,15 +167,17 @@ def logical_immediate(base, flags):
     return make
 
 
-def one(base, sizes):
+def one(base, sizes, random_bit22=False):
     def make(c):
         size = c.r.choice(sizes)
         imm = c.r.choice([0, 1, 31, 0x7FF, 0x800, 0xFFF, c.r.getrandbits(12)])
         rn = c.base(imm << size, 1 << size)
         rt = c.reg()
-        return base | size << 30 | imm << 10 | rn << 5 | rt
+        word = base | size << 30 | imm << 10 | rn << 5 | rt
+        if random_bit22 and c.r.randrange(2):
+            word |= 1 << 22
+        return word
     return make
-
 
 def unscaled(base):
     def make(c):
@@ -447,6 +449,9 @@ FORMS = {
     "csinc": select(0x9A800400),
     "ldrPart": one(0x39400000, [0, 1, 2]),
     "strPart": one(0x39000000, [0, 1, 2]),
+    "ldrsb": one(0x39800000, [0], random_bit22=True),
+    "ldrsh": one(0x39800000, [1], random_bit22=True),
+    "ldrsw": one(0x39800000, [2]),
     "ldur": unscaled(0x38400000),
     "stur": unscaled(0x38000000),
     "ldar": ordered(0x08DFFC00),

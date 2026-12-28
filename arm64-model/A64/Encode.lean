@@ -136,6 +136,12 @@ def encode (i : Instr) : BitVec 32 :=
   | .csinc rd rn rm cond => regForm 0x9A800400 rd rn rm (cond.val <<< 2)
   | .ldrPart size rt rn imm => sizedForm 0x39400000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
   | .strPart size rt rn imm => sizedForm 0x39000000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrsb wide rt rn imm =>
+    sizedForm (if wide then 0x39800000 else 0x39C00000) 0 rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrsh wide rt rn imm =>
+    sizedForm (if wide then 0x39800000 else 0x39C00000) 1 rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrsw rt rn imm =>
+    sizedForm 0x39800000 2 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldur size rt rn imm => sizedForm 0x38400000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .stur size rt rn imm => sizedForm 0x38000000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .ldar size rt rn => sizedForm 0x08DFFC00 size.val rt rn 0
