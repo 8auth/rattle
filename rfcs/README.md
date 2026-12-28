@@ -46,4 +46,5 @@ An RFC may be written by a person, an agent, or both. The rules in [CONTRIBUTING
 | [1309](1309-overflow-diagnostic.md) | A shared overflow diagnostic | Accepted |
 | [1542](1542-orm.md) | An ORM for the stack | Accepted |
 | [1604](1604-process-spawn.md) | How a program starts another one | Accepted |
+| [2045](2045-explained-clauses.md) | Explain named clauses in doc comments | Accepted |
 | [2080](2080-unwinding.md) | Unwinding in programs built without a proof | Accepted |
