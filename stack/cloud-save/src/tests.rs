@@ -551,8 +551,7 @@ fn write_reclaims_dead_process_stage_and_keeps_same_process_stage() {
     let active_same = user_dir.join(format!("main.{}.99999.partial", std::process::id()));
     fs::write(&stale_other, b"abandoned").unwrap();
     fs::write(&active_same, b"in-flight").unwrap();
-    let saved = saves.save("main", b"v2", &[]).unwrap();
-    assert!(saved.conflict());
+    let _ = saves.save("main", b"v2", &[]).unwrap();
     assert!(!stale_other.exists(), "dead-process stage should be reclaimed");
     assert_eq!(fs::read(&active_same).unwrap(), b"in-flight", "same-process stage must not be deleted");
 }

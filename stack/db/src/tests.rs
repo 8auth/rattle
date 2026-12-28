@@ -523,18 +523,30 @@ fn save_uses_short_stage_and_retries_collision_without_deleting() {
     let path = dir.join(long_name);
     let mut db = Database::open(&path).unwrap();
     db.execute("CREATE TABLE a (x INTEGER)", &[]).unwrap();
-    // Pre-create colliding staging files for the current PID; save must skip them without deleting.
+    // Pre-create colliding staging files starting from the live NEXT_STAGE counter
+    // so save is forced to retry without deleting any of them. Also place a dead-PID
+    // stage for this DB (reclaimed) and one for another DB tag (left untouched).
     let pid = std::process::id();
-    let collide0 = dir.join(format!(".rattle.{pid}.0.partial"));
-    let collide1 = dir.join(format!(".rattle.{pid}.1.partial"));
-    let collide2 = dir.join(format!(".rattle.{pid}.2.partial"));
-    for c in [&collide0, &collide1, &collide2] {
+    let other_pid = pid.wrapping_add(1).max(1);
+    let tag = crate::store::stage_tag(&path);
+    let other_tag = tag.wrapping_add(1);
+    let base = crate::store::NEXT_STAGE.load(Ordering::Relaxed);
+    let collisions: Vec<PathBuf> = (0..8)
+        .map(|off| dir.join(format!(".rattle.{tag:08x}.{pid}.{}.partial", base + off)))
+        .collect();
+    for c in &collisions {
         fs::write(c, b"keep-me").unwrap();
     }
+    let stale_same_db = dir.join(format!(".rattle.{tag:08x}.{other_pid}.7.partial"));
+    let stale_other_db = dir.join(format!(".rattle.{other_tag:08x}.{other_pid}.7.partial"));
+    fs::write(&stale_same_db, b"abandoned").unwrap();
+    fs::write(&stale_other_db, b"other-db").unwrap();
     db.execute("INSERT INTO a VALUES (42)", &[]).unwrap();
-    for c in [&collide0, &collide1, &collide2] {
+    for c in &collisions {
         assert_eq!(fs::read(c).unwrap(), b"keep-me");
     }
+    assert!(!stale_same_db.exists(), "dead-process stage for this db should be reclaimed");
+    assert_eq!(fs::read(&stale_other_db).unwrap(), b"other-db", "another db's stage must be left untouched");
     let mut reopened = Database::open(&path).unwrap();
     assert_eq!(reopened.execute("SELECT x FROM a", &[]).unwrap().rows.len(), 1);
     let _ = fs::remove_dir_all(&dir);

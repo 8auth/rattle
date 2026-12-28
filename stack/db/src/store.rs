@@ -18,7 +18,19 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
+pub(crate) static NEXT_STAGE: AtomicU64 = AtomicU64::new(0);
+
+/// Short stable tag scoping staging files to one database file name so
+/// crash-leftover cleanup never touches another database in the same folder.
+pub(crate) fn stage_tag(path: &Path) -> u32 {
+    let mut hash = 2_166_136_261u32;
+    let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    for b in name.as_bytes() {
+        hash ^= *b as u32;
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    hash
+}
 
 use crate::engine::{self, Output, Tables};
 use crate::file;
@@ -118,15 +130,44 @@ impl Database {
                 Err(e) => return Err(shown(e)),
             }
         }
-        // Stage into a short unique sibling file so long database basenames stay
-        // under NAME_MAX and concurrent handles never unlink or rename each other's write.
+        // Stage into a short unique sibling file scoped to this database name so
+        // long database basenames stay under NAME_MAX, concurrent handles never
+        // unlink or rename each other's write, and crashed earlier processes'
+        // leftovers can be reclaimed without touching another database's stages.
         const MAX_TRIES: usize = 64;
         let folder = self.path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let me = std::process::id();
+        let tag = stage_tag(&self.path);
+        let prefix = format!(".rattle.{tag:08x}.");
+        if let Ok(entries) = fs::read_dir(folder) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(text) = name.to_str() else { continue };
+                let Some(rest) = text.strip_prefix(&prefix).and_then(|s| s.strip_suffix(".partial")) else { continue };
+                let Some((pid_text, seq_text)) = rest.split_once('.') else { continue };
+                let (Ok(old_pid), Ok(_seq)) = (pid_text.parse::<u32>(), seq_text.parse::<u64>()) else { continue };
+                if old_pid == me {
+                    continue;
+                }
+                let stale = entry.path();
+                if stale.file_name() == self.path.file_name() {
+                    continue;
+                }
+                if let Ok(meta) = fs::symlink_metadata(&stale) {
+                    if meta.file_type().is_file() {
+                        let _ = fs::remove_file(&stale);
+                    }
+                }
+            }
+        }
         let (stage, mut out) = {
             let mut last = None;
             let mut opened = None;
             for _ in 0..MAX_TRIES {
-                let candidate = folder.join(format!(".rattle.{}.{}.partial", std::process::id(), NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
+                let candidate = folder.join(format!("{prefix}{me}.{}.partial", NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
+                if candidate.file_name() == self.path.file_name() {
+                    continue;
+                }
                 // `create_new` refuses to follow or overwrite a pre-existing symlink or file raced into place.
                 match OpenOptions::new().write(true).create_new(true).open(&candidate) {
                     Ok(file) => {

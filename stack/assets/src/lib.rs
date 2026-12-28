@@ -582,6 +582,9 @@ fn put(path: &Path, bytes: &[u8]) -> Result<(), AssetError> {
         let mut opened = None;
         for _ in 0..MAX_TRIES {
             let candidate = parent.join(format!(".rattle.{}.{}.partial", std::process::id(), NEXT_STAGE.fetch_add(1, Ordering::Relaxed)));
+            if candidate.file_name() == path.file_name() {
+                continue;
+            }
             match fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
                 Ok(file) => {
                     opened = Some((candidate, file));
