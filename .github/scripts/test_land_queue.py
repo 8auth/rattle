@@ -199,6 +199,9 @@ class LandQueue(unittest.TestCase):
         self.assertIn("ci-ok", queue.waits_for_ci([check("tests")]))
         self.assertIn("ci-ok", queue.waits_for_ci([check("ci-ok", app=1)]))  # another app's word counts for nothing
 
+    def test_a_landing_failure_is_left_to_the_path_check(self):
+        self.assertIsNone(queue.waits_for_ci([check("ci-ok"), check(queue.red_runs.LANDING, "failure")]))
+
     def test_a_check_that_neither_passed_nor_failed_by_name_is_red(self):
         for conclusion in ("startup_failure", "action_required", "stale", "cancelled", "timed_out"):
             self.assertIn("red: tests", queue.waits_for_ci([check("ci-ok"), check("tests", conclusion)]) or "")

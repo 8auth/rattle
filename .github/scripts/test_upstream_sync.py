@@ -12,6 +12,8 @@ class UpstreamSync(unittest.TestCase):
         self.assertIn("from red_runs import needs_landing", text)
         self.assertIn("git diff -z --no-renames --name-only main upstream-sync", text)
         self.assertIn("gh workflow run landing.yml --ref upstream-sync", text)
+        self.assertIn('p.decode("utf-8", "surrogateescape")', text)
+        self.assertIn("if [ \"$landing_status\" -eq 2 ]; then", text)
 
 
 if __name__ == "__main__":

@@ -301,7 +301,7 @@ class CoreSelfMerge(unittest.TestCase):
             return 0
 
         with mock.patch.object(T, "judge", return_value=0), \
-                mock.patch.object(T, "changed_files", return_value=["antt/src/a.rs"]), \
+                mock.patch.object(T, "files_to_judge", return_value=["antt/src/a.rs"]), \
                 mock.patch.object(T, "commit", return_value="a" * 40), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(T.main(["HEAD", "HEAD"], statuses=lambda sha: [], holds=lambda head: 0,

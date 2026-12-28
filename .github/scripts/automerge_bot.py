@@ -621,8 +621,9 @@ def finish(owed):
     be started is tried again on the next run.
     """
     if owed:
-        dispatch_main_gates([f["filename"] for item in owed
-                             for f in gh_pages(f"repos/{REPO}/pulls/{item['number']}/files?per_page=100")])
+        dispatch_main_gates([path for item in owed
+                             for f in gh_pages(f"repos/{REPO}/pulls/{item['number']}/files?per_page=100")
+                             for path in (f.get("filename"), f.get("previous_filename")) if path])
     for item in owed:
         number = item["number"]
         thank(number, gh(f"repos/{REPO}/pulls/{number}")["head"]["sha"], item["user"]["login"])

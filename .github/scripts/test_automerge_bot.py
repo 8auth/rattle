@@ -297,6 +297,21 @@ class MainGateDispatch(unittest.TestCase):
         self.assertEqual(self.dispatched([".github/workflows/landing.yml"]), ["antt.yml", "landing.yml"])
         self.assertEqual(self.dispatched(["stack/a.rs"]), ["antt.yml", "stack-cloud.yml"])
 
+    def test_the_old_path_of_a_rename_also_asks_for_landing(self):
+        self.assertEqual(self.dispatched(["antt/docs/a.rt", "antt/src/a.rt"]),
+                         ["antt.yml", "platforms.yml", "landing.yml"])
+
+
+class QueuedMainGates(unittest.TestCase):
+    def test_the_queued_handoff_reads_both_paths_of_a_rename(self):
+        dispatched = []
+        with mock.patch.multiple(
+                B, gh_pages=lambda path: [{"filename": "antt/docs/a.rt", "previous_filename": "antt/src/a.rt"}],
+                dispatch_main_gates=dispatched.append, thank=mock.Mock(),
+                gh=lambda *args, **kwargs: {"head": {"sha": "a" * 40}}):
+            B.finish([{"number": 7, "user": {"login": "someone"}}])
+        self.assertEqual(dispatched, [["antt/docs/a.rt", "antt/src/a.rt"]])
+
 
 class MergesToday(unittest.TestCase):
     """merges_today(): the search answer is read to its last page, so the caps see every merge."""

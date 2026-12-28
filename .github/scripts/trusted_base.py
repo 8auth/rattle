@@ -284,7 +284,7 @@ def main(argv, statuses=statuses_of, holds=review_holds, proofs=unproved, runs=o
     if argv[:1] == ["--paths"] or len(argv) != 2:
         return code
     head = commit(argv[1])
-    files = changed_files(argv[0], head) or []
+    files = files_to_judge(argv[0], head) or []
     return max(code, holds(head), proofs(argv[0], head), runs(head, files))
 
 

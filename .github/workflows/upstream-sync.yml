@@ -105,13 +105,27 @@ jobs:
           gh workflow run antt.yml --ref upstream-sync
           # The landing gate is required for AnTT code through trusted-base.
           git diff -z --no-renames --name-only main upstream-sync > "$RUNNER_TEMP/landing-paths"
-          if python3 -c '
+          set +e
+          python3 -c '
           import sys
           sys.path.insert(0, ".github/scripts")
           from red_runs import needs_landing
-          paths = [p.decode() for p in open(sys.argv[1], "rb").read().split(b"\0") if p]
-          raise SystemExit(0 if needs_landing(paths) else 1)
-          ' "$RUNNER_TEMP/landing-paths"; then
+          try:
+            paths = [p.decode("utf-8", "surrogateescape") for p in open(sys.argv[1], "rb").read().split(b"\0") if p]
+            raise SystemExit(0 if needs_landing(paths) else 1)
+          except SystemExit:
+            raise
+          except Exception as error:
+            print(f"landing selector failed: {error}", file=sys.stderr)
+            raise SystemExit(2)
+          ' "$RUNNER_TEMP/landing-paths"
+          landing_status=$?
+          set -e
+          if [ "$landing_status" -eq 2 ]; then
+            echo "error: could not decide whether landing is required" >&2
+            exit 1
+          fi
+          if [ "$landing_status" -eq 0 ]; then
             gh workflow run landing.yml --ref upstream-sync || echo "warning: landing dispatch failed; start landing on the sync head" >&2
           fi
 

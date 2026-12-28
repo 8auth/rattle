@@ -128,10 +128,12 @@ def waits_for_ci(runs):
     """What the checks of a commit still lack, or None. The newest check of a name counts.
 
     trusted-base is left to land-pr.sh: it can be red until the owner's approval is on the commit.
+    The landing check is left to land-pr.sh too: only the changed paths decide whether it applies.
     """
     newest = {}
+    ignored = {"trusted-base", red_runs.LANDING, *red_runs.ADVISORY}
     for run in sorted(runs, key=lambda run: run["id"]):
-        if run["app"]["id"] == ACTIONS and run["name"] not in {"trusted-base", *red_runs.ADVISORY}:
+        if run["app"]["id"] == ACTIONS and run["name"] not in ignored:
             newest[run["name"]] = run
     red = sorted(name for name, run in newest.items() 
                  if run["status"] == "completed" and run["conclusion"] not in red_runs.PASSING)
