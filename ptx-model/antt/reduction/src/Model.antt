@@ -88,13 +88,31 @@ output initial state = value-or (state.locals zero).result initial
 abbrev pub access : ℕ → Space → ℕ → Bool → Access
 access lane space word write = record { lane = lane; space = space; word = word; write = write }
 
-abbrev pub finish-turn :
-    {F : Type 0} → ℕ → List Move → F → F → Option F → Option F → List Access → State F → State F
-finish-turn lane rest left right own result events state = record {
-  locals =
-      replace lane (record { todo = rest; left = left; right = right; own = own; result = result })
-        state.locals;
-  trace = events;
+abbrev pub move-access : ℕ → Move → Option Access
+move-access lane read-input = some (access lane input-space lane false)
+move-access lane read-own = some (access lane shared-space lane false)
+move-access lane (read-partner stride) = some (access lane shared-space (lane + stride) false)
+move-access lane write-own = some (access lane shared-space lane true)
+move-access lane write-result = some (access lane output-space zero true)
+move-access _ _ = none
+
+abbrev pub log-access : Option Access → List Access → List Access
+log-access none events = events
+log-access (some event) events = event ∷ events
+
+abbrev pub next-local :
+    {F : Type 0} → (F → F → F) → Cells F → Cells F → ℕ → Local F → Move → List Move → Local F
+next-local add inputs shared lane current move rest = record {
+  todo = rest;
+  left = elim move [
+    | read-input ↦ inputs lane
+    | read-own ↦ shared lane
+    | add-values ↦ add current.left current.right
+    | _ ↦ current.left
+  ];
+  right = elim move [ read-partner stride ↦ shared (lane + stride) | _ ↦ current.right ];
+  own = elim move [ write-own ↦ some current.left | _ ↦ current.own ];
+  result = elim move [ write-result ↦ some current.left | _ ↦ current.result ];
 }
 
 abbrev pub turn : {F : Type 0} → (F → F → F) → Cells F → Cells F → ℕ → State F → State F
@@ -102,31 +120,12 @@ turn add inputs initial lane state =
     let local = state.locals lane in
     elim local.todo [
       | [] ↦ state
-      | move ∷ rest ↦
-          let shared = visible initial state in
-          elim move [
-            | read-input ↦
-                finish-turn lane rest (inputs lane) local.right local.own local.result
-                  (access lane input-space lane false ∷ state.trace) state
-            | read-own ↦
-                finish-turn lane rest (shared lane) local.right local.own local.result
-                  (access lane shared-space lane false ∷ state.trace) state
-            | read-partner stride ↦
-                finish-turn lane rest local.left (shared (lane + stride)) local.own local.result
-                  (access lane shared-space (lane + stride) false ∷ state.trace) state
-            | add-values ↦
-                finish-turn lane rest (add local.left local.right) local.right local.own
-                  local.result state.trace state
-            | write-own ↦
-                finish-turn lane rest local.left local.right (some local.left) local.result
-                  (access lane shared-space lane true ∷ state.trace) state
-            | write-result ↦
-                finish-turn lane rest local.left local.right local.own (some local.left)
-                  (access lane output-space zero true ∷ state.trace) state
-            | arrive ↦
-                finish-turn lane rest local.left local.right local.own local.result state.trace
-                  state
-          ]
+      | move ∷ rest ↦ record {
+        locals =
+            replace lane (next-local add inputs (visible initial state) lane local move rest)
+              state.locals;
+        trace = log-access (move-access lane move) state.trace;
+      }
     ]
 
 abbrev pub run : {F : Type 0} → (F → F → F) → Cells F → Cells F → List ℕ → State F → State F

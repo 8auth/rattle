@@ -4,3 +4,7 @@
 pub mod Model
 pub mod Statement
 pub mod Examples
+pub mod Progress
+pub mod Trace
+pub mod Values
+pub mod Proof
