@@ -442,6 +442,34 @@ impl<A: App> Session<A> {
                 }
             }
             (Some(Kind::Area), "Enter") => self.edit(|edit, limit| edit.insert("\n", true, limit))?,
+            (Some(Kind::Number), "Enter") => {
+                self.commit()?;
+                if let Some(path) = self.focus.clone() {
+                    self.enter(&path)?;
+                }
+            }
+            (Some(Kind::Number), "ArrowUp" | "ArrowDown") => {
+                let up = key == "ArrowUp";
+                let new = fields::step_number(node, &self.value(), up);
+                let edit = Edit::new(new, usize::MAX);
+                self.changed(edit)?;
+            }
+            (Some(Kind::Number), _) => {
+                if key.chars().count() == 1 {
+                    if !fields::number_char(key.chars().next().unwrap()) {
+                        return Ok(false);
+                    }
+                    self.edit(|edit, limit| edit.insert(key, false, limit))?;
+                    return Ok(true);
+                }
+                let fixed = attr(node, "readonly").is_some();
+                let mut edit = Edit::new(self.value(), self.caret);
+                match edit.key(key, false, fixed) {
+                    Edited::No => return Ok(false),
+                    Edited::Moved => self.place(edit.caret),
+                    Edited::Changed => self.changed(edit)?,
+                }
+            }
             (Some(kind @ (Kind::Text | Kind::Area)), _) => {
                 let lines = kind == Kind::Area;
                 if key.chars().count() == 1 {
@@ -591,6 +619,14 @@ impl<A: App> Session<A> {
         let Some(path) = self.focus.clone().filter(|path| !disabled(self.runtime.shown(), path)) else { return Ok(()) };
         match self.node(&path).and_then(kind) {
             Some(kind @ (Kind::Text | Kind::Area)) => self.edit(|edit, limit| edit.insert(text, kind == Kind::Area, limit)),
+            Some(Kind::Number) => {
+                let filtered: String = text.chars().filter(|&c| fields::number_char(c)).collect();
+                if filtered.is_empty() {
+                    Ok(())
+                } else {
+                    self.edit(|edit, limit| edit.insert(&filtered, false, limit))
+                }
+            }
             _ => Ok(()),
         }
     }
@@ -743,7 +779,7 @@ impl<A: App> Session<A> {
                     "button" => Ok(()),
                     _ => self.submit(&at),
                 },
-                Kind::Text | Kind::Area | Kind::Select | Kind::File => Ok(()),
+                Kind::Text | Kind::Number | Kind::Area | Kind::Select | Kind::File => Ok(()),
             };
         }
         Ok(())
