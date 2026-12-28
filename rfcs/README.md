@@ -43,6 +43,7 @@ An RFC may be written by a person, an agent, or both. The rules in [CONTRIBUTING
 | [0993](0993-ptx-backend.md) | A MIR-to-PTX backend for NVIDIA GPUs | Accepted |
 | [1239](1239-source-validation.md) | Check that the MIR means what the source says | Accepted |
 | [1245](1245-environment-changes.md) | `set_var` and `remove_var` | Accepted |
+| [1302](1302-processor-intrinsics.md) | `core::arch` over `Simd`, and no `asm!` | Accepted |
 | [1309](1309-overflow-diagnostic.md) | A shared overflow diagnostic | Accepted |
 | [1542](1542-orm.md) | An ORM for the stack | Accepted |
 | [1604](1604-process-spawn.md) | How a program starts another one | Accepted |
