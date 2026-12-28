@@ -34,7 +34,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 STACK = os.path.dirname(os.path.abspath(__file__))
@@ -16735,10 +16734,10 @@ class Stopped(Exception):
     """This run was told to stop, so it starts nothing more."""
 
 
-# The process groups that this run started and that have not ended, and whether it was told to stop. A group of its
+# The process groups that this run started and that have not ended, and the signal that told it to stop. A group of its
 # own gets no signal that this program gets: a test program of a run that was stopped stayed for four days.
 GROUPS = set()
-STOPPED = threading.Event()
+STOPPED = []
 
 
 def end_group(group):
@@ -16749,12 +16748,12 @@ def end_group(group):
 
 
 def end_with(number, _):
-    """Ends what this run started. Leaving main then takes its folder away."""
+    """Ends what this run started. results_of then leaves main, which takes its folder away. It raises nothing here: this
+    can come at any step of the main thread, also when that has just taken a lock of the pool."""
     signal.signal(number, signal.SIG_IGN)
-    STOPPED.set()
+    STOPPED.append(number)
     for group in list(GROUPS):
         end_group(group)
-    raise SystemExit(128 + number)
 
 
 def end_when_told():
@@ -16762,6 +16761,21 @@ def end_when_told():
         # (one that is ignored stays so, as under nohup)
         if signal.getsignal(number) != signal.SIG_IGN:
             signal.signal(number, end_with)
+
+
+def results_of(jobs):
+    """What each job of the pool gives, in order, until this run is told to stop. The main thread waits in short turns: a
+    signal that comes right before a wait, or to another thread, doesn't end the wait, and end_with runs only after it."""
+    try:
+        for job in jobs:
+            while not STOPPED and not concurrent.futures.wait([job], timeout=0.5).done:
+                pass
+            if STOPPED:
+                raise SystemExit(128 + STOPPED[0])
+            yield job.result()
+    finally:
+        for job in jobs:
+            job.cancel()
 
 
 def memory_of(group):
@@ -16775,20 +16789,33 @@ def memory_of(group):
 def group_of(command, env, stderr):
     """A program in a process group of its own, which is ended with every program it started when the block is left early.
 
-    Never in the main thread: a signal there could come after the program has started and before GROUPS has it."""
-    if STOPPED.is_set():
+    In a thread of the pool: the main thread only waits, and leaves when this run is told to stop."""
+    if STOPPED:
         raise Stopped()
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=stderr, text=True, start_new_session=True)
     GROUPS.add(process.pid)
     try:
-        if STOPPED.is_set():  # (since it was asked above, so nobody has ended this group)
+        if STOPPED:  # (since it was asked above, so nobody has ended this group)
             raise Stopped()
         yield process
     finally:
-        if process.returncode is None:
+        while process.returncode is None:  # (again and again: what a shell is just starting can be missed)
             end_group(process.pid)
-            process.communicate()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.communicate(timeout=0.25)
         GROUPS.discard(process.pid)
+
+
+def said_by(process, each_turn=lambda: None):
+    """What a program of group_of prints until it ends. EACH_TURN is called now and then. Leaves when this run is told to
+    stop, also when end_with missed a program of the group that holds the output open."""
+    while True:
+        try:
+            return process.communicate(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            if STOPPED:
+                raise Stopped() from None
+            each_turn()
 
 
 def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
@@ -16796,15 +16823,14 @@ def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
     when they take too much memory or too long."""
     started = time.monotonic()
     with group_of(command, env, subprocess.PIPE) as process:
-        while True:
-            try:
-                out, err = process.communicate(timeout=0.25)
-                return out + err
-            except subprocess.TimeoutExpired:
-                if memory_of(process.pid) > most_memory:
-                    raise TooMuchMemory() from None
-                if time.monotonic() - started > most_seconds:
-                    raise
+        def check():
+            if memory_of(process.pid) > most_memory:
+                raise TooMuchMemory()
+            if time.monotonic() - started > most_seconds:
+                raise subprocess.TimeoutExpired(command, most_seconds)
+
+        out, err = said_by(process, check)
+        return out + err
 
 
 # What rattle.sh runs the tests with, from the root of the repository.
@@ -16822,7 +16848,7 @@ def build_clean(work, folder, package):
     """Builds the clean libraries into FOLDER; what went wrong, or None."""
     with group_of([os.path.join(work, "rattle.sh"), package], dict(os.environ, STACK_OUT=folder, STACK_BUILD_ONLY="1"),
                   subprocess.STDOUT) as build:
-        said = build.communicate()[0]
+        said = said_by(build)[0]
     return said[-2000:] if build.returncode else None
 
 
@@ -16953,11 +16979,12 @@ def main():
             copies.put(work)
         # The clean libraries, built once from the first copy.
         clean = os.path.join(tmp, "clean")
-        broken = pool.submit(build_clean, work, clean, package).result()
+        broken, = results_of([pool.submit(build_clean, work, clean, package)])
         if broken:
             print("controls.py: the clean code does not build\n" + broken, file=sys.stderr)
             return 1
-        for control, (problem, seconds) in zip(controls, pool.map(in_a_copy, controls)):
+        tries = results_of([pool.submit(in_a_copy, control) for control in controls])
+        for control, (problem, seconds) in zip(controls, tries):
             took.setdefault(control[0], []).append(seconds)
             print("%s %s: %s -> %s" % ("ok  " if problem is None else "FAIL", control[1],
                                        control[3].strip() or "(deleted)", ", ".join(tests_of(control))), flush=True)
