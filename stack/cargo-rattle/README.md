@@ -333,8 +333,9 @@ still have the old entry.
 
 The package index ([rfcs/0554-package-index.md](../../rfcs/0554-package-index.md)) is a
 Git repository, `openrattleorg/crates-index`, with one JSON Lines file for each
-package. Publishing is adding one line to one file. `publish` and `yank` make that
-line and check it, on your machine, by the rules that the index's validator
+package. Publishing appends a version record and adds the initial owners record
+for a new package. `publish` and `yank` make their records and check them locally
+by the rules that the index's validator
 (`.github/scripts/crate_index.py`) applies to the pull request, so that a refusal
 comes before the pull request and not after it.
 
@@ -358,9 +359,10 @@ Nothing was sent.
    upload is what `publish` checked.
 3. `cargo rattle publish --submit` (same arguments) asks the URL for the archive,
    refuses if the bytes are not the ones it hashed, and then, with your own `gh`
-   login, forks the index, adds the line on a branch and opens the pull request.
-   It prints those four steps before it takes the first. The bot then validates and
-   merges. By hand, you add the printed line to the printed file yourself.
+   login, forks the index, creates a branch, writes the records and opens the pull request.
+   It prints those four steps before it takes the first. The validation workflow
+   reports its verdict, and a maintainer reviews and merges by hand. You can also add the
+   printed records to the named file and open the pull request yourself.
 
 `publish` takes a folder, a `.zip` that `pack` made, or (as the RFC writes it) the
 `https://` URL of an uploaded archive, which it downloads. `yank NAME VERSION REASON`
@@ -754,11 +756,16 @@ Where it follows `cargo search`: the output, `--limit` (10 by default, at most 1
   files when they are at the top of the site. The default is `https://crates.openrattle.org/index/`,
   so `https://crates.openrattle.org/search.json`. When that file is not served, `search`
   says so and names the way out: `--index FOLDER`, a checkout of the index, which is read
-  package file by package file and needs no network.
+  package file by package file and needs no network. Use that option for the public
+  index until its site serves the generated listing.
 - **The search is by words in the name and the description**, done here, not by a server
   (the RFC has none). There are no keywords or categories in a record.
-- **`search.json` is not trusted**: it is at most 4 MiB, each entry has to have the form that
-  the builder writes, and one that does not ends the command.
+- **`search.json` is limited to 4 MiB.** Each entry must be an object with string
+  `name`, `version` and `description` fields and a boolean `yanked`. An invalid
+  version or a missing field or wrong type refuses the listing. An otherwise valid
+  entry with a name this client cannot read is skipped. The warning on stderr gives
+  only the count of skipped entries. If all entries are skipped, search also reports
+  no matches on stderr and exits 0 with empty stdout.
 - A value of `--limit` outside 1 to 100 is refused.
 
 ## Workspaces

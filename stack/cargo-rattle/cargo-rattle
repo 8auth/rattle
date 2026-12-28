@@ -5653,21 +5653,20 @@ def _search_text(value, most=MOST_TEXT):
 
 
 def _listing_entry(item, where):
-    """One entry of search.json, or a Refusal that names it. The file is not trusted:
-    what it holds is shown in a terminal."""
+    """A checked terminal entry, or None for a name this client cannot read."""
     if type(item) is not dict or type(item.get("name")) is not str \
-            or not _INDEX_NAME.fullmatch(item["name"]) or len(item["name"]) > LONGEST_NAME \
             or type(item.get("version")) is not str or not _VERS.fullmatch(item["version"]) \
             or type(item.get("description")) is not str or type(item.get("yanked")) is not bool:
         raise Refusal("search-invalid", "%s has an entry that is not {\"name\", \"version\", "
-                      "\"description\", \"yanked\"} of the right forms: %s" % (where, q(item, 80)))
+                      "\"description\", \"yanked\"} of the right forms" % where)
+    if not _INDEX_NAME.fullmatch(item["name"]) or len(item["name"]) > LONGEST_NAME:
+        return None
     return {"name": item["name"], "version": item["version"], "yanked": item["yanked"],
             "description": _search_text(item["description"])}
 
 
 def read_listing(index):
-    """The list of every package of IndexSource `index`, each as {name, version, yanked,
-    description}: from its folder, or from the search.json of its site."""
+    """The readable entries from the folder or search.json, and the count of skipped names."""
     if index.local:
         listing = []
         for name in index.names():
@@ -5681,7 +5680,7 @@ def read_listing(index):
             listing.append({"name": name, "version": shown, "yanked": not open_,
                             "description": _search_text(description) if type(description) is str
                             else ""})
-        return listing
+        return listing, 0
     address = search_address(index.where)
     data = fetch(address, MOST_SEARCH, missing_ok=True)
     if data is None:
@@ -5694,7 +5693,13 @@ def read_listing(index):
         raise Refusal("search-invalid", "%s is not valid JSON" % q(address, 100)) from None
     if type(items) is not list:
         raise Refusal("search-invalid", "%s is not a list" % q(address, 100))
-    return [_listing_entry(item, q(address, 100)) for item in items]
+    where = q(address, 100)
+    listing = []
+    for item in items:
+        entry = _listing_entry(item, where)
+        if entry is not None:
+            listing.append(entry)
+    return listing, len(items) - len(listing)
 
 
 def search_matches(listing, query):
@@ -5722,7 +5727,11 @@ def _printable(text, encoding):
 
 def cmd_search(args):
     query = " ".join(args.query)
-    found = search_matches(read_listing(IndexSource(args.index)), query)
+    listing, skipped = read_listing(IndexSource(args.index))
+    if skipped:
+        print("cargo rattle: %d %s a newer cargo rattle" %
+              (skipped, "package needs" if skipped == 1 else "packages need"), file=sys.stderr)
+    found = search_matches(listing, query)
     if not found:
         print("cargo rattle: no package matches %s" % (q(query, 60) if query else "anything"),
               file=sys.stderr)
