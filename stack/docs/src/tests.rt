@@ -361,7 +361,7 @@ fn a_whole_module_reexport_is_shown_with_a_link() {
     run::generate(&dir, &out).unwrap();
     let index = fs::read_to_string(out.join("index.html")).unwrap();
     assert!(index.contains("pub use inner::*;"), "{index}");
-    assert!(index.contains("href=\"mylib.inner.html\""), "{index}");
+    assert!(index.contains("<a href=\"mylib.inner.html\">*</a>"), "{index}");
 }
 
 #[test]
@@ -381,6 +381,23 @@ fn a_reexport_across_two_crates_links_to_where_it_is_written() {
     assert!(rendered.contains("pub use alpha::inner::Thing;"), "{rendered}");
     assert!(rendered.contains("href=\"alpha.inner.html#struct.Thing\""), "{rendered}");
     assert!(rendered.contains(">Thing</a>"), "{rendered}");
+}
+
+#[test]
+fn a_grouped_reexport_is_shown_with_links() {
+    let dir = folder("group").join("mylib");
+    fs::create_dir_all(dir.join("src/inner")).unwrap();
+    fs::write(
+        dir.join("src/lib.rt"),
+        "//! Root.\npub mod inner;\npub use inner::{Thing as Renamed, work};\n",
+    )
+    .unwrap();
+    fs::write(dir.join("src/inner.rt"), "//! Inner.\npub struct Thing {}\npub fn work() {}\n").unwrap();
+    let out = dir.join("doc");
+    run::generate(&dir, &out).unwrap();
+    let index = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(index.contains("<a href=\"mylib.inner.html#struct.Thing\">Renamed</a>"), "{index}");
+    assert!(index.contains("<a href=\"mylib.inner.html#fn.work\">work</a>"), "{index}");
 }
 
 #[test]

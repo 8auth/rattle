@@ -172,9 +172,10 @@ fn item_head(code: &str) -> Option<(String, String)> {
 fn declaration_end(code: &[char], kind: &str, depth: &mut i32) -> Option<usize> {
     for (i, &c) in code.iter().enumerate() {
         match c {
-            '(' | '[' => *depth += 1,
-            ')' | ']' => *depth -= 1,
-            '{' | ';' if *depth <= 0 => return Some(i),
+            '{' if *depth <= 0 && kind != "use" => return Some(i),
+            '(' | '[' | '{' => *depth += 1,
+            ')' | ']' | '}' => *depth -= 1,
+            ';' if *depth <= 0 => return Some(i),
             '=' if *depth <= 0 && matches!(kind, "const" | "static") && code.get(i + 1) != Some(&'=') => return Some(i),
             _ => {}
         }
@@ -206,7 +207,7 @@ fn use_items(tree: &str, prefix: &str, out: &mut Vec<(String, String)>) {
     // `path::{a, b}`: the prefix is `path::` for each part inside.
     if let Some(brace) = tree.find('{') {
         let before = tree[..brace].trim().trim_end_matches("::").trim();
-        let end = tree.rfind('}').unwrap_or(tree.len() - 1);
+        let Some(end) = tree.rfind('}') else { return; };
         let inner = &tree[brace..=end];
         let next = join_path(prefix, before);
         use_items(inner, &next, out);
@@ -241,12 +242,12 @@ fn rsplit_as(tree: &str) -> Option<(&str, &str)> {
     let bytes = tree.as_bytes();
     let mut depth: i32 = 0;
     let mut i = bytes.len();
-    while i >= 4 {
+    while i > 0 {
         i -= 1;
         match bytes[i] {
             b'}' => depth += 1,
-            b'{' => depth -= 1,
-            b' ' if depth == 0 && i + 4 <= bytes.len() && &tree[i..i + 4] == " as " => {
+            b'{' => depth = depth.saturating_sub(1),
+            b' ' if depth == 0 && i + 4 <= bytes.len() && bytes[i..i + 4] == *b" as " => {
                 return Some((&tree[..i], &tree[i + 4..]));
             }
             _ => {}
@@ -411,8 +412,11 @@ fn finish(module: &mut Module, item: Pending, end: Option<char>) {
     let doc = item.doc.trim().to_string();
     if item.kind == "use" && end == Some(';') {
         let tree = signature.trim().strip_prefix("pub use").unwrap_or(&signature).trim();
+        let chars: Vec<char> = tree.chars().collect();
+        let (clean, _) = blank(&chars, Open::Code);
+        let tree: String = clean.into_iter().collect();
         let mut names = Vec::new();
-        use_items(tree, "", &mut names);
+        use_items(tree.trim(), "", &mut names);
         for (name, target) in names {
             let leaf = target.rsplit("::").next().unwrap_or(&target);
             let sig = if name == leaf || target == name {

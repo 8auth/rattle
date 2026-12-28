@@ -234,8 +234,8 @@ impl Links {
         for _ in 0..64 {
             let (next_krate, key) = resolve_in(&krate, &base.iter().map(|s| s.as_str()).collect::<Vec<_>>(), &self.crates, &path)?;
             // A glob names the module itself.
-            if key.ends_with("::*") {
-                let module_key = key.trim_end_matches("::*").to_string();
+            if key == "*" || key.ends_with("::*") {
+                let module_key = if key == "*" { String::new() } else { key.trim_end_matches("::*").to_string() };
                 let data = self.crates.get(&next_krate)?;
                 let found = data.targets.get(&module_key)?;
                 return pick(found, &[]).map(|(_, h)| h.clone());
@@ -251,17 +251,14 @@ impl Links {
             // Follow a re-export chain.
             let next = data.uses.get(&key)?.clone();
             krate = next_krate;
-            // Resolve the next target relative to the module that contained this use.
-            // We don't know the module of the use definition here, but for a cycle/chain
-            // the target is an absolute-ish path (crate/self/super relative). Use empty base
-            // if it starts with crate or a known crate name, else keep current base.
-            base = if next.starts_with("crate::") || next.starts_with("self::") || next.starts_with("super::")
-                || self.crates.keys().any(|c| next == c.as_str() || next.starts_with(&format!("{c}::")))
-            {
-                Vec::new()
-            } else {
-                base
+            // Resolve the next target relative to the module that declared this re-export.
+            let declaring_module = match key.rfind("::") {
+                Some(pos) => key[..pos].split("::").map(|s| s.to_string()).collect(),
+                None => Vec::new(),
             };
+            let abs = next == "crate" || next.starts_with("crate::")
+                || self.crates.keys().any(|c| next == c.as_str() || next.starts_with(&format!("{c}::")));
+            base = if abs { Vec::new() } else { declaring_module };
             path = next;
         }
         None
