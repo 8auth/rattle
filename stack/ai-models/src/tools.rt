@@ -9,7 +9,7 @@
 use crate::chat::{object, Stop, Usage};
 use crate::Error;
 use json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A function of the program that the model may ask for.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,6 +82,9 @@ pub(crate) fn write_calls(calls: &[ToolCall]) -> Value {
     Value::Array(written.collect())
 }
 
+/// From here on (2^53), two whole numbers in JSON can be read as the same `f64`, and two calls would share an index.
+const TOO_HIGH: f64 = 9_007_199_254_740_992.0;
+
 /// The only kind of tool that this crate knows.
 fn kind() -> Value {
     Value::String("function".to_string())
@@ -105,7 +108,7 @@ impl Pieces {
             let index = match piece.get("index") {
                 None | Some(Value::Null) => at as u64,
                 Some(index) => {
-                    let index = index.as_f64().filter(|index| *index >= 0.0 && index.fract() == 0.0);
+                    let index = index.as_f64().filter(|index| (0.0..TOO_HIGH).contains(index) && index.fract() == 0.0);
                     index.ok_or(Error::Malformed("the index of a tool call"))? as u64
                 }
             };
@@ -149,7 +152,7 @@ impl Pieces {
             return Err(Error::Malformed("a tool call without an ID or a name"));
         }
         // The service could not tell which of them a result belongs to.
-        if calls.iter().enumerate().any(|(at, call)| calls[..at].iter().any(|other| other.id == call.id)) {
+        if calls.iter().map(|call| call.id.as_str()).collect::<BTreeSet<_>>().len() < calls.len() {
             return Err(Error::Malformed("two tool calls with one ID"));
         }
         if calls.is_empty() && *stop == Stop::Calls {

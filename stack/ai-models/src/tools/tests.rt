@@ -168,6 +168,7 @@ fn what_is_not_a_call_is_malformed() {
         r#"[{"index":0,"id":"a1","function":{"name":"time"}},{"index":0,"function":{"name":"time"}}]"#.to_string(),
         r#"[{"id":"a1","function":{"name":"time"}},{"id":"a1","function":{"name":"time"}}]"#.to_string(),
         format!(r#"[{{"index":0.5,{id},"function":{{"name":"time"}}}}]"#),
+        r#"[{"index":9007199254740992,"id":"a1","function":{"name":"time","arguments":"{"}},{"index":9007199254740993,"function":{"arguments":"}"}}]"#.to_string(),
         format!(r#"[{{"index":-1,{id},"function":{{"name":"time"}}}}]"#),
         format!(r#"[{{"index":"0",{id},"function":{{"name":"time"}}}}]"#),
     ];
