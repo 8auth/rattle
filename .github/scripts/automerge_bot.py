@@ -658,17 +658,19 @@ def hold():
     return 0
 
 
-def tell_holds(prs):
+def tell_holds():
     """Ask for the reason of each `hold` label that has none, and tell the owner of one without news (holds.py)."""
-    if not any(on_hold(p.get("labels")) for p in prs):
-        return
     owner, name = REPO.split("/")
     after = None
     while True:
         more = ["-f", f"after={after}"] if after else []
-        page = gh("graphql", "-f", f"query={holds.QUERY}", "-f", f"owner={owner}", "-f", f"name={name}",
-                  *more)["data"]["repository"]["pullRequests"]
+        read = gh("graphql", "-f", f"query={holds.QUERY}", "-f", f"owner={owner}", "-f", f"name={name}",
+                  *more)["data"]["repository"]
+        for number in [] if after else holds.left(read["fresh"]["nodes"]):
+            clear(number, holds.MARK, holds.GONE)
+        page = read["held"]
         for pr in page["nodes"]:
+            holds.in_full(pr, lambda path: gh_pages(f"repos/{REPO}/{path}"))
             text, before = holds.note(pr, now()), holds.said(pr)
             if text and text != before:
                 say(pr["number"], text, mark=holds.MARK)
@@ -702,7 +704,7 @@ def merge():
     prs = open_prs()
     entries = held_back(prs, entries)
     try:
-        tell_holds(prs)
+        tell_holds()
     except (subprocess.CalledProcessError, KeyError, TypeError) as e:  # a note is worth no merge: the next pass tells
         log(f"holds: not told this time ({e})")
     start_queued(entries)

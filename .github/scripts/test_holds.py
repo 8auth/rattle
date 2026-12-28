@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import datetime as dt
 import subprocess
+import time
 import unittest
 from unittest import mock
 
@@ -25,11 +26,15 @@ def noted(held):
     return holds.note(held, NOW) or ""
 
 
-def pr(labelled=1, comments=(), body="", label="hold"):
-    return {"number": 7, "body": body, "author": {"login": "bob"},
-            "timelineItems": {"nodes": [{"createdAt": at(labelled), "label": {"name": label},
-                                         "actor": {"login": "Ann"}}]},
-            "comments": {"nodes": list(comments)}}
+def pr(labelled=1, comments=(), body="", label="hold", by="bob", longer=False):
+    return {"number": 7, "body": body, "author": {"login": by},
+            "timelineItems": {"pageInfo": {"hasPreviousPage": longer}, "nodes": [
+                {"createdAt": at(labelled), "label": {"name": label}, "actor": {"login": "Ann"}}]},
+            "comments": {"pageInfo": {"hasPreviousPage": longer}, "nodes": list(comments)}}
+
+
+def mine(text):
+    return comment(0.2, f"{holds.MARK}\n{text}", "github-actions", "NONE")
 
 
 class Note(unittest.TestCase):
@@ -67,39 +72,64 @@ class Note(unittest.TestCase):
         self.assertIsNone(holds.note(pr(200, [comment(199, "Hold: waits for #1"),
                                               comment(3, "Hold: #1 is in, waits for #2")]), NOW))
 
+    def test_the_bots_own_note_is_no_reason(self):
+        held = pr(by="github-actions")
+        held["comments"]["nodes"] = [mine(noted(held))]
+        self.assertIn("Please say why", noted(held))
+
+    def test_a_long_comment_takes_no_long_reading(self):
+        for text in ("\n" * 60000, "<!--" * 15000):
+            with self.subTest(text=text[:4]):
+                start = time.process_time()
+                self.assertIsNone(holds.reason(text))
+                self.assertLess(time.process_time() - start, 0.5)
+
     def test_the_label_is_told_from_others(self):
         self.assertIsNone(holds.note(pr(200, label="bug"), NOW))
 
 
 class Told(unittest.TestCase):
-    def told(self, held, labels=("hold",), fails=False):
+    def told(self, held, fresh=(), older=()):
         """What tell_holds() did: the notes it wrote and those it took back."""
         did = []
 
         def gh(*args, data=None):
-            if fails:
-                raise subprocess.CalledProcessError(1, "gh")
             did.append("read")
-            return {"data": {"repository": {"pullRequests": {
-                "nodes": [held], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}}
+            return {"data": {"repository": {"fresh": {"nodes": list(fresh)}, "held": {
+                "nodes": [held] if held else [], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}}
+
+        def pages(path):
+            return [x for x in older if path.startswith("repos/o/r/issues/7/" + ("events" if "event" in x else "comments"))]
         with mock.patch.object(B, "gh", gh), mock.patch.object(B, "REPO", "o/r"), \
+                mock.patch.object(B, "gh_pages", pages), \
                 mock.patch.object(B, "now", lambda: NOW), \
                 mock.patch.object(B, "say", lambda number, text, mark: did.append(("say", number, text))), \
                 mock.patch.object(B, "clear", lambda number, mark, text: did.append(("clear", number))):
-            B.tell_holds([{"number": 7, "labels": [{"name": x} for x in labels]}])
+            B.tell_holds()
         return did
 
     def test_a_note_is_written_once_and_taken_back(self):
         text = holds.note(pr(), NOW)
-        mine = comment(0.2, f"{holds.MARK}\n{text}", "github-actions", "NONE")
         self.assertEqual(self.told(pr()), ["read", ("say", 7, text)])
-        self.assertEqual(self.told(pr(comments=[mine])), ["read"])
-        self.assertEqual(self.told(pr(comments=[mine, comment(0.1, "Hold: waits for #1234")])), ["read", ("clear", 7)])
-        gone = comment(0.2, f"{holds.MARK}\n{holds.GONE}", "github-actions", "NONE")
-        self.assertEqual(self.told(pr(comments=[gone, comment(0.1, "Hold: waits for #1234")])), ["read"])
+        self.assertEqual(self.told(pr(comments=[mine(text)])), ["read"])
+        self.assertEqual(self.told(pr(comments=[mine(text), comment(0.1, "Hold: waits for #1234")])),
+                         ["read", ("clear", 7)])
+        self.assertEqual(self.told(pr(comments=[mine(holds.GONE), comment(0.1, "Hold: waits for #1234")])), ["read"])
 
-    def test_nothing_is_read_while_nothing_is_held(self):
-        self.assertEqual(self.told(pr(), labels=("bug",)), [])
+    def test_the_note_goes_when_the_label_goes(self):
+        def seen(label, text):
+            return {"number": 8, "labels": {"nodes": [{"name": label}]}, "comments": {"nodes": [mine(text)]}}
+        self.assertEqual(self.told(None, [seen("bug", "Please say why")]), ["read", ("clear", 8)])
+        self.assertEqual(self.told(None, [seen("Hold", "Please say why"), seen("bug", holds.GONE)]), ["read"])
+
+    def test_a_long_history_is_read_in_full(self):
+        older = [{"event": "labeled", "created_at": at(60), "label": {"name": "hold"}, "actor": {"login": "ann"}},
+                 {"event": "closed", "created_at": at(50)},
+                 {"created_at": at(3), "body": "Hold: waits for #1234", "author_association": "MEMBER",
+                  "user": {"login": "ann"}},
+                 {"created_at": at(2), "body": mine("Please say why")["body"], "author_association": "NONE",
+                  "user": {"login": "github-actions[bot]"}}]
+        self.assertEqual(self.told(pr(label="bug", longer=True), older=older), ["read", ("clear", 7)])
 
 
 if __name__ == "__main__":
