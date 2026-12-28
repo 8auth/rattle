@@ -15,6 +15,7 @@ mod data_table;
 mod date_picker;
 mod date_range_picker;
 mod dialog;
+mod feed;
 mod file_drop;
 mod hover_card;
 mod lightbox;
