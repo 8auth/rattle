@@ -19,6 +19,9 @@
 //! - a waiting `get` gets a connection when one is returned;
 //! - a connection returned with a half-read answer is closed, never handed
 //!   to the next caller;
+//! - a connection whose last user changed session state (`SELECT`, `MULTI`,
+//!   `WATCH`, `AUTH`, `CLIENT REPLY`, subscriptions, ...) is closed on return,
+//!   never handed to the next caller;
 //! - a connection that saw an I/O error, a timeout, a protocol error or a
 //!   broken reply is closed when it is returned, never handed out again;
 //! - an idle connection that is too old or has been idle too long is closed
@@ -139,14 +142,19 @@ impl Pool {
         let start = Instant::now();
         let deadline = start + shared.pool.checkout_timeout; // checked in `PoolOptions::check`
         // Connections to close. They are dropped only with the lock released:
-        // closing one writes to its socket.
+        // closing one writes to its socket. The count stays up until after the
+        // close, so max_size is never exceeded.
         let mut doomed: Vec<Connection> = Vec::new();
         let mut state = shared.lock();
         loop {
             if !doomed.is_empty() {
+                let n = doomed.len();
                 drop(state);
                 doomed.clear();
                 state = shared.lock();
+                state.open -= n;
+                shared.free.notify_all();
+                continue;
             }
             let now = Instant::now();
             while let Some(oldest) = state.idle.front() {
@@ -154,7 +162,6 @@ impl Pool {
                     break;
                 }
                 if let Some(old) = state.idle.pop_front() {
-                    state.open -= 1;
                     doomed.push(old.conn);
                 }
             }
@@ -165,19 +172,20 @@ impl Pool {
                 Next::Closed => return Err(PoolError::Closed),
                 Next::Reuse => {
                     let Some(entry) = state.idle.pop_back() else { continue };
-                    if entry.conn.has_pending() {
-                        state.open -= 1;
-                        doomed.push(entry.conn);
-                        continue;
+                    if now >= deadline {
+                        state.idle.push_back(entry);
+                        return Err(PoolError::Timeout { waited: now.saturating_duration_since(start), max_size: shared.pool.max_size });
                     }
-                    if reuse::on_idle(&shared.pool, entry.born, entry.since, now).is_some() {
-                        state.open -= 1;
+                    if entry.conn.has_pending() || !entry.conn.is_reusable() || reuse::on_idle(&shared.pool, entry.born, entry.since, now).is_some() {
                         doomed.push(entry.conn);
                         continue;
                     }
                     return Ok(PooledConnection { conn: Some(entry.conn), born: entry.born, shared: self.shared.clone() });
                 }
                 Next::Create => {
+                    if now >= deadline {
+                        return Err(PoolError::Timeout { waited: now.saturating_duration_since(start), max_size: shared.pool.max_size });
+                    }
                     state.open += 1;
                     drop(state);
                     return self.open_one(deadline, start);
@@ -203,12 +211,21 @@ impl Pool {
             Err(PoolError::Timeout { waited: start.elapsed(), max_size: shared.pool.max_size })
         } else {
             let options = Options { connect_timeout: shared.options.connect_timeout.min(left), ..shared.options };
-            Connection::connect(&shared.config, &options).map_err(PoolError::Connect)
+            match Connection::connect(&shared.config, &options) {
+                Ok(conn) => Ok(conn),
+                Err(Error::Timeout) if Instant::now() >= deadline => {
+                    Err(PoolError::Timeout { waited: start.elapsed(), max_size: shared.pool.max_size })
+                }
+                Err(Error::Timeout) => Err(PoolError::Timeout { waited: start.elapsed(), max_size: shared.pool.max_size }),
+                Err(e) => Err(PoolError::Connect(e)),
+            }
         };
         match result {
             Ok(conn) => Ok(PooledConnection { conn: Some(conn), born: Instant::now(), shared: self.shared.clone() }),
             Err(e) => {
-                shared.lock().open -= 1;
+                let mut state = shared.lock();
+                state.open -= 1;
+                drop(state);
                 shared.free.notify_one();
                 Err(e)
             }
@@ -223,10 +240,13 @@ impl Pool {
         let mut state = shared.lock();
         state.closed = true;
         let idle: Vec<Idle> = state.idle.drain(..).collect();
-        state.open -= idle.len();
+        let n = idle.len();
+        drop(state);
+        drop(idle);
+        let mut state = shared.lock();
+        state.open -= n;
         drop(state);
         shared.free.notify_all();
-        drop(idle);
     }
 
     pub fn stats(&self) -> Stats {
@@ -270,23 +290,27 @@ impl Drop for PooledConnection {
         let mut state = shared.lock();
         let now = Instant::now();
         let half_read = conn.has_pending();
-        let doomed = if !conn.is_usable() || half_read {
-            state.open -= 1;
-            Some(conn)
+        let tainted = !conn.is_reusable();
+        let (doomed, returned) = if half_read || tainted {
+            (Some(conn), false)
         } else {
-            match reuse::on_return(&shared.pool, state.closed, conn.is_usable(), half_read, self.born, now) {
+            match reuse::on_return(&shared.pool, state.closed, self.born, now) {
                 None => {
                     state.idle.push_back(Idle { conn, born: self.born, since: now });
-                    None
+                    (None, true)
                 }
-                Some(_) => {
-                    state.open -= 1;
-                    Some(conn)
-                }
+                Some(_) => (Some(conn), false),
             }
         };
         drop(state);
-        shared.free.notify_one();
         drop(doomed);
+        if !returned {
+            let mut state = shared.lock();
+            state.open -= 1;
+            drop(state);
+            shared.free.notify_all();
+        } else {
+            shared.free.notify_one();
+        }
     }
 }

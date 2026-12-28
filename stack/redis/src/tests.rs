@@ -1488,6 +1488,163 @@ fn a_connection_that_failed_is_closed_and_never_handed_out_again() {
     many.finish();
 }
 
+
+#[test]
+fn a_connection_that_changed_database_is_not_reused() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    {
+        let mut db = pool.get().unwrap();
+        db.command(&[b"SELECT", b"2"]).unwrap();
+        assert!(!db.is_reusable());
+    }
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_connection_that_started_a_transaction_is_not_reused() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    {
+        let mut db = pool.get().unwrap();
+        db.command(&[b"MULTI"]).unwrap();
+        assert!(!db.is_reusable());
+    }
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_connection_that_watched_keys_is_not_reused() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    {
+        let mut db = pool.get().unwrap();
+        db.command(&[b"WATCH", b"k"]).unwrap();
+        assert!(!db.is_reusable());
+    }
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_connection_that_authenticated_as_someone_else_is_not_reused() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    {
+        let mut db = pool.get().unwrap();
+        db.command(&[b"AUTH", b"other"]).unwrap();
+        assert!(!db.is_reusable());
+    }
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_connection_that_subscribed_is_not_reused() {
+    let ended = Arc::new(AtomicUsize::new(0));
+    let count = ended.clone();
+    let many = Many::start(&ended, move |n, p| {
+        loop {
+            let cmd = match try_read_command(p) {
+                Some(cmd) if !cmd.is_empty() => cmd,
+                _ => break,
+            };
+            let cmd0 = &cmd[0];
+            let is_sub = cmd0.len() == b"SUBSCRIBE".len() && cmd0.iter().zip(b"SUBSCRIBE".iter()).all(|(a,b)| a.to_ascii_uppercase() == *b);
+            let is_get = cmd0.len() == b"GET".len() && cmd0.iter().zip(b"GET".iter()).all(|(a,b)| a.to_ascii_uppercase() == *b);
+            if is_sub {
+                p.send(&array(&[bulk(b"subscribe"), bulk(&cmd[1]), integer(1)]));
+                std::thread::sleep(Duration::from_millis(200));
+                break;
+            } else if is_get {
+                p.send(&bulk(b"value"));
+            } else {
+                p.send(&simple("OK"));
+            }
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let pool = Pool::new(&many.config(), &options(), &PoolOptions { max_size: 1, ..PoolOptions::default() }).unwrap();
+    {
+        let mut db = pool.get().unwrap();
+        db.command(&[b"SUBSCRIBE", b"c"]).unwrap();
+        assert!(!db.is_reusable());
+    }
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.wait_ended(2);
+    many.finish();
+}
+
+#[test]
+fn a_connection_that_turned_replies_off_is_not_reused() {
+    let ended = Arc::new(AtomicUsize::new(0));
+    let count = ended.clone();
+    let many = Many::start(&ended, move |n, p| {
+        loop {
+            let cmd = match try_read_command(p) {
+                Some(cmd) if !cmd.is_empty() => cmd,
+                _ => break,
+            };
+            let cmd0 = &cmd[0];
+            let is_client = cmd0.len() == b"CLIENT".len() && cmd0.iter().zip(b"CLIENT".iter()).all(|(a,b)| a.to_ascii_uppercase() == *b);
+            let is_get = cmd0.len() == b"GET".len() && cmd0.iter().zip(b"GET".iter()).all(|(a,b)| a.to_ascii_uppercase() == *b);
+            if is_client {
+                // CLIENT REPLY OFF: no reply.
+                std::thread::sleep(Duration::from_millis(200));
+                break;
+            } else if is_get {
+                p.send(&bulk(b"value"));
+            } else {
+                p.send(&simple("OK"));
+            }
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let config = many.config();
+    let options = Options { connect_timeout: Duration::from_secs(5), timeout: Duration::from_millis(300), ..Options::default() };
+    let pool = Pool::new(&config, &options, &PoolOptions { max_size: 1, checkout_timeout: Duration::from_secs(5), ..PoolOptions::default() }).unwrap();
+    {
+        let mut db = pool.get().unwrap();
+        let _ = db.command(&[b"CLIENT", b"REPLY", b"OFF"]);
+        assert!(!db.is_reusable());
+    }
+    assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!(many.accepted(), 2);
+    drop(db);
+    pool.close();
+    many.wait_ended(2);
+    many.finish();
+}
+
 #[test]
 fn a_connection_with_a_half_read_answer_is_closed_and_never_handed_out_again() {
     let ended = Arc::new(AtomicUsize::new(0));

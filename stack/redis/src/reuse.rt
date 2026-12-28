@@ -13,11 +13,13 @@
 //! - `on_idle`: whether an idle connection is still fit to hand out.
 //! - `PoolOptions::check`: whether the settings can work at all.
 //!
-//! A Redis connection has no transaction and no subscription state, so it is
-//! always idle in the sense of `on_return`. The extra reason to close one is
-//! a half-read answer (bytes still pending in the parser): such a connection
-//! is never handed to the next caller. That check lives in `pool`, which can
-//! see the connection; here it is a boolean, `half_read`.
+//! A Redis connection can carry session state left by its last user
+//! (`SELECT`, `MULTI`, `WATCH`, `AUTH`, `CLIENT REPLY`, subscriptions, ...).
+//! `Connection` marks such a connection as not reusable, and the pool closes
+//! it on return. The pool also closes a connection with a half-read answer
+//! (bytes still pending in the parser). This module decides only the
+//! pool-level reasons to close an otherwise clean connection (closed or too
+//! old / idle too long).
 
 use crate::error::Error;
 use std::time::{Duration, Instant};
@@ -84,6 +86,8 @@ pub enum Why {
     Unusable,
     /// It has a reply only partly read: bytes are still pending in the parser.
     HalfRead,
+    /// It left session state behind (another database, a transaction, another user, ...).
+    Tainted,
     /// The pool is closed.
     PoolClosed,
     /// It has lived as long as `max_lifetime`.
@@ -123,21 +127,10 @@ fn reached(limit: Option<Duration>, since: Instant, now: Instant) -> bool {
 }
 
 /// A connection comes back. `born` is when it was opened. `None` keeps it.
-/// A connection that is not usable or has a half-read answer is never kept:
-/// closing it is simpler to get right than repairing it.
-pub fn on_return(
-    options: &PoolOptions,
-    closed: bool,
-    usable: bool,
-    half_read: bool,
-    born: Instant,
-    now: Instant,
-) -> Option<Why> {
-    if !usable {
-        Some(Why::Unusable)
-    } else if half_read {
-        Some(Why::HalfRead)
-    } else if closed {
+/// The caller has already refused connections that are unusable, tainted or
+/// half-read; this decides only the pool-level reasons to close one.
+pub fn on_return(options: &PoolOptions, closed: bool, born: Instant, now: Instant) -> Option<Why> {
+    if closed {
         Some(Why::PoolClosed)
     } else if reached(options.max_lifetime, born, now) {
         Some(Why::TooOld)
