@@ -27,5 +27,5 @@ walk-guards-impl-Walk-a-share_lets-loop-patterns-preserved known =
       (let split =
          bridge.popped _ (sym known.in-Some.is ∙ known.pop.ensures.last) known.pop.ensures.rest in
        subst⁻¹ (λ tree. All (HasPattern tree) known.borrow-pop.new) shared.1.0
-         (All-pop (HasPattern known.loop-patterns.self.old.tree.now) _ known.borrow-pop.new
+         (All-pop (HasPattern known.loop-patterns.self.tree.now) _ known.borrow-pop.new
              (some known.in-Some.field-0) split each).0))
