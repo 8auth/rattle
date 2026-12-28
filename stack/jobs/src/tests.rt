@@ -510,7 +510,9 @@ fn an_async_queue_retries_failures_with_doubling_waits_and_shuts_down_gracefully
         queue.push(Job::new(name, |_| Ok(()))).map_err(|_| ()).unwrap();
     }
     let releaser = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(50));
+        // Release after shutdown has started and set stopping, so the
+        // worker does not pick up queued jobs before shutdown runs.
+        std::thread::sleep(Duration::from_millis(200));
         release.store(1, Ordering::SeqCst);
     });
     assert_eq!(queue.shutdown(), ["second", "third"]);
