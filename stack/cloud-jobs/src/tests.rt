@@ -279,7 +279,7 @@ fn a_job_delivered_twice_runs_once() {
 
 #[test]
 fn a_fifo_group_keeps_its_order() {
-    with_queue(|queue, service| {
+    with_queue(|queue, _service| {
         let queue = queue.clone();
         let g = "mail";
         queue.send_fifo("first", g, "d1").unwrap();
@@ -327,7 +327,7 @@ fn a_failed_fifo_job_keeps_the_order_of_its_group() {
 
 #[test]
 fn a_fifo_job_sent_twice_is_one_job() {
-    with_queue(|queue, service| {
+    with_queue(|queue, _service| {
         let queue = queue.clone();
         let g = "mail";
         let a = queue.send_fifo("pay", g, "dup").unwrap();
@@ -345,19 +345,36 @@ fn a_fifo_job_sent_twice_is_one_job() {
 fn a_fifo_send_carries_group_and_groups_do_not_block_each_other() {
     with_queue(|queue, service| {
         queue.send_fifo("a1", "a", "a1").unwrap();
+        queue.send_fifo("a2", "a", "a2").unwrap();
         queue.send_fifo("b1", "b", "b1").unwrap();
         let asked = service.asked.lock().unwrap();
         let groups: Vec<String> = asked.iter().filter_map(|(_, v)| v.get("MessageGroupId").and_then(|g| g.as_str()).map(str::to_string)).collect();
-        assert_eq!(groups, ["a", "b"]);
+        assert_eq!(groups, ["a", "a", "b"]);
+        let dedup_keys: Vec<Option<String>> = asked.iter().filter(|(action, _)| action == "SendMessage").map(|(_, v)| v.get("MessageDeduplicationId").and_then(|g| g.as_str()).map(str::to_string)).collect();
+        assert_eq!(dedup_keys, [Some("a1".to_string()), Some("a2".to_string()), Some("b1".to_string())]);
         drop(asked);
-        // Different groups are independent: b1 can be received even if a1 was sent first.
+        // a1 is in flight (not deleted): b1 from another group can still be received, a2 is blocked.
         let first = queue.receive(ZERO).unwrap().unwrap();
+        assert_eq!(first.body.as_str(), "a1");
         let second = queue.receive(ZERO).unwrap().unwrap();
-        let mut bodies = vec![first.body.clone(), second.body.clone()];
-        bodies.sort();
-        assert_eq!(bodies, ["a1", "b1"]);
+        assert_eq!(second.body.as_str(), "b1");
+        assert_eq!(queue.receive(ZERO), Ok(None));
         queue.delete(&first).unwrap();
+        let third = queue.receive(ZERO).unwrap().unwrap();
+        assert_eq!(third.body.as_str(), "a2");
         queue.delete(&second).unwrap();
+        queue.delete(&third).unwrap();
+    });
+}
+
+#[test]
+fn a_fifo_send_omits_empty_deduplication_key() {
+    with_queue(|queue, service| {
+        queue.send_fifo("body", "g", "").unwrap();
+        let asked = service.asked.lock().unwrap();
+        let send = asked.iter().find(|(action, _)| action == "SendMessage").unwrap();
+        assert!(send.1.get("MessageGroupId").is_some());
+        assert!(send.1.get("MessageDeduplicationId").is_none());
     });
 }
 
