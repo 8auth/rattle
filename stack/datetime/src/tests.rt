@@ -525,3 +525,13 @@ fn rfc850_picks_latest_candidate_within_cutoff_and_skips_i64_overflow() {
         Some(-9_223_372_036_636_128_000)
     );
 }
+
+#[test]
+fn extreme_dates_keep_exact_day_count_for_weekday_and_add_days() {
+    assert_eq!(Date::new(i64::MIN, 1, 1).unwrap().weekday(), Weekday::Sunday);
+    assert_eq!(Date::new(i64::MIN, 1, 2).unwrap().weekday(), Weekday::Monday);
+    assert_eq!(
+        Date::new(25_252_734_927_768_524, 12, 31).unwrap().add_days(-366),
+        Date::new(25_252_734_927_768_523, 12, 31).unwrap()
+    );
+}

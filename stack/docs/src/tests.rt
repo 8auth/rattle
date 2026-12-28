@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::links::{Links, Place};
 use crate::page;
@@ -175,6 +175,32 @@ fn a_missing_module_file_stops_the_run_before_any_page() {
     assert!(run::generate(&dir, &dir.join("src/doc")).unwrap_err().contains("inside the crate's src"));
     assert!(!dir.join("src/doc").exists());
     assert_eq!(run::generate(&dir, &out).unwrap(), ["index.html", "k.both.html", "search-index.js", "search.js"]);
+}
+
+/// Makes `link` a folder that leads to `target`. On Unix a symbolic link; on Windows a junction
+/// (`mklink /J`), because a symbolic link needs a privilege there that a test can't count on, and a
+/// junction needs none.
+fn make_folder_link(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let made = std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(link).arg(target).output().unwrap();
+        assert!(made.status.success(), "mklink /J failed: {}", String::from_utf8_lossy(&made.stdout));
+    }
+}
+
+#[test]
+fn a_symlink_into_src_is_refused() {
+    let dir = folder("symlink").join("k");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/lib.rt"), "//! Root.\n").unwrap();
+    let link = dir.join("out_link");
+    make_folder_link(&dir.join("src"), &link);
+    let out = link.join("doc");
+    let error = run::generate(&dir, &out).unwrap_err();
+    assert!(error.contains("inside the crate's src"), "{error}");
+    assert!(!dir.join("src/doc").exists());
 }
 
 fn path(text: &str) -> Vec<String> {
