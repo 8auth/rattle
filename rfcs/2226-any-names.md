@@ -1,5 +1,5 @@
 - Start date: 2026-12-28
-- RFC PR: (fill in after opening)
+- RFC PR: #2226
 - Tracking issue: [#238](https://github.com/openrattleorg/rattle/issues/238)
 
 # Summary
