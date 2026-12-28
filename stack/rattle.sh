@@ -4,7 +4,7 @@
 #
 # rattle.sh PACKAGE [CRATE...]: builds the crates of stack/ with the Rattle compiler, and runs their tests.
 #
-# test.sh calls it with the compiler of compiler.sh. The stack is written in Rattle's Rust dialect (its .rs files), and
+# test.sh calls it with the compiler of compiler.sh. The stack is written in Rattle's Rust dialect, and
 # no other compiler builds it.
 #
 # PACKAGE is a folder with rattle (the compiler) and std/ (the standard library, built: core.rti,
@@ -17,7 +17,7 @@
 #
 # For each crate, in the order of test.sh: its library, then its tests, then each test in a process of its
 # own (the harness of rattle/bazel/harness, as the Bazel rule rattle_test runs it), and the programs
-# (src/main.rs) of the crates that have one. notes is also started and asked for /health.
+# (src/main.rt or src/main.rs) of the crates that have one. notes is also started and asked for /health.
 #
 # controls.py tests one planted change at a time, and uses the three variables of test.sh to rebuild only what the
 # change can reach. STACK_BUILD_ONLY=1 builds every library and runs no tests (the clean build).
@@ -41,14 +41,20 @@ cd "$(dirname "$0")"
 # ---- what does not pass yet: "crate|reason" or "crate::path::of::the_test|reason" ----------------------
 
 # Left out, and not in the lists below: a test or module under `#[cfg(panic = "unwind")]` is in no build, since Rattle's
-# `panic` is "abort". The script does not check this list; whoever makes one of them work deletes its attribute and its
-# line here.
+# `panic` is "abort". .github/scripts/source_language.py holds the crates of this list to the attributes in the sources, both
+# ways, and lets no crate get more of them; whoever makes one of these work deletes its attribute and its line here.
+#   client: tests::tls and tests::client_auth, the whole modules
+#       (they start openssl with std::process::Child, which Rattle's std does not have)
 #   server: tests::h2::a_connection_that_waits_for_window_holds_no_more_for_what_the_client_goes_on_to_send
 #       (its counting allocator needs std::alloc::GlobalAlloc, which Rattle's std does not have)
 #   ui-state: tests::mapped, the whole module
 #       (its signals have the type `Mapped<User, str>`, and Rattle refuses `str` as a type argument there)
 #   rpc: form::tests::a_form_with_a_file_reaches_the_function_the_same_with_or_without_a_script
 #       (runs node with std::process::Command, which Rattle's std does not have)
+#   tls: connection_openssl and client_openssl, the whole modules
+#       (they start openssl with std::process::Child, which Rattle's std does not have)
+#   ui: tests::registry, the three tests of a link that leads outside
+#       (they make a folder link, on Windows with std::process::Command, which Rattle's std does not have)
 
 # The library does not build. Its dependents are not built either, and are not listed.
 KNOWN_LIBRARY=(
@@ -188,6 +194,9 @@ below_walk() {
 }
 below() { below_seen=; below_walk "$1"; local c; for c in $below_seen; do [ "$c" = "$1" ] || echo "$c"; done; }
 
+# A crate root's file: BASE.rt if there is one, else BASE.rs.
+root_of() { if [ -f "$1.rt" ]; then echo "$1.rt"; else echo "$1.rs"; fi; }
+
 # build_crate NAME ROOT WHERE [--tests]: interface, bodies and object of one crate into WHERE
 build_crate() {
   local name=$1 root=$2 where=$3 tests=${4:-} dep
@@ -274,7 +283,7 @@ for spec in "${CRATES[@]}"; do
   # change the clean build.
   rm -f "$out/lib/$name".rt?
   if [ "$folder" = "$only_tests" ]; then echo ok > "$out/log/$name.lib"; echo "  $folder: built with its tests"; continue; fi
-  if build_crate "$name" "$here/$folder/src/lib.rs" "$out/lib" > "$out/log/$name.lib.log" 2>&1; then
+  if build_crate "$name" "$(root_of "$here/$folder/src/lib")" "$out/lib" > "$out/log/$name.lib.log" 2>&1; then
     echo ok > "$out/log/$name.lib"; echo "  $folder: ok"
   else
     echo failed > "$out/log/$name.lib"; echo "  $folder: FAILED: $(first_error "$out/log/$name.lib.log")"
@@ -306,11 +315,11 @@ run_crate() {
   local folder=$1 name=$2 deps=$3 id test expected text
   local log=$out/log/$name
   [ "$(cat "$out/log/$name.lib")" = ok ] || { echo "no library" > "$log.tests"; return; }
-  if ! build_crate "$name" "$here/$folder/src/lib.rs" "$out/tests" --tests > "$log.tests.log" 2>&1; then
+  if ! build_crate "$name" "$(root_of "$here/$folder/src/lib")" "$out/tests" --tests > "$log.tests.log" 2>&1; then
     echo "failed to build" > "$log.tests"; first_error "$log.tests.log" >> "$log.tests"; return
   fi
   local opts=(); mapfile -t opts < <(interfaces "$name" "$out/lib")
-  if ! "$rattle" test-list --library-crates "$libraries" --crate-name "$name" --tests --output "$log.list" "${opts[@]}" "$here/$folder/src/lib.rs" > "$log.list.log" 2>&1; then
+  if ! "$rattle" test-list --library-crates "$libraries" --crate-name "$name" --tests --output "$log.list" "${opts[@]}" "$(root_of "$here/$folder/src/lib")" > "$log.list.log" 2>&1; then
     # A crate whose tests are all for other systems (foreign) has none to run.
     if grep -qxF "error: \`$name\` has no tests" "$log.list.log"; then : > "$log.results"; echo ran > "$log.tests"; return; fi
     echo "failed to list" > "$log.tests"; first_error "$log.list.log" >> "$log.tests"; return
@@ -349,10 +358,10 @@ for spec in "${CRATES[@]}"; do
   IFS=: read -r folder name deps <<< "$spec"
   with_program "$folder" || continue
   [ "$folder" != "$only_tests" ] || continue
-  [ -f "$folder/src/main.rs" ] || continue
+  [ -f "$folder/src/main.rs" ] || [ -f "$folder/src/main.rt" ] || continue
   [ "$(cat "$out/log/$name.lib")" = ok ] || continue
   direct="$name ${deps//,/ }"
-  if link_program "${name}_main" "$here/$folder/src/main.rs" "$direct" > "$out/log/$name.main.log" 2>&1; then
+  if link_program "${name}_main" "$(root_of "$here/$folder/src/main")" "$direct" > "$out/log/$name.main.log" 2>&1; then
     echo ok > "$out/log/$name.main"; echo "  $folder: built"
   else
     echo failed > "$out/log/$name.main"; echo "  $folder: FAILED: $(first_error "$out/log/$name.main.log")"

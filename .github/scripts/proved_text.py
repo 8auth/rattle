@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that the shipped text of a proved file is the proved text.
 
-A .rs file of stack/ holds the text of a proved .rt file without its contracts, between the lines
+A file of stack/ in the Rust dialect holds the text of a proved .rt file without its contracts, between the lines
 "// BEGIN NAME.rt, ..." and "// END NAME.rt" (NAME.rt is relative to the crate's folder). The build of
 the crate can't compare the two: Rattle's include_str! reads no file outside src/.
 
@@ -89,7 +89,7 @@ def compare(path, name, first, here):
 
 def main(argv):
     root = Path(argv[0]) if argv else ROOT
-    found = [(path, *it) for path in sorted(root.glob("stack/**/src/**/*.rs")) for it in marks(path.read_text())]
+    found = [(path, *it) for path in sorted(root.glob("stack/**/src/**/*.r[st]")) for it in marks(path.read_text())]
     wrong = [it for it in (compare(*each) for each in found) if it]
     if len(found) < FEWEST:
         wrong.append(f"only {len(found)} files hold proved text, but there were {FEWEST}")
