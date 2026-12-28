@@ -39,32 +39,13 @@ impl Job {
     /// A job whose function is async: it returns a future that is run to
     /// its end on the worker thread through the runtime. Retries, backoff,
     /// shutdown and left-behind names work as for a plain job.
-    pub fn new_async<Fut, F>(name: &str, task: F) -> Job
+    pub fn new_async<Fut, F>(name: &str, mut task: F) -> Job
     where
         F: FnMut(u32) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = Result<(), String>> + 'static,
     {
-        let mut task = task;
-        let wrapped = move |try_number: u32| -> Result<(), String> {
-            let future = task(try_number);
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime::block_on(future)))
-                .unwrap_or_else(|panic| {
-                    let text = panic.downcast_ref::<&str>().map(|s| s.to_string())
-                        .or_else(|| panic.downcast_ref::<String>().cloned());
-                    Err(format!("panicked: {}", text.unwrap_or_default()))
-                })
-        };
+        let wrapped = move |try_number: u32| -> Result<(), String> { runtime::block_on(task(try_number)) };
         Job { name: name.to_string(), task: Box::new(wrapped), tries: 1, backoff: Duration::from_secs(1) }
-    }
-
-    /// The same as `new_async`, for callers that name the constructor
-    /// after the function.
-    pub fn async_new<Fut, F>(name: &str, task: F) -> Job
-    where
-        F: FnMut(u32) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), String>> + 'static,
-    {
-        Job::new_async(name, task)
     }
 
     /// At most `tries` runs in all (at least 1).
