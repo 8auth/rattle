@@ -221,8 +221,14 @@ fn element_content_keeps_names_but_not_extra_stops() {
     let link = Node::new("a").unwrap().attr("href", "#letter").unwrap().attr("tabindex", "3").unwrap()
         .child(Element::text("Letter")).unwrap();
     let button = Node::new("button").unwrap().child(Element::text("Preview")).unwrap();
-    let size = Node::new("span").unwrap().child(Element::text("1 KB")).unwrap()
+    let parts = [("note", "true", true), ("plain", "Plaintext-Only", true), ("bare", "", true),
+        ("fixed", "False", false), ("invalid", "maybe", false)];
+    let mut size = Node::new("span").unwrap().child(Element::text("1 KB")).unwrap()
         .child(Element::node(button)).unwrap();
+    for (id, value, _) in parts {
+        let part = Node::new("i").unwrap().attr("id", id).unwrap().attr("contenteditable", value).unwrap();
+        size = size.child(Element::node(part)).unwrap();
+    }
     let mut grid = TreeGrid::new(&["Name", "Size"], vec![
         Row::new("Letter", vec![Element::node(link), Element::node(size)], Vec::new()),
     ]).unwrap();
@@ -234,6 +240,11 @@ fn element_content_keeps_names_but_not_extra_stops() {
     let buttons = with_role(&shown, Role::Button);
     assert_eq!(buttons[0].name, "Preview");
     assert_eq!(attr(&shown, &buttons[0].path, "tabindex").as_deref(), Some("-1"));
+    let html = ui::render::render_to_string(&shown);
+    for (id, value, editable) in parts {
+        let tab = if editable { " tabindex=\"-1\"" } else { "" };
+        assert!(html.contains(&format!("<i id=\"{id}\" contenteditable=\"{value}\"{tab}>")), "{html}");
+    }
     check_stop(&grid);
     grid.key(Key::Right);
     check_stop(&grid);
