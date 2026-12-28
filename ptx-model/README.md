@@ -130,6 +130,15 @@ give another result. The theorem `saxpy` of `PTXModel/EmittedSaxpyProof.lean`:
 one number at `i` only has to show what one thread does alone, and `Elementwise.runs` says what the launch does under
 every interleaving. `EmittedSaxpy.lean` and `EmittedSaxpyTests.lean` are as for `vector_add`.
 
+Neither kernel has a data race. `PTXModel/EmittedRaceProof.lean` has a theorem for each, `vector_add_no_conflicts` and
+`saxpy_no_conflicts`:
+
+> For every launch as above of at most 2³² threads, and for every order of the threads' instructions, finished or not: no
+> turn fails, and no two threads touch the same byte when one of them writes it.
+
+`EmittedAccessTrace.lean` says what counts as a conflict and records the loads and stores of a run without changing the
+run. `EmittedConflictTests.lean` and `EmittedRaceTests.lean` have examples of both.
+
 `lake` doesn't watch the `.ptx` file, so build from clean after changing it. Nothing yet checks that the files are still
 what `emit_ptx` writes: those kernels are not on `main`.
 
