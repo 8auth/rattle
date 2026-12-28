@@ -89,7 +89,7 @@ pub mod statements;
 pub mod upgrade;
 pub mod value;
 
-pub use copy::{CopyIn, CopyOut};
+pub use copy::{quote_literal, CopyIn, CopyOut, ToLiteral};
 pub use error::{Error, ServerError};
 pub use message::{Column, TxStatus};
 pub use notify::Notification;
