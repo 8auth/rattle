@@ -200,7 +200,7 @@ pub trait ToLiteral {
 }
 
 /// Quotes `value` as a SQL literal for a `COPY` statement.
-pub fn quote_literal<T: ToLiteral + ?Sized>(value: &T) -> Result<String, Error> {
+pub fn quote_literal(value: &dyn ToLiteral) -> Result<String, Error> {
     value.to_literal()
 }
 
