@@ -101,17 +101,8 @@
 /SECURITY.yaml                 @noler-projects @openrattleorg/core-maintainers
 /NOTICE                        @noler-projects @openrattleorg/core-maintainers
 
-# Every licence file, wherever it is: the owner alone changes what the project or
-# a part of it is licensed under (owner, 28 Dec 2026). These come after
-# **/third_party/, so they hold there too.
-**/LICENSE*                    @noler-projects
-**/LICENCE*                    @noler-projects
-**/UNLICENSE*                  @noler-projects
-**/COPYING*                    @noler-projects
-**/COPYRIGHT*                  @noler-projects
-
 # Prose: plain-wording docs, issue and PR templates and the site's text.
-# Being owned, these come last so they override `*` and /.github/ above.
+# Being owned, these come late so they override `*` and /.github/ above.
 # `# prose` keeps them out of the trusted base (no `## Soundness` needed).
 # The core team may merge them, except the project's two front pages, README.md
 # and the site: only the owner changes how Open Rattle presents itself.
@@ -125,3 +116,12 @@
 /.github/pull_request_template.md @noler-projects @openrattleorg/core-maintainers # prose
 /site/index.html               @noler-projects # prose
 /site/llms.txt                 @noler-projects # prose
+
+# Every licence file, wherever it is: the owner alone changes what the project or
+# a part of it is licensed under (owner, 28 Dec 2026). These are the last lines of
+# all, so no folder's line above takes a licence file back.
+**/LICENSE*                    @noler-projects
+**/LICENCE*                    @noler-projects
+**/UNLICENSE*                  @noler-projects
+**/COPYING*                    @noler-projects
+**/COPYRIGHT*                  @noler-projects
