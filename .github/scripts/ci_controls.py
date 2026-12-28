@@ -1424,6 +1424,11 @@ CONTROLS = [
     # A command asks for more crates than a run may name.
     ("scripts/landing_proofs.py", "    if len(asked) <= LONGEST or len(needed) == 1:\n", "    if True:\n",
      "test_landing_proofs.Verdict", "test_crates_too_long_for_one_run_are_split_between_runs"),
+    # A night names its concurrency group after all of its crates, and GitHub starts no such run.
+    ("workflows/prove-main.yml", "      group: night-${{ github.sha }}\n", "",
+     "test_landing_proofs.Night", "test_github_starts_a_full_night"),
+    ("workflows/prove-crates.yml", "inputs.group || format(", "format(",
+     "test_landing_proofs.Night", "test_github_starts_a_full_night"),
     # A run that proved another commit counts.
     ("scripts/landing_proofs.py", "        if commit in heads:\n", "        if True:\n",
      "test_landing_proofs.Runs", ("test_a_run_of_another_commit_does_not_count",
