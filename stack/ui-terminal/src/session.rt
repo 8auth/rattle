@@ -55,8 +55,9 @@ pub struct Session<A: App> {
     /// Of the tree and state as they are now, or `None`.
     page: Option<Page>,
     closed: bool,
-    /// The open dialog focus is inside, and where focus was before it entered.
-    dialog_opener: Option<(Path, Option<Path>)>,
+    /// Open dialogs focus is inside, each with where focus was before it
+    /// entered, innermost last.
+    dialog_openers: Vec<(Path, Option<Path>)>,
 }
 
 struct Fired {
@@ -157,7 +158,7 @@ impl<A: App> Session<A> {
             reveal: true,
             page: None,
             closed: false,
-            dialog_opener: None,
+            dialog_openers: Vec::new(),
         };
         session.caret = session.value().len();
         session
@@ -297,21 +298,37 @@ impl<A: App> Session<A> {
                 self.drafts.insert(path, draft);
             }
         }
-        // When an open dialog closes, give focus back to what opened it.
-        if let Some((dialog, opener)) = self.dialog_opener.clone() {
-            let still_open = self.open_dialogs().iter().any(|path| path == &dialog);
-            if !still_open {
-                let focus_inside = self.focus.as_ref().map_or(true, |focus| focus.starts_with(&dialog));
-                if focus_inside {
-                    if let Some(opener) = opener.filter(|path| self.node(path).is_some()) {
-                        let _ = self.set_focus(Some(opener));
-                    } else {
-                        let _ = self.set_focus(None);
-                    }
-                }
-                self.dialog_opener = None;
+        // Follow patches through the remembered dialog paths too.
+        let mut openers = std::mem::take(&mut self.dialog_openers);
+        for (dialog, opener) in &mut openers {
+            *dialog = match follow(dialog, patches) { Some(path) => path, None => continue };
+            *opener = opener.take().and_then(|path| follow(&path, patches));
+        }
+        // Drop entries whose dialog vanished in the patch; restore focus for
+        // those that closed while focus was still inside them, innermost first.
+        let mut closed: Vec<(Path, Option<Path>)> = Vec::new();
+        let mut kept: Vec<(Path, Option<Path>)> = Vec::new();
+        let current_dialogs = self.open_dialogs();
+        for (dialog, opener) in openers {
+            if current_dialogs.iter().any(|path| path == &dialog) {
+                kept.push((dialog, opener));
+            } else {
+                closed.push((dialog, opener));
             }
         }
+        // Innermost first: sort by dialog path length descending.
+        closed.sort_by_key(|(dialog, _)| std::cmp::Reverse(dialog.len()));
+        for (dialog, opener) in closed {
+            let focus_inside = self.focus.as_ref().map_or(true, |focus| focus.starts_with(&dialog));
+            if focus_inside {
+                if let Some(opener) = opener.filter(|path| self.node(path).is_some()) {
+                    let _ = self.set_focus(Some(opener));
+                } else {
+                    let _ = self.set_focus(None);
+                }
+            }
+        }
+        self.dialog_openers = kept;
     }
 
     /// Moves focus, and tells both elements. `None` takes it away.
@@ -320,18 +337,19 @@ impl<A: App> Session<A> {
             return Ok(());
         }
         // Remember where focus was before it enters an open dialog, so it
-        // can go back when that dialog closes.
+        // can go back when that dialog closes. Keep one entry per dialog on a
+        // stack, so nested dialogs return focus in order.
         let old_focus = self.focus.clone();
         let new_dialog = to
             .as_ref()
             .and_then(|path| self.open_dialogs().into_iter().find(|dialog| path.starts_with(dialog)));
-        let current_dialog = self.dialog_opener.as_ref().map(|(dialog, _)| dialog.clone());
-        if new_dialog != current_dialog {
-            if let Some(dialog) = new_dialog {
-                self.dialog_opener = Some((dialog, old_focus));
-            } else {
-                self.dialog_opener = None;
+        if let Some(dialog) = new_dialog {
+            if !self.dialog_openers.iter().any(|(existing, _)| existing == &dialog) {
+                self.dialog_openers.push((dialog, old_focus));
             }
+        } else {
+            // Focus left every open dialog: drop the remembered openers.
+            self.dialog_openers.clear();
         }
         self.coming = to;
         self.commit()?;
