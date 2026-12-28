@@ -875,9 +875,9 @@ impl Connection {
     fn attempt(&mut self, plan: &Plan, sql: &str, values: &[Option<String>], result_format: Format, deadline: Instant) -> Result<(Result<Rows, ServerError>, Option<Stage>), Error> {
         let limits = Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes };
         let (bytes, mut exchange) = match plan {
-            Plan::Plain => (frontend::query_with_format(sql, values, result_format)?, Exchange::new(limits)),
-            Plan::Prepare { name, close } => (frontend::prepare_with_format(close, name, sql, values, result_format)?, Exchange::named(limits, close.len())),
-            Plan::Reuse { name, close } => (frontend::reuse_with_format(close, name, values, result_format)?, Exchange::kept(limits, close.len())),
+            Plan::Plain => (frontend::query_with_format(sql, values, result_format)?, Exchange::new_with_format(limits, result_format)),
+            Plan::Prepare { name, close } => (frontend::prepare_with_format(close, name, sql, values, result_format)?, Exchange::named_with_format(limits, close.len(), result_format)),
+            Plan::Reuse { name, close } => (frontend::reuse_with_format(close, name, values, result_format)?, Exchange::kept_with_format(limits, close.len(), result_format)),
         };
         let result = self.converse(&bytes, &mut exchange, deadline)?;
         self.statements.settle(plan, sql, exchange.closed(), exchange.parsed(), exchange.failed());

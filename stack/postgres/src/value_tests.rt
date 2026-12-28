@@ -611,10 +611,15 @@ fn binary_whole_numbers_give_the_same_value_and_wrong_length_is_an_error() {
         let row = Row::with_formats(vec![Some(bad.clone())], vec![Format::Binary]);
         assert!(refused(row.get_i64(0)), "len {}", bad.len());
     }
-    for bad in [vec![], vec![0u8], vec![0u8; 3], vec![0u8; 5], vec![0u8; 8]] {
+    for bad in [vec![], vec![0u8], vec![0u8; 3], vec![0u8; 5], vec![0u8; 9]] {
         let row = Row::with_formats(vec![Some(bad.clone())], vec![Format::Binary]);
         assert!(refused(row.get_i32(0)), "len {}", bad.len());
     }
+    // 8-byte int8 is accepted by get_i32 when it fits.
+    let row = Row::with_formats(vec![Some(0i64.to_be_bytes().to_vec())], vec![Format::Binary]);
+    assert_eq!(row.get_i32(0).unwrap(), Some(0));
+    let row = Row::with_formats(vec![Some(9_000_000_000i64.to_be_bytes().to_vec())], vec![Format::Binary]);
+    assert!(refused(row.get_i32(0)));
 }
 
 #[test]
@@ -630,8 +635,12 @@ fn binary_floats_give_the_same_value_and_wrong_length_is_an_error() {
     let nan = Row::with_formats(vec![Some(f64::NAN.to_bits().to_be_bytes().to_vec())], vec![Format::Binary]);
     assert!(nan.get_f64(0).unwrap().unwrap().is_nan());
     // float4 is also read.
-    let row = Row::with_formats(vec![Some((1.5f32).to_bits().to_be_bytes().to_vec())], vec![Format::Binary]);
+    let row = Row::with_meta(vec![Some((1.5f32).to_bits().to_be_bytes().to_vec())], vec![Format::Binary], vec![700]);
     assert_eq!(row.get_f64(0).unwrap(), Some(1.5f64));
+    // float4 text/binary agree (0.1 is not exactly representable in binary32).
+    let bin = Row::with_meta(vec![Some((0.1f32).to_bits().to_be_bytes().to_vec())], vec![Format::Binary], vec![700]);
+    let text = Row::with_meta(vec![Some(b"0.1".to_vec())], vec![Format::Text], vec![700]);
+    assert_eq!(bin.get_f64(0).unwrap().unwrap().to_bits(), text.get_f64(0).unwrap().unwrap().to_bits());
 
     for bad in [vec![], vec![0u8; 3], vec![0u8; 5], vec![0u8; 7], vec![0u8; 9]] {
         let row = Row::with_formats(vec![Some(bad.clone())], vec![Format::Binary]);

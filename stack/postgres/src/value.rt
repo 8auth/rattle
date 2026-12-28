@@ -968,8 +968,6 @@ impl<T: FromText> FromText for Vec<Option<T>> {
 // numbers, bytea as raw bytes, uuid as 16 bytes, timestamptz as microseconds
 // since 2000-01-01 00:00:00 UTC.
 
-const MICROS_FROM_1970_TO_2000: i64 = 946_684_800_i64 * 1_000_000_i64;
-
 fn bad_len(what: &'static str) -> Error {
     Error::BadValue(what)
 }
@@ -1023,10 +1021,19 @@ impl TimestampTz {
             i64::MAX => Ok(TimestampTz::Infinity),
             i64::MIN => Ok(TimestampTz::NegInfinity),
             _ => {
-                let unix = micros.checked_add(MICROS_FROM_1970_TO_2000)
-                    .ok_or(Error::BadValue("timestamptz binary value is out of range"))?;
-                // Binary timestamptz is UTC: the instant as a civil time at offset 0.
-                TimestampTz::from_unix_micros(unix)
+                // Microseconds since 2000-01-01 00:00:00 UTC (Postgres epoch).
+                // Convert directly to avoid overflowing an intermediate Unix micros value.
+                const MICROS_PER_DAY: i64 = 86_400_000_000;
+                const PG_EPOCH_DAYS_FROM_UNIX: i64 = 10_957; // days 1970-01-01 -> 2000-01-01
+                let days = micros.div_euclid(MICROS_PER_DAY);
+                let micros_of_day = micros.rem_euclid(MICROS_PER_DAY);
+                let (year, month, day) = civil_from_days(days + PG_EPOCH_DAYS_FROM_UNIX);
+                let year = i32::try_from(year).map_err(|_| Error::BadValue("timestamptz year does not fit"))?;
+                let hour = (micros_of_day / 3_600_000_000) as u32;
+                let minute = ((micros_of_day / 60_000_000) % 60) as u32;
+                let second = ((micros_of_day / 1_000_000) % 60) as u32;
+                let microsecond = (micros_of_day % 1_000_000) as u32;
+                TimestampTz::new(year, month, day, hour, minute, second, microsecond, 0)
             }
         }
     }
@@ -1039,11 +1046,24 @@ impl Row {
         match self.get(i)? {
             None => Ok(None),
             Some(bytes) => match self.format(i)? {
-                Format::Text => f64::from_text(std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?).map(Some),
-                Format::Binary => match bytes.len() {
-                    4 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
-                    8 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
-                    _ => Err(Error::BadValue("a binary float has the wrong length")),
+                Format::Text => {
+                    let text = std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?;
+                    let v = f64::from_text(text)?;
+                    if self.type_oid(i)? == 700 {
+                        // float4: round through f32 so text/binary forms agree.
+                        Ok(Some((v as f32) as f64))
+                    } else {
+                        Ok(Some(v))
+                    }
+                }
+                Format::Binary => match self.type_oid(i)? {
+                    700 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
+                    701 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
+                    _ => match bytes.len() {
+                        4 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
+                        8 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
+                        _ => Err(Error::BadValue("a binary float has the wrong length")),
+                    },
                 },
             },
         }

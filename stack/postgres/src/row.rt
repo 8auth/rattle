@@ -8,16 +8,23 @@ use crate::message::{Column, Format};
 pub struct Row {
     values: Vec<Option<Vec<u8>>>,
     formats: Vec<Format>,
+    type_oids: Vec<u32>,
 }
 
 impl Row {
     pub(crate) fn new(values: Vec<Option<Vec<u8>>>) -> Row {
         let formats = vec![Format::Text; values.len()];
-        Row { values, formats }
+        let type_oids = vec![0; values.len()];
+        Row { values, formats, type_oids }
     }
 
     pub(crate) fn with_formats(values: Vec<Option<Vec<u8>>>, formats: Vec<Format>) -> Row {
-        Row { values, formats }
+        let type_oids = vec![0; values.len()];
+        Row { values, formats, type_oids }
+    }
+
+    pub(crate) fn with_meta(values: Vec<Option<Vec<u8>>>, formats: Vec<Format>, type_oids: Vec<u32>) -> Row {
+        Row { values, formats, type_oids }
     }
 
     pub fn len(&self) -> usize {
@@ -36,6 +43,11 @@ impl Row {
     /// The format of column `i`: text or binary.
     pub fn format(&self, i: usize) -> Result<Format, Error> {
         self.formats.get(i).copied().ok_or(Error::NoColumn(i))
+    }
+
+    /// The PostgreSQL type OID of column `i`, or 0 when unknown.
+    pub fn type_oid(&self, i: usize) -> Result<u32, Error> {
+        self.type_oids.get(i).copied().ok_or(Error::NoColumn(i))
     }
 
     /// Column `i` as text. A value that is not UTF-8 is an error.
@@ -60,12 +72,26 @@ impl Row {
                     .parse::<i64>()
                     .map(Some)
                     .map_err(|_| Error::BadValue("not an integer that fits 64 bits")),
-                Format::Binary => match bytes.len() {
-                    2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as i64)),
-                    4 => Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as i64)),
-                    8 => Ok(Some(i64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]))),
-                    _ => Err(Error::BadValue("a binary integer has the wrong length")),
-                },
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    let expected = match oid {
+                        21 => Some(2usize), // int2
+                        23 => Some(4usize), // int4
+                        20 => Some(8usize), // int8
+                        _ => None,
+                    };
+                    if let Some(n) = expected {
+                        if bytes.len() != n {
+                            return Err(Error::BadValue("a binary integer has the wrong length"));
+                        }
+                    }
+                    match bytes.len() {
+                        2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as i64)),
+                        4 => Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as i64)),
+                        8 => Ok(Some(i64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]))),
+                        _ => Err(Error::BadValue("a binary integer has the wrong length")),
+                    }
+                }
             },
         }
     }
@@ -79,11 +105,29 @@ impl Row {
                     .parse::<i32>()
                     .map(Some)
                     .map_err(|_| Error::BadValue("not an integer that fits 32 bits")),
-                Format::Binary => match bytes.len() {
-                    2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as i32)),
-                    4 => Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))),
-                    _ => Err(Error::BadValue("a binary int4 has the wrong length")),
-                },
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    let expected = match oid {
+                        21 => Some(2usize), // int2
+                        23 => Some(4usize), // int4
+                        20 => Some(8usize), // int8
+                        _ => None,
+                    };
+                    if let Some(n) = expected {
+                        if bytes.len() != n {
+                            return Err(Error::BadValue("a binary integer has the wrong length"));
+                        }
+                    }
+                    match bytes.len() {
+                        2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as i32)),
+                        4 => Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))),
+                        8 => {
+                            let v = i64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]);
+                            i32::try_from(v).map(Some).map_err(|_| Error::BadValue("not an integer that fits 32 bits"))
+                        }
+                        _ => Err(Error::BadValue("a binary integer has the wrong length")),
+                    }
+                }
             },
         }
     }
