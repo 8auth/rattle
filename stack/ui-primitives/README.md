@@ -43,6 +43,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/rating.rt`](src/rating.rt) | A star-rating radio group with arrow keys, and a read-only display with half stars |
 | [`src/resizable_panels.rt`](src/resizable_panels.rt) | Panels with dividers moved by dragging or the arrow keys, never below each panel's smallest size; another window size shares the room as before |
 | [`src/carousel.rt`](src/carousel.rt) | Slides that move on by themselves, but not under the pointer or focus, nor for people who ask for less motion; a slide the user goes to stays |
+| [`src/lightbox.rt`](src/lightbox.rt) | A picture shown large in a modal dialog, with Previous and Next, a position like '3 of 12', and focus back to the small picture last shown on close |
 | [`src/data_table.rt`](src/data_table.rt) | A table whose column names sort up, down and not at all, with a filter under each; equal rows keep their order, empty cells come last |
 | [`src/tree_grid.rt`](src/tree_grid.rt) | A tree with app-defined columns, row-first keyboard focus and one Tab stop |
 | [`src/tree_view.rt`](src/tree_view.rt) | Names inside names: Right opens or goes in, Left closes or goes out, a letter finds a visible name |
@@ -146,6 +147,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | File drop | `drag_over` when a drag enters, `leave` or `cancel` when it leaves, and `drop` or `choose` with the files; `remove` for the button on a chosen file |
 | Resizable panels | `drag` with the position of the pointer, and `resize` with the room for the panels, without the dividers |
 | Carousel | Pointer and focus going in and out, the time that passed (`tick`), whether the user asks for less motion, and clicks: `press_play`, `previous`, `next`, `show` |
+| Lightbox | The page and where it sits, the picture to show and the path of each small picture (`open`); `key` for Tab, Shift+Tab, Escape and arrows; `previous`, `next` or `show` for the buttons |
 | Tree view | A click on a name (`click`) or beside it, where the stylesheet draws the open or closed mark (`toggle`) |
 | Tags input | The text of the box after each edit (`type_text`); `leave` when focus leaves the whole field (not when it moves from the box to a tag); keys pressed on a tag (Backspace removes it) |
 

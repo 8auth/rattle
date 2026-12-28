@@ -16,6 +16,7 @@ mod date_picker;
 mod dialog;
 mod file_drop;
 mod hover_card;
+mod lightbox;
 mod loading;
 mod menu;
 mod navigation_menu;
