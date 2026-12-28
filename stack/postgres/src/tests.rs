@@ -588,6 +588,7 @@ fn the_other_messages_are_the_ones_in_the_docs() {
     let len = (initial.len() - 1) as i32;
     initial[1..5].copy_from_slice(&len.to_be_bytes());
     assert_eq!(frontend::sasl_initial("SCRAM-SHA-256", b"n,,xx").unwrap(), initial);
+    assert!(matches!(frontend::sasl_initial("SCRAM\0SHA", b"n,,xx"), Err(Error::BadRequest(_))));
     assert_eq!(frontend::sasl_response(b"abc").unwrap(), [b'p', 0, 0, 0, 7, b'a', b'b', b'c']);
     let many = vec![None; frontend::MAX_PARAMS + 1];
     assert!(matches!(frontend::query("SELECT 1", &many), Err(Error::BadRequest(_))));
@@ -1649,6 +1650,9 @@ impl Peer {
                             status = b'E';
                             self.fail("42601", "syntax error", status);
                         }
+                        b"SELECT pg_catalog.pg_listening_channels()" => {
+                            self.answer(&[("pg_listening_channels", 25)], &[], "SELECT 0", status);
+                        }
                         sql => {
                             status = match sql {
                                 b"BEGIN" => b'T',
@@ -2158,3 +2162,11 @@ fn one_real(db: &mut Connection) {
 // ---- COPY: the tests live beside the fake server they use ----
 
 mod copy_tests;
+
+// ---- statements kept between calls: beside the fake server too ----
+
+mod kept;
+
+// ---- cancelling a statement at its deadline: a server that takes a second connection ----
+
+mod cancel;
