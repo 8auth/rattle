@@ -488,17 +488,29 @@ fn multipart_body(file: &mut File, plan: &Plan) -> io::Result<(Vec<u8>, String)>
         let mut left = count;
         while left > 0 {
             let mut piece = vec![0u8; left.min(PIECE as u64) as usize];
-            let n = file.read(&mut piece)?;
-            if n == 0 {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the file got shorter while it was sent"));
+            loop {
+                match file.read(&mut piece) {
+                    Ok(0) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "the file got shorter while it was sent",
+                        ));
+                    }
+                    Ok(n) => {
+                        piece.truncate(n);
+                        bytes.extend_from_slice(&piece);
+                        left -= n as u64;
+                        break;
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                }
             }
-            piece.truncate(n);
-            bytes.extend_from_slice(&piece);
-            left -= n as u64;
         }
         parts.push(bytes);
     }
     // RFC 2046 section 5.1.1: the boundary must not appear in the encapsulated parts.
+    let base = boundary.clone();
     let mut tries: u32 = 0;
     loop {
         let marker = format!("--{boundary}").into_bytes();
@@ -507,7 +519,13 @@ fn multipart_body(file: &mut File, plan: &Plan) -> io::Result<(Vec<u8>, String)>
             break;
         }
         tries += 1;
-        boundary = format!("{boundary}-{tries}");
+        let suffix = format!("-{tries}");
+        let max_base = 70usize.saturating_sub(suffix.len());
+        let mut cut = base.clone();
+        if cut.len() > max_base {
+            cut.truncate(max_base);
+        }
+        boundary = format!("{cut}{suffix}");
     }
     let mut out = Vec::new();
     for ((first, last), bytes) in plan.parts.iter().zip(parts.iter()) {
