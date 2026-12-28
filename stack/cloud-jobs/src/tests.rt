@@ -386,6 +386,15 @@ fn a_fifo_send_needs_a_group() {
 }
 
 #[test]
+fn a_fifo_group_and_dedup_allow_backslash_but_refuse_space() {
+    with_queue(|queue, _service| {
+        queue.send_fifo("b", "a\\b", "d\\1").unwrap();
+        assert!(matches!(queue.send_fifo("b", "a b", "d"), Err(Error::BadJob(_))));
+        assert!(matches!(queue.send_fifo("b", "g", "d 1"), Err(Error::BadJob(_))));
+    });
+}
+
+#[test]
 fn recent_remembers_the_last_jobs_only() {
     let once = Recent::new(2);
     for id in ["1", "2", "3"] {
