@@ -569,7 +569,7 @@ impl Connection {
     fn taints_state(args: &[&[u8]]) -> bool {
         let Some(cmd) = args.first() else { return false; };
         let is = |name: &[u8]| cmd.len() == name.len() && cmd.iter().zip(name.iter()).all(|(a, b)| a.to_ascii_uppercase() == *b);
-        if is(b"SELECT") || is(b"MULTI") || is(b"WATCH") || is(b"AUTH") || is(b"HELLO") || is(b"RESET") || is(b"MONITOR") || is(b"SUBSCRIBE") || is(b"PSUBSCRIBE") || is(b"UNSUBSCRIBE") || is(b"PUNSUBSCRIBE") || is(b"DISCARD") {
+        if is(b"SELECT") || is(b"MULTI") || is(b"WATCH") || is(b"AUTH") || is(b"HELLO") || is(b"RESET") || is(b"MONITOR") || is(b"SUBSCRIBE") || is(b"PSUBSCRIBE") || is(b"UNSUBSCRIBE") || is(b"PUNSUBSCRIBE") || is(b"SSUBSCRIBE") || is(b"SUNSUBSCRIBE") || is(b"DISCARD") {
             return true;
         }
         if is(b"CLIENT") {
