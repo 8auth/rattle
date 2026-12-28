@@ -60,26 +60,38 @@ pub enum Error {
     Check,
 }
 
-/// A picture: its size, its pixels as 8-bit red, green, blue and alpha, row
-/// by row from the top, with colour not multiplied by alpha, in the colour
-/// space that its ICC profile names, or sRGB when it has none.
+/// A picture: its size, its pixels as 8-bit or 16-bit red, green, blue and
+/// alpha, row by row from the top, with colour not multiplied by alpha, in
+/// the colour space that its ICC profile names, or sRGB when it has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     width: u32,
     height: u32,
+    depth: u8,
     pixels: Vec<u8>,
     icc: Option<Vec<u8>>,
 }
 
 impl Image {
-    /// A picture of `width` × `height` pixels, or `None` if `pixels` is not
-    /// four bytes for each, or the size is 0 or over `MAX_PIXELS`.
+    /// A picture of `width` × `height` 8-bit pixels, or `None` if `pixels` is
+    /// not four bytes for each, or the size is 0 or over `MAX_PIXELS`.
     pub fn new(width: u32, height: u32, pixels: Vec<u8>) -> Option<Image> {
         let count = width as u64 * height as u64;
         if width == 0 || height == 0 || count > MAX_PIXELS || pixels.len() as u64 != count * 4 {
             return None;
         }
-        Some(Image { width, height, pixels, icc: None })
+        Some(Image { width, height, depth: 8, pixels, icc: None })
+    }
+
+    /// A picture of `width` × `height` 16-bit pixels, or `None` if `pixels`
+    /// is not eight bytes for each (red, green, blue, alpha as big-endian
+    /// 16-bit values), or the size is 0 or over `MAX_PIXELS`.
+    pub fn new_u16(width: u32, height: u32, pixels: Vec<u8>) -> Option<Image> {
+        let count = width as u64 * height as u64;
+        if width == 0 || height == 0 || count > MAX_PIXELS || pixels.len() as u64 != count * 8 {
+            return None;
+        }
+        Some(Image { width, height, depth: 16, pixels, icc: None })
     }
 
     /// The same picture with `icc`, the bytes of an ICC profile, as its
@@ -97,7 +109,14 @@ impl Image {
         self.height
     }
 
-    /// Four bytes for each pixel: red, green, blue, alpha.
+    /// Bits in each colour sample: 8 or 16.
+    pub fn depth(&self) -> u8 {
+        self.depth
+    }
+
+    /// Four samples for each pixel: red, green, blue, alpha. Each sample is
+    /// one byte when `depth()` is 8, or a big-endian 16-bit value when
+    /// `depth()` is 16.
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
@@ -109,7 +128,10 @@ impl Image {
 
     /// Whether every pixel has full alpha.
     pub fn is_opaque(&self) -> bool {
-        self.pixels.chunks_exact(4).all(|p| p[3] == 255)
+        match self.depth {
+            16 => self.pixels.chunks_exact(8).all(|p| p[6] == 255 && p[7] == 255),
+            _ => self.pixels.chunks_exact(4).all(|p| p[3] == 255),
+        }
     }
 }
 
