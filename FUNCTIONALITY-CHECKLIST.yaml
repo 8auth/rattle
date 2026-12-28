@@ -4150,8 +4150,8 @@ rows:
     rust: "Rust GPU and Python crates"
     openrattle: "Yes"
     origin: fork
-    evidence: [stack/gpu-core/src/parts.rs, stack/gpu/src/main.rs, stack/gpu/README.md]
-    test_file: stack/gpu-core/src/tests.rs
+    evidence: [stack/gpu-core/src/parts.rt, stack/gpu/src/main.rt, stack/gpu/README.md]
+    test_file: stack/gpu-core/src/tests.rt
     test_name: devices_get_balanced_parts_in_order
     issue: 1440
     reason: "The Rattle host checked every sum against the CPU on one and two RTX 3090s, including uneven splits."
@@ -4551,8 +4551,8 @@ rows:
     rust: "Rust GPU and Python crates"
     openrattle: "Yes"
     origin: fork
-    evidence: [stack/gpu-core/src/parts.rs, stack/gpu/src/main.rs, stack/gpu/README.md]
-    test_file: stack/gpu-core/src/tests.rs
+    evidence: [stack/gpu-core/src/parts.rt, stack/gpu/src/main.rt, stack/gpu/README.md]
+    test_file: stack/gpu-core/src/tests.rt
     test_name: remote_parts_return_to_their_own_places
     issue: 1440
     reason: "A Rattle coordinator with the driver hidden checked 1,048,577 sums from two RTX 3090 workers on a second Linux host. The same protocol also ran with a GPU on each host in the earlier rustc test."
