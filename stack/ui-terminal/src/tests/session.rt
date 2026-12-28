@@ -336,6 +336,33 @@ fn the_page_scrolls_and_shows_what_has_focus() {
 }
 
 #[test]
+fn a_part_scrolls_and_shows_what_has_focus() {
+    let buttons: Vec<Element> = (0..9).map(|i| el("button", &[], vec![t(&i.to_string())])).collect();
+    let mut session = one(vec![el("div", &[("style", "height: 3rem; overflow: auto")], buttons)]);
+    press(&mut session, &["Tab"]);
+    assert_eq!(session.focus(), Some(&vec![0, 0]));
+    for _ in 0..4 {
+        press(&mut session, &["Tab"]);
+    }
+    assert_eq!(session.focus(), Some(&vec![0, 4]));
+    assert!(text(&mut session).contains('4'));
+}
+
+#[test]
+fn a_part_inside_a_part_scrolls() {
+    let inner: Vec<Element> = (0..6).map(|i| el("button", &[], vec![t(&format!("i{i}")])).collect();
+    let middle = el("div", &[("style", "height: 2rem; overflow: auto")], inner);
+    let outer_buttons: Vec<Element> = vec![middle];
+    let mut session = one(vec![el("div", &[("style", "height: 4rem; overflow: auto")], outer_buttons)]);
+    press(&mut session, &["Tab"]);
+    assert_eq!(session.focus(), Some(&vec![0, 0, 0]));
+    for _ in 0..3 {
+        press(&mut session, &["Tab"]);
+    }
+    assert_eq!(session.focus(), Some(&vec![0, 0, 3]));
+}
+
+#[test]
 fn a_resize_lays_the_page_out_again() {
     let mut session = one(vec![t("one two three")]);
     assert_eq!(text(&mut session), "one two three");

@@ -50,6 +50,8 @@ pub struct Session<A: App> {
     /// `change`.
     before: Option<String>,
     scroll: usize,
+    /// Scroll offsets for parts that scroll, keyed by their path.
+    scrolls: std::collections::BTreeMap<Path, usize>,
     /// The next frame shows the focused element.
     reveal: bool,
     /// Of the tree and state as they are now, or `None`.
@@ -141,6 +143,7 @@ impl<A: App> Session<A> {
             caret: 0,
             before: None,
             scroll: 0,
+            scrolls: std::collections::BTreeMap::new(),
             reveal: true,
             page: None,
             closed: false,
@@ -198,6 +201,15 @@ impl<A: App> Session<A> {
                     if self.fire(&path, Event::Wheel(wheel))?.prevented {
                         return Ok(());
                     }
+                    // Scroll the part under the pointer when it can scroll.
+                    if let Some(container) = self.scroll_container(&path) {
+                        let offset = self.scrolls.get(&container).copied().unwrap_or(0);
+                        let next = if down { offset.saturating_add(WHEEL_ROWS) } else { offset.saturating_sub(WHEEL_ROWS) };
+                        self.scrolls.insert(container, next);
+                        self.page = None;
+                        self.reveal = false;
+                        return Ok(());
+                    }
                 }
                 self.scroll_by(WHEEL_ROWS, down);
                 Ok(())
@@ -224,10 +236,16 @@ impl<A: App> Session<A> {
     /// Lays the page out if it changed, and keeps `scroll` on it.
     fn arrange(&mut self) {
         if self.page.is_none() {
-            let look = Look { drafts: &self.drafts, focus: self.focus.as_ref(), caret: self.caret };
+            let look = Look { drafts: &self.drafts, focus: self.focus.as_ref(), caret: self.caret, scrolls: &mut self.scrolls, reveal: self.reveal };
             self.page = Some(layout(self.runtime.shown(), self.columns, &look));
         }
         let page = self.page.as_ref().expect("it was just made");
+        // Clamp each scrolling part to its content.
+        for (path, (content, view)) in &page.scroll_parts {
+            if let Some(offset) = self.scrolls.get_mut(path) {
+                *offset = (*offset).min(content.saturating_sub(*view));
+            }
+        }
         if std::mem::take(&mut self.reveal)
             && let Some(focus) = &self.focus
             && let Some((first, last)) = page.caret().map(|(_, y)| (y, y)).or_else(|| page.span(focus))
@@ -247,6 +265,22 @@ impl<A: App> Session<A> {
         // `arrange` keeps it on the page.
         self.scroll = if down { self.scroll.saturating_add(rows) } else { self.scroll.saturating_sub(rows) };
         self.reveal = false;
+    }
+
+    /// The nearest ancestor (or the element itself) that is a scrolling part.
+    fn scroll_container(&self, path: &[usize]) -> Option<Path> {
+        for end in (0..=path.len()).rev() {
+            let at = &path[..end];
+            if let Some(node) = self.node(at) {
+                let shape = crate::style::Box::of(node);
+                if shape.height.is_some()
+                    && matches!(shape.overflow, crate::style::Overflow::Auto | crate::style::Overflow::Scroll)
+                {
+                    return Some(at.to_vec());
+                }
+            }
+        }
+        None
     }
 
     fn node(&self, path: &[usize]) -> Option<&Node> {
@@ -355,6 +389,27 @@ impl<A: App> Session<A> {
             return Ok(());
         }
         let screen = self.lines.saturating_sub(1).max(1);
+        // Scroll the part that has the focus when it can scroll; otherwise the page.
+        let container = self.focus.as_deref().and_then(|path| self.scroll_container(path));
+        if let Some(container) = container {
+            let rows = match key {
+                "ArrowUp" => Some((1usize, false)),
+                "ArrowDown" => Some((1, true)),
+                "PageUp" => Some((screen, false)),
+                "PageDown" | " " => Some((screen, true)),
+                "Home" => Some((usize::MAX, false)),
+                "End" => Some((usize::MAX, true)),
+                _ => None,
+            };
+            if let Some((rows, down)) = rows {
+                let offset = self.scrolls.get(&container).copied().unwrap_or(0);
+                let next = if down { offset.saturating_add(rows) } else { offset.saturating_sub(rows) };
+                self.scrolls.insert(container, next);
+                self.page = None;
+                self.reveal = false;
+                return Ok(());
+            }
+        }
         match key {
             "ArrowUp" => self.scroll_by(1, false),
             "ArrowDown" => self.scroll_by(1, true),
