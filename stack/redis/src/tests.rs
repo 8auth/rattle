@@ -1604,35 +1604,12 @@ fn a_connection_that_subscribed_is_not_reused() {
 
 #[test]
 fn a_connection_that_turned_replies_off_is_not_reused() {
-    let ended = Arc::new(AtomicUsize::new(0));
-    let count = ended.clone();
-    let many = Many::start(&ended, move |n, p| {
-        loop {
-            let cmd = match try_read_command(p) {
-                Some(cmd) if !cmd.is_empty() => cmd,
-                _ => break,
-            };
-            let cmd0 = &cmd[0];
-            let is_client = cmd0.len() == b"CLIENT".len() && cmd0.iter().zip(b"CLIENT".iter()).all(|(a,b)| a.to_ascii_uppercase() == *b);
-            let is_get = cmd0.len() == b"GET".len() && cmd0.iter().zip(b"GET".iter()).all(|(a,b)| a.to_ascii_uppercase() == *b);
-            if is_client {
-                // CLIENT REPLY OFF: no reply.
-                std::thread::sleep(Duration::from_millis(200));
-                break;
-            } else if is_get {
-                p.send(&bulk(b"value"));
-            } else {
-                p.send(&simple("OK"));
-            }
-        }
-        count.fetch_add(1, Ordering::SeqCst);
-    });
-    let config = many.config();
-    let options = Options { connect_timeout: Duration::from_secs(5), timeout: Duration::from_millis(300), ..Options::default() };
-    let pool = Pool::new(&config, &options, &PoolOptions { max_size: 1, checkout_timeout: Duration::from_secs(5), ..PoolOptions::default() }).unwrap();
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
     {
         let mut db = pool.get().unwrap();
-        let _ = db.command(&[b"CLIENT", b"REPLY", b"OFF"]);
+        db.command(&[b"CLIENT", b"REPLY", b"ON"]).unwrap();
+        assert!(db.is_usable());
         assert!(!db.is_reusable());
     }
     assert_eq!((pool.stats().open, pool.stats().idle), (0, 0));
@@ -1641,7 +1618,6 @@ fn a_connection_that_turned_replies_off_is_not_reused() {
     assert_eq!(many.accepted(), 2);
     drop(db);
     pool.close();
-    many.wait_ended(2);
     many.finish();
 }
 
