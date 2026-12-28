@@ -315,7 +315,7 @@ Looking up a host name has no deadline (`std` cannot bound it); an address needs
 
 ## Not here yet
 
-Turning channel binding off (see above), a client certificate (`sslcert`, `sslkey`), a certificate revocation list, the system's root store, TLS with AES-256-GCM, `sslmode=require`/`prefer`/`verify-ca` (see above), binary formats (including binary COPY), parameters in COPY statements, `COPY BOTH` (streaming replication), cancelling a COPY, cancelling a statement from another thread, `Parse` with parameter types, keeping a statement that begins with a comment or a parenthesis, sending a call again after an error at `Bind`, sending several statements in one call, the other authentication methods (Kerberos, GSS, SSPI, clear-text, MD5).
+Turning channel binding off (see above), a client certificate (`sslcert`, `sslkey`), a certificate revocation list, the system's root store, TLS with AES-256-GCM, `sslmode=require`/`prefer`/`verify-ca` (see above), binary parameter formats and binary formats for types other than whole-number, float, `bytea`, `uuid` and `timestamptz` query results (including binary COPY), parameters in COPY statements, `COPY BOTH` (streaming replication), cancelling a COPY, cancelling a statement from another thread, `Parse` with parameter types, keeping a statement that begins with a comment or a parenthesis, sending a call again after an error at `Bind`, sending several statements in one call, the other authentication methods (Kerberos, GSS, SSPI, clear-text, MD5).
 
 ```sh
 stack/test.sh postgres

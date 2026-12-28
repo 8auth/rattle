@@ -215,7 +215,8 @@ impl Exchange {
                 }
                 let size: usize = values.iter().map(|v| v.as_ref().map_or(0, Vec::len)).sum();
                 self.bytes = self.bytes.checked_add(size).filter(|&b| b <= self.limits.max_bytes).ok_or(Error::TooLarge("the size of the result"))?;
-                self.rows.push(Row::new(values));
+                let formats = self.columns.iter().map(|c| c.format).collect();
+                self.rows.push(Row::with_formats(values, formats));
                 State::Rows
             }
             (State::Rows | State::Tag, Backend::CommandComplete(tag)) => {
