@@ -91,7 +91,7 @@ Label spelling, parameter-name prefixes and other entry points are outside this 
 Start with `Emitted.antt` for the instruction rules, `EmittedVectorAdd.antt`
 for the instruction list and turns, and `EmittedVectorAddStatement.antt`
 for the theorem. Read the Lean guard and this document for the connection
-to the saved file. Those five files are about 530 lines. The checker checks
+to the saved file. Those five files are about 620 lines. The checker checks
 the proofs of the one-thread execution and of any sequence of turns. At
 the end of `EmittedVectorAddProof.antt`, check that
 `emitted-vector-add-every-order` has type `EveryOrder`, and that
