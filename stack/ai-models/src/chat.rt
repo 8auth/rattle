@@ -5,6 +5,7 @@
 //! parts that a streamed answer shares with a whole one.
 //! Never absorbs: the connection (`lib.rt`) or events (`stream.rt`).
 
+use crate::tools::{write_calls, write_tools, Pieces, Tool, ToolCall};
 use crate::Error;
 use json::Value;
 
@@ -15,17 +16,59 @@ pub enum Role {
     User,
     /// An earlier answer of the model.
     Assistant,
+    /// What a call that the model asked for gave back.
+    Tool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Message {
     pub role: Role,
     pub text: String,
+    /// The calls that the model asked for; only with `Role::Assistant`.
+    pub calls: Vec<ToolCall>,
+    /// The ID of the call that this is the result of; only with `Role::Tool`.
+    pub call_id: Option<String>,
 }
 
 impl Message {
     pub fn new(role: Role, text: &str) -> Message {
-        Message { role, text: text.to_string() }
+        Message { role, text: text.to_string(), calls: Vec::new(), call_id: None }
+    }
+
+    /// An earlier answer of the model that asked for `calls`. A service
+    /// wants it before their results.
+    pub fn with_calls(text: &str, calls: &[ToolCall]) -> Message {
+        Message { calls: calls.to_vec(), ..Message::new(Role::Assistant, text) }
+    }
+
+    /// What `call` gave back, or why it failed: the model reads both. Each
+    /// call of an answer needs one before the conversation can go on.
+    pub fn result(call: &ToolCall, text: &str) -> Message {
+        Message { call_id: Some(call.id.clone()), ..Message::new(Role::Tool, text) }
+    }
+
+    fn to_json(&self) -> Result<Value, Error> {
+        let role = match self.role {
+            Role::System => "system",
+            Role::User => "user",
+            Role::Assistant => "assistant",
+            Role::Tool => "tool",
+        };
+        if !self.calls.is_empty() && self.role != Role::Assistant {
+            return Err(Error::BadRequest("a message with calls that is not the model's"));
+        }
+        if self.call_id.is_some() != (self.role == Role::Tool) {
+            return Err(Error::BadRequest("a result without its call, or a call ID on another message"));
+        }
+        let content = if self.text.is_empty() && !self.calls.is_empty() { Value::Null } else { Value::String(self.text.clone()) };
+        let mut fields = vec![("role", Value::String(role.to_string())), ("content", content)];
+        if !self.calls.is_empty() {
+            fields.push(("tool_calls", write_calls(&self.calls)));
+        }
+        if let Some(id) = &self.call_id {
+            fields.push(("tool_call_id", Value::String(id.clone())));
+        }
+        Ok(object(&fields))
     }
 }
 
@@ -38,31 +81,33 @@ pub struct Chat {
     /// The most tokens to write; the service's own limit when `None`.
     pub max_tokens: Option<u32>,
     pub temperature: Option<f64>,
+    /// What the model may ask the program to call.
+    pub tools: Vec<Tool>,
     /// Fields that only some services know, sent as they are.
     pub extra: Vec<(String, Value)>,
 }
 
 /// The fields that `Chat` writes itself.
-const OURS: [&str; 5] = ["model", "messages", "stream", "max_tokens", "temperature"];
+const OURS: [&str; 6] = ["model", "messages", "stream", "max_tokens", "temperature", "tools"];
 
 impl Chat {
     pub fn new(model: &str, messages: Vec<Message>) -> Chat {
-        Chat { model: model.to_string(), messages, max_tokens: None, temperature: None, extra: Vec::new() }
+        Chat { model: model.to_string(), messages, max_tokens: None, temperature: None, tools: Vec::new(), extra: Vec::new() }
+    }
+
+    /// The most tokens that the answer may have, as far as the request says;
+    /// `max_completion_tokens` is a newer name of the same limit.
+    pub(crate) fn limit(&self) -> Option<u64> {
+        let newer = self.extra.iter().find(|(name, _)| name == "max_completion_tokens").and_then(|(_, most)| most.as_f64());
+        self.max_tokens.map(u64::from).into_iter().chain(newer.map(|most| most as u64)).min()
     }
 
     /// The body of the request.
     pub fn to_json(&self, stream: bool) -> Result<String, Error> {
-        let messages = self.messages.iter().map(|message| {
-            let role = match message.role {
-                Role::System => "system",
-                Role::User => "user",
-                Role::Assistant => "assistant",
-            };
-            object(&[("role", Value::String(role.to_string())), ("content", Value::String(message.text.clone()))])
-        });
+        let messages = self.messages.iter().map(Message::to_json).collect::<Result<Vec<Value>, Error>>()?;
         let mut fields = vec![
             ("model".to_string(), Value::String(self.model.clone())),
-            ("messages".to_string(), Value::Array(messages.collect())),
+            ("messages".to_string(), Value::Array(messages)),
             ("stream".to_string(), Value::Bool(stream)),
         ];
         if let Some(most) = self.max_tokens {
@@ -75,6 +120,12 @@ impl Chat {
             }
             fields.push(("temperature".to_string(), Value::Number(temperature)));
         }
+        if !self.tools.is_empty() {
+            if self.extra.iter().any(|(name, value)| name == "n" && *value != Value::Number(1.0)) {
+                return Err(Error::BadRequest("several answers with tools: their tokens are counted together"));
+            }
+            fields.push(("tools".to_string(), write_tools(&self.tools)?));
+        }
         for (name, value) in &self.extra {
             if OURS.contains(&name.as_str()) || fields.iter().any(|(known, _)| known == name) {
                 return Err(Error::BadRequest("an extra field that is written already"));
@@ -85,7 +136,7 @@ impl Chat {
     }
 }
 
-fn object(fields: &[(&str, Value)]) -> Value {
+pub(crate) fn object(fields: &[(&str, Value)]) -> Value {
     Value::Object(fields.iter().map(|(name, value)| (name.to_string(), value.clone())).collect())
 }
 
@@ -98,6 +149,9 @@ pub enum Stop {
     Length,
     /// The service's filter left something out.
     Filter,
+    /// It asks for calls, and goes on when it has their results. Some
+    /// services say `End` instead, so look at the calls and not at this.
+    Calls,
     /// Another reason, in the service's own word.
     Other(String),
 }
@@ -108,6 +162,7 @@ impl Stop {
             "stop" => Stop::End,
             "length" => Stop::Length,
             "content_filter" => Stop::Filter,
+            "tool_calls" => Stop::Calls,
             other => Stop::Other(other.to_string()),
         }
     }
@@ -128,13 +183,16 @@ impl Usage {
     }
 }
 
-/// A whole answer. Only its text is read: tool calls, a model's reasoning
+/// A whole answer. Its text and its tool calls are read: a model's reasoning
 /// and other parts that a service adds are left out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
     /// Empty when the model wrote no text, as when all its tokens went into
     /// reasoning.
     pub text: String,
+    /// What the model asks the program to call. Empty when it was not
+    /// finished, which is only sure when `Chat::max_tokens` is set.
+    pub calls: Vec<ToolCall>,
     pub stop: Stop,
     /// `None` when the service did not say.
     pub usage: Option<Usage>,
@@ -142,11 +200,21 @@ pub struct Answer {
 
 impl Answer {
     pub fn read(body: &[u8]) -> Result<Answer, Error> {
+        Answer::within(body, None)
+    }
+
+    /// The same, for a request that allows at most `limit` tokens.
+    pub(crate) fn within(body: &[u8], limit: Option<u64>) -> Result<Answer, Error> {
         let answer = decode(body)?;
         let choice = choice(&answer).ok_or(Error::Malformed("no choice in the answer"))?;
         let message = choice.get("message").ok_or(Error::Malformed("no message in the answer"))?;
         let stop = stop(choice).ok_or(Error::Malformed("the answer does not say why it ends"))?;
-        Ok(Answer { text: text(message)?.to_string(), stop, usage: Usage::read(&answer) })
+        let text = text(message)?.to_string();
+        let usage = Usage::read(&answer);
+        let mut pieces = Pieces::default();
+        pieces.take(message)?;
+        let stop = pieces.stop(stop, usage, limit);
+        Ok(Answer { text, calls: pieces.finish(&stop)?, stop, usage })
     }
 }
 
