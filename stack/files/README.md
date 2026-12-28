@@ -35,7 +35,7 @@ The decisions are pure, in modules that never see the file system or the clock, 
 | `If-Match` or `If-Unmodified-Since` that fails | 412 |
 | One range, `bytes=2-5`, `bytes=2-` or `bytes=-3` | 206 with `Content-Range: bytes 2-5/20` and only those bytes. With `If-Range`, only if it still matches, else 200 with the whole file |
 | A range that starts past the end, or `bytes=-0` | 416 with `Content-Range: bytes */20` |
-| Several ranges | 206 with `multipart/byteranges`; ranges that touch or overlap are joined, an unsatisfiable range is ignored when others are, and more than 100 ranges fall back to the whole file, 200 |
+| Several ranges | 206 with `multipart/byteranges`; ranges that touch or overlap are joined, an unsatisfiable range is ignored when others are, and more than 100 ranges or 8 MiB of parts fall back to the whole file, 200 |
 | A malformed range, another unit, `Range` on `HEAD` | The whole file, 200 (section 14.2 lets a server ignore `Range`) |
 | Any other method | 405 with `Allow: GET, HEAD` from `respond`. Through `mount`, only `GET` is routed, so `server` answers 405 with `Allow: GET` |
 | A path that ends in `/` | The `index.html` below it. A folder without one is 404 unless `list_directories(true)` is on. `/folder` without the slash is 404 by default; with `redirect(true)` it answers 301 to `/folder/` when the folder has an `index.html` |

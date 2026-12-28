@@ -13,7 +13,8 @@
 //! Several ranges are answered as a list of byte ranges (for a multipart
 //! byteranges answer): ranges that touch or overlap are joined, a range that
 //! is not satisfiable is ignored when others are, and more than `MAX_RANGES`
-//! ranges are answered with the whole file instead of a lot of tiny parts.
+//! ranges are answered with the whole file instead of a lot of tiny parts, as
+//! are parts that add up to more than `MAX_PARTS_BYTES`.
 //! An empty file has no bytes to send, so a satisfiable suffix of it is the
 //! whole (empty) file too.
 //! Numbers of any length are read without overflow or panic (section 14.1.2):
@@ -23,6 +24,10 @@
 
 /// The most ranges answered as parts before falling back to the whole file.
 pub const MAX_RANGES: usize = 100;
+
+/// The most bytes answered as parts. The multipart body is built in memory, so
+/// a request for more than this gets the whole file, which is sent in pieces.
+pub const MAX_PARTS_BYTES: u64 = 8 << 20;
 
 /// What to send.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +93,10 @@ pub fn select(value: &str, len: u64) -> Selection {
                 if let Some(&(first, last)) = joined.first() {
                     return Selection::Partial { first, last };
                 }
+            }
+            // Joined ranges do not overlap, so their sum is at most `len`.
+            if joined.iter().map(|&(first, last)| last - first + 1).sum::<u64>() > MAX_PARTS_BYTES {
+                return Selection::Whole;
             }
             Selection::Parts(joined)
         }

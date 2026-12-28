@@ -372,6 +372,12 @@ fn several_ranges_are_selected_joined_and_limited() {
     // Too many ranges fall back to the whole file.
     let many = (0..(crate::range::MAX_RANGES + 1)).map(|i| format!("{}-{}", i * 2, i * 2)).collect::<Vec<_>>().join(",");
     assert_eq!(select(&format!("bytes={many}"), 100_000), Selection::Whole);
+    // Parts are built in memory, so too many bytes fall back to the whole file.
+    let most = crate::range::MAX_PARTS_BYTES;
+    let fits = format!("bytes=0-{},{}-{}", most - 2, most, most);
+    assert_eq!(select(&fits, 1 << 40), parts(&[(0, most - 2), (most, most)]));
+    let over = format!("bytes=0-{},{}-{}", most - 1, most + 1, most + 1);
+    assert_eq!(select(&over, 1 << 40), Selection::Whole);
 }
 
 #[test]
