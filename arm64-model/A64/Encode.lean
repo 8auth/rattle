@@ -137,13 +137,11 @@ def encode (i : Instr) : BitVec 32 :=
   | .ldrPart size rt rn imm => sizedForm 0x39400000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
   | .strPart size rt rn imm => sizedForm 0x39000000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldrsb wide rt rn imm =>
-    BitVec.ofNat 32 ((if wide then 0x39800000 else 0x39C00000) ||| ((imm &&& 0xFFF) <<< 10)
-      ||| (rn.val <<< 5) ||| rt.val)
+    sizedForm (if wide then 0x39800000 else 0x39C00000) 0 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldrsh wide rt rn imm =>
-    BitVec.ofNat 32 ((if wide then 0x79800000 else 0x79C00000) ||| ((imm &&& 0xFFF) <<< 10)
-      ||| (rn.val <<< 5) ||| rt.val)
+    sizedForm (if wide then 0x39800000 else 0x39C00000) 1 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldrsw rt rn imm =>
-    BitVec.ofNat 32 (0xB9800000 ||| ((imm &&& 0xFFF) <<< 10) ||| (rn.val <<< 5) ||| rt.val)
+    sizedForm 0x39800000 2 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldur size rt rn imm => sizedForm 0x38400000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .stur size rt rn imm => sizedForm 0x38000000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .ldar size rt rn => sizedForm 0x08DFFC00 size.val rt rn 0
