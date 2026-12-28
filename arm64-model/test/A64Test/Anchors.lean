@@ -29,6 +29,16 @@ theorem movkDecodes : decode 0xF2A00020 = some (.movK 0 1 1) := by decide
 theorem ldrAnchor : encode (.ldr 0 1 0) = 0xF9400020 := by decide
 theorem ldrDecodes : decode 0xF9400020 = some (.ldr 0 1 0) := by decide
 
+theorem ldrsbXAnchor : encode (.ldrsb true 0 1 0) = 0x39800020 := by decide
+theorem ldrsbXDecodes : decode 0x39800020 = some (.ldrsb true 0 1 0) := by decide
+theorem ldrsbWAnchor : encode (.ldrsb false 0 1 0) = 0x39C00020 := by decide
+theorem ldrsbWDecodes : decode 0x39C00020 = some (.ldrsb false 0 1 0) := by decide
+theorem ldrshXAnchor : encode (.ldrsh true 0 1 0) = 0x79800020 := by decide
+theorem ldrshXDecodes : decode 0x79800020 = some (.ldrsh true 0 1 0) := by decide
+theorem ldrshWAnchor : encode (.ldrsh false 0 1 0) = 0x79C00020 := by decide
+theorem ldrshWDecodes : decode 0x79C00020 = some (.ldrsh false 0 1 0) := by decide
+theorem ldrswAnchor : encode (.ldrsw 0 1 0) = 0xB9800020 := by decide
+theorem ldrswDecodes : decode 0xB9800020 = some (.ldrsw 0 1 0) := by decide
 theorem strAnchor : encode (.str 0 1 0) = 0xF9000020 := by decide
 theorem strDecodes : decode 0xF9000020 = some (.str 0 1 0) := by decide
 
