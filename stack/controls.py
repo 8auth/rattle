@@ -7642,6 +7642,7 @@ CONTROLS = [
     ("redis", "redis/src/lib.rs",
      "Ok(0) => return Err(Error::Io(io::ErrorKind::UnexpectedEof)),", "Ok(0) => return Ok(Value::Null),",
      ("a_server_that_closes_the_connection_gives_an_io_error",
+      "a_connection_that_failed_is_closed_and_never_handed_out_again",
       "secure::a_connection_cut_in_the_middle_of_a_reply_is_an_error_and_never_a_short_reply",
       "secure::a_pipeline_cut_after_its_first_reply_gives_no_replies",
       "secure::a_connection_cut_between_replies_is_the_same_closed_connection_as_over_plain_tcp",
