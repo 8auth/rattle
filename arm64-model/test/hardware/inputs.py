@@ -318,6 +318,17 @@ def float_compare(base):
     return make
 
 
+def float_select(base):
+    def make(c):
+        double = c.r.randrange(2)
+        rd = c.target_register()
+        rn = c.float(double)
+        rm = c.float(double, near=rn)
+        cond = c.r.randrange(16)
+        return base | double << 22 | rm << 16 | cond << 12 | rn << 5 | rd
+    return make
+
+
 def float_convert(c):
     double = c.r.randrange(2)  # what it reads
     rn = c.float(double)
@@ -406,7 +417,10 @@ FORMS = {
     "addImmHigh": arithmetic_immediate(0x91400000, False),
     "subImmHigh": arithmetic_immediate(0xD1400000, False),
     "adr": lambda c: 0x10000000 | c.r.randrange(4) << 29 | c.r.getrandbits(19) << 5 | c.reg(),
+    "bicReg": shifted(0x8A200000),
     "ornReg": shifted(0xAA200000),
+    "eonReg": shifted(0xCA200000),
+    "bicsReg": shifted(0xEA200000),
     "adc": three(0x9A000000),
     "adcs": three(0xBA000000),
     "sbc": three(0xDA000000),
@@ -461,6 +475,8 @@ FORMS = {
     "fmaxnm": float_three(0x1E206800),
     "fminnm": float_three(0x1E207800),
     "fmadd": float_multiply_add(0x1F000000),
+    "fmsub": float_multiply_add(0x1F008000),
+    "fnmadd": float_multiply_add(0x1F200000),
     "fabs": float_two(0x1E20C000),
     "fneg": float_two(0x1E214000),
     "fsqrt": float_two(0x1E21C000),
@@ -470,6 +486,8 @@ FORMS = {
     "frintz": float_two(0x1E25C000),
     "frinta": float_two(0x1E264000),
     "fcmp": float_compare(0x1E202000),
+    "fcmpe": float_compare(0x1E202010),
+    "fcsel": float_select(0x1E200C00),
     "fcvt": float_convert,
     "fmovTo": bits_to_float(0x1E270000),
     "fmovFrom": bits_from_float(0x1E260000),
