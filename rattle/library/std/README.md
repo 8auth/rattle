@@ -165,7 +165,8 @@ No contract rules out:
 - A `Vec<T, A>` needs `A: Copy` to make a second buffer, as in `clone`. Only with `Global` can a `for` loop take a `&Vec` or `&mut Vec`, so use `iter()` or `iter_mut()`.
 - A `Vec` has `drain`, `splice`, `extract_if` and `leak` only in `Global`. The first three hold the buffer until their iterator is dropped, so forgetting it leaves the vector empty. `Drain` is invariant in its element's type.
 - A slice's `sort`, `to_vec`, `concat`, `join` and `repeat` come from traits in the prelude. A stable sort of more than 20 items allocates.
-- A `VecDeque` moves to the start of a new block when it grows. Its binary searches may give any match, and not the last. Its `Drain` is invariant in `T`, and leaking one empties the queue. Elements of no size have a capacity too.
+- A `VecDeque` asks its allocator for a longer block when it grows, and then moves only a part of its elements, if they wrapped around. Its binary searches may give any match, and not the last. Its `Drain` is invariant in `T`, and leaking one empties the queue. Elements of no size have a capacity too.
+- A `VecDeque<T, A>` needs `A: Copy` for `clone` and `split_off`, which make a second queue. Only one in `Global` has `drain`: the `Drain` takes the buffer, and the queue that it borrows needs another, so also another allocator. `new`, `with_capacity`, `default`, `collect` and `from` an array make one in `Global`.
 - A `BinaryHeap` gives equal elements in no promised order. One with an allocator other than `Global` has no `drain`, `retain` or `peek_mut`. The dialect's takes no allocator.
 - A `LinkedList` checks its length for overflow as it grows. Its `Iter` takes five words, and is shown as a list. Forgetting its `ExtractIf` loses the elements that weren't tested.
 - Some of the collections' iterators are other names for a slice's, a `Vec`'s or each other's, so a trait can't have an impl for each, and they may be shown differently.
