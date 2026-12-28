@@ -18,8 +18,8 @@ pub use crate::{
 pub mod unconfined {
     pub use crate::rt::{Expect, ExpectErr, Unwrap, UnwrapErr};
     pub use crate::{
-        assert, assert_eq, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne, panic, todo,
-        unimplemented, unreachable,
+        assert, assert_eq, assert_matches, assert_ne, debug_assert, debug_assert_eq, debug_assert_ne,
+        panic, todo, unimplemented, unreachable,
     };
 }
 
