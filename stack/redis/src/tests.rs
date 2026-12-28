@@ -1360,6 +1360,11 @@ fn a_returned_connection_is_used_again_with_one_connection() {
         let mut db = pool.get().unwrap();
         one_get(&mut db);
     }
+    let start = Instant::now();
+    while many.accepted() < 1 {
+        assert!(start.elapsed() < Duration::from_secs(5), "the fake server never accepted a connection");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(many.accepted(), 1);
     let stats = pool.stats();
     assert_eq!((stats.open, stats.idle, stats.max_size, stats.closed), (1, 1, 4, false));
@@ -1404,11 +1409,11 @@ fn a_waiting_get_is_woken_when_a_connection_comes_back() {
     let many = Many::serving();
     let pool = pool_of(&many, 1);
     let held = pool.get().unwrap();
+    let start = Instant::now();
     let giver = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(200));
         drop(held);
     });
-    let start = Instant::now();
     let mut db = pool.get().expect("the connection came back in time");
     let took = start.elapsed();
     assert!(took >= Duration::from_millis(100) && took < Duration::from_secs(3), "took {took:?}");
