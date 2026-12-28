@@ -2,7 +2,7 @@
 //! writes them in JSON.
 //!
 //! Owns: `Tool`, `ToolCall`, and how calls are read, whole or put together from the pieces of a stream.
-//! Never absorbs: the rest of a message (`chat.rs`), or running anything: that is for the caller.
+//! Never absorbs: the rest of a message (`chat.rt`), or running anything: that is for the caller.
 
 #![dialect(Rust)]
 
