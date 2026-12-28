@@ -106,7 +106,10 @@ def encode (i : Instr) : BitVec 32 :=
     BitVec.ofNat 32 (0xD1400000 ||| ((imm &&& 0xFFF) <<< 10) ||| (rn.val <<< 5) ||| rd.val)
   | .adr rd imm => BitVec.ofNat 32 (0x10000000 ||| ((imm &&& 3) <<< 29)
       ||| (((imm >>> 2) &&& 0x7FFFF) <<< 5) ||| rd.val)
+  | .bicReg rd rn rm amt => regForm 0x8A200000 rd rn rm amt
   | .ornReg rd rn rm amt => regForm 0xAA200000 rd rn rm amt
+  | .eonReg rd rn rm amt => regForm 0xCA200000 rd rn rm amt
+  | .bicsReg rd rn rm amt => regForm 0xEA200000 rd rn rm amt
   | .adc rd rn rm => regForm 0x9A000000 rd rn rm 0
   | .adcs rd rn rm => regForm 0xBA000000 rd rn rm 0
   | .sbc rd rn rm => regForm 0xDA000000 rd rn rm 0
@@ -133,6 +136,12 @@ def encode (i : Instr) : BitVec 32 :=
   | .csinc rd rn rm cond => regForm 0x9A800400 rd rn rm (cond.val <<< 2)
   | .ldrPart size rt rn imm => sizedForm 0x39400000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
   | .strPart size rt rn imm => sizedForm 0x39000000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrsb wide rt rn imm =>
+    sizedForm (if wide then 0x39800000 else 0x39C00000) 0 rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrsh wide rt rn imm =>
+    sizedForm (if wide then 0x39800000 else 0x39C00000) 1 rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrsw rt rn imm =>
+    sizedForm 0x39800000 2 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldur size rt rn imm => sizedForm 0x38400000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .stur size rt rn imm => sizedForm 0x38000000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .ldar size rt rn => sizedForm 0x08DFFC00 size.val rt rn 0
@@ -161,6 +170,8 @@ def encode (i : Instr) : BitVec 32 :=
   | .fmaxnm double rd rn rm => floatForm 0x1E206800 false double rd rn rm
   | .fminnm double rd rn rm => floatForm 0x1E207800 false double rd rn rm
   | .fmadd double rd rn rm ra => floatForm (0x1F000000 ||| (ra.val <<< 10)) false double rd rn rm
+  | .fmsub double rd rn rm ra => floatForm (0x1F008000 ||| (ra.val <<< 10)) false double rd rn rm
+  | .fnmadd double rd rn rm ra => floatForm (0x1F200000 ||| (ra.val <<< 10)) false double rd rn rm
   | .fabs double rd rn => floatForm 0x1E20C000 false double rd rn 0
   | .fneg double rd rn => floatForm 0x1E214000 false double rd rn 0
   | .fsqrt double rd rn => floatForm 0x1E21C000 false double rd rn 0
@@ -170,6 +181,10 @@ def encode (i : Instr) : BitVec 32 :=
   | .frintz double rd rn => floatForm 0x1E25C000 false double rd rn 0
   | .frinta double rd rn => floatForm 0x1E264000 false double rd rn 0
   | .fcmp double rn rm => floatForm 0x1E202000 false double 0 rn rm
+  | .fcmpe double rn rm => floatForm 0x1E202010 false double 0 rn rm
+  | .fcsel double rd rn rm cond =>
+    BitVec.ofNat 32 (0x1E200C00 ||| (double.toNat <<< 22) ||| (rm.val <<< 16) ||| (cond.val <<< 12)
+      ||| (rn.val <<< 5) ||| rd.val)
   | .fcvt true rd rn => regForm 0x1E22C000 rd rn 0 0
   | .fcvt false rd rn => regForm 0x1E624000 rd rn 0 0
   | .fmovTo double rd rn => floatForm 0x1E270000 double double rd rn 0

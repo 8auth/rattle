@@ -33,11 +33,11 @@ def main():
                        env={**os.environ, "STACK_OUT": str(out)})
         source = tmp / "sample" / "src"
         source.mkdir(parents=True)
-        (source / "lib.rs").write_text(
+        (source / "lib.rt").write_text(
             "//! See [`part::Gear`], [`part::Gear::teeth`] and [`part::Mode::Slow`].\npub mod part;\n"
             "/// <img src=x> Turns.\npub fn turn() {}\n"
         )
-        (source / "part.rs").write_text("/// Has teeth.\npub struct Gear { pub teeth: u8 }\npub enum Mode { Slow }\n")
+        (source / "part.rt").write_text("/// Has teeth.\npub struct Gear { pub teeth: u8 }\npub enum Mode { Slow }\n")
         pages = tmp / "pages"
         subprocess.run([str(out / "docs"), str(tmp / "sample"), str(pages)], check=True, stdout=subprocess.DEVNULL)
         chrome = Chrome(tmp / "profile")
