@@ -1199,15 +1199,14 @@ fn a_kept_statement_can_be_read_in_text_then_binary() {
         assert!(p.scram("pencil", false));
         p.send(&ready(b'I'));
 
-        // First call: Parse/Bind/Describe/Execute/Sync, text result.
-        let (sql, _) = p.query();
-        assert_eq!(sql, "SELECT 7::int4");
+        // First call (named prepared statement): Parse/Bind/Describe/Execute/Sync, text result.
+        let frames: Vec<(u8, Vec<u8>)> = (0..5).map(|_| p.msg()).collect();
+        assert_eq!(frames.iter().map(|f| f.0).collect::<Vec<u8>>(), b"PBDES");
         p.answer(&[("n", 23)], &[vec![Some(&b"7"[..])]], "SELECT 1", b'I');
 
         // Second call (same SQL, reused): Describe(S) Bind Execute Sync.
         let frames: Vec<(u8, Vec<u8>)> = (0..4).map(|_| p.msg()).collect();
-        let types: Vec<u8> = frames.iter().map(|f| f.0).collect();
-        assert_eq!(types, b"DBES");
+        assert_eq!(frames.iter().map(|f| f.0).collect::<Vec<u8>>(), b"DBES");
         // ParameterDescription + RowDescription (text, from statement describe) + BindComplete + DataRow(binary) + CommandComplete + ReadyForQuery
         let mut rd = (1i16).to_be_bytes().to_vec();
         rd.extend(cstr("n"));
