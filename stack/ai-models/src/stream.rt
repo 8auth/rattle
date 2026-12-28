@@ -23,8 +23,10 @@ pub struct Stream {
     parser: Parser,
     /// Pieces that were read and not given yet.
     ready: VecDeque<String>,
-    /// The calls as far as they came, and all of them once it has ended.
+    /// The calls as far as they came.
     pieces: Pieces,
+    /// All of them, until the text before them is given.
+    held: Vec<ToolCall>,
     calls: Vec<ToolCall>,
     deadline: Instant,
     /// Bytes that may still come.
@@ -45,6 +47,7 @@ impl Stream {
             parser: Parser::new(),
             ready: VecDeque::new(),
             pieces: Pieces::default(),
+            held: Vec::new(),
             calls: Vec::new(),
             deadline,
             left: most,
@@ -61,9 +64,10 @@ impl Stream {
         self.stop.as_ref()
     }
 
-    /// What the model asks the program to call; known once the stream has
-    /// ended, and empty when it failed or the model was not finished. That is
-    /// only sure when `Chat::max_tokens` is set and the service sends `usage`.
+    /// What the model asks the program to call; known once `next` has given
+    /// `None`, and empty when the stream failed or the model was not finished.
+    /// That is only sure when `Chat::max_tokens` is set and the service sends
+    /// `usage`.
     pub fn calls(&self) -> &[ToolCall] {
         &self.calls
     }
@@ -132,7 +136,7 @@ impl Stream {
         let pieces = std::mem::take(&mut self.pieces);
         self.stop = self.stop.take().map(|stop| pieces.stop(stop, self.usage, self.limit));
         if let Some(stop) = &self.stop {
-            self.calls = pieces.finish(stop)?;
+            self.held = pieces.finish(stop)?;
         }
         self.ended = true;
         Ok(())
@@ -152,6 +156,7 @@ impl Iterator for Stream {
                 return Some(Err(error));
             }
             if self.ended {
+                self.calls.append(&mut self.held);
                 return None;
             }
             self.failed = self.fill().err();

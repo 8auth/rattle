@@ -55,6 +55,14 @@ fn the_calls_of_a_whole_answer_are_read_in_order() {
 }
 
 #[test]
+fn a_stream_that_comes_in_one_read_gives_its_text_before_its_calls() {
+    let calls = format!(r#"{{"choices":[{{"index":0,"delta":{{"tool_calls":{TWO}}},"finish_reason":"tool_calls"}}]}}"#);
+    let sent = [r#"{"choices":[{"index":0,"delta":{"content":"Let me "}}]}"#, r#"{"choices":[{"index":0,"delta":{"content":"look."}}]}"#, &calls, "[DONE]"];
+    let body: String = sent.iter().map(|event| format!("data: {event}\n\n")).collect();
+    assert_eq!(read(&sized("200 OK", "Content-Type: text/event-stream\r\n", &body)), ("Let me look.".to_string(), two(), None));
+}
+
+#[test]
 fn the_pieces_of_a_stream_are_put_together_by_their_index() {
     let mixed = [
         r#"[{"index":0,"id":"a1","type":"function","function":{"name":"weather","arguments":""}}]"#,
