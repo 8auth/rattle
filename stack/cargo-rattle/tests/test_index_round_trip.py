@@ -82,8 +82,11 @@ class Way:
         return lines
 
     def git(self, *argv):
-        env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-               "GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0"}
+        # GIT_DIR and its like would send these commands to another repository than the copy.
+        env = {name: value for name, value in os.environ.items()
+               if name.upper() not in cargo_rattle._GIT_LOCAL_ENV}
+        env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                    "GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0"})
         command = [GIT, "-C", str(self.index), "-c", "user.name=Index round trip",
                    "-c", "user.email=round-trip@localhost", "-c", "commit.gpgSign=false",
                    "-c", "core.autocrlf=false", "-c", f"core.hooksPath={self.tmp / 'hooks'}"]
@@ -138,6 +141,7 @@ class Way:
         branch = payload["branch"]
         self.assertEqual(branch, "add-greet-0-1-0")
         request, = gh.refs
+        self.assertIn(f"repos/{LOGIN}/crates-index/git/refs", request)
         self.assertEqual(request[-3:], [f"ref=refs/heads/{branch}", "-f", f"sha={base}"])
         opened, = [call for call in gh.calls if call[:2] == ["pr", "create"]]
         self.assertEqual(opened[opened.index("--head") + 1], f"{LOGIN}:{branch}")
