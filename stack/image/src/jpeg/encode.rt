@@ -50,7 +50,7 @@ fn scaled(base: &[u16; 64], quality: u8) -> [u16; 64] {
 /// that needs more than 255 segments (about 16 MB).
 pub(super) fn encode(image: &Image, quality: u8) -> Option<Vec<u8>> {
     let (width, height) = (image.width() as usize, image.height() as usize);
-    if width > 65_535 || height > 65_535 || image.icc().is_some_and(|icc| icc.len() > 255 * ICC_CHUNK) {
+    if width > 65_535 || height > 65_535 || image.depth() != 8 || image.icc().is_some_and(|icc| icc.len() > 255 * ICC_CHUNK) {
         return None;
     }
     let grey = image.pixels().chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]);

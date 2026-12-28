@@ -2,10 +2,11 @@
 //! bit depth and interlacing, and writing the smallest layout that keeps
 //! every pixel.
 //!
-//! Reading checks each chunk's CRC-32 and the zlib stream's Adler-32, and
+//! Reading checks each chunk's CRC-32 and the zlib stream's Adler-32. `decode`
 //! gives 8-bit RGBA: 16-bit samples are rounded to the nearest 8-bit value,
-//! samples of 1, 2 and 4 bits are scaled to the full range, and `tRNS`
-//! gives alpha. An `iCCP` profile is kept with the picture.
+//! samples of 1, 2 and 4 bits are scaled to the full range, and `tRNS` gives
+//! alpha. `decode_native` keeps 16-bit samples when the file has them. An
+//! `iCCP` profile is kept with the picture.
 //!
 //! Not read, and `Unsupported`, so that a caller leaves the file as it is
 //! rather than change how it looks: an animated PNG (`acTL`), whose frames
@@ -221,6 +222,128 @@ fn profile(data: &[u8]) -> Result<Vec<u8>, Error> {
     })
 }
 
+struct Decoded {
+    head: Header,
+    colour: Colour,
+    palette: Option<Vec<u8>>,
+    transparency: Option<Vec<u8>>,
+    raw: Vec<u8>,
+}
+
+fn parse(bytes: &[u8]) -> Result<Decoded, Error> {
+    if !bytes.starts_with(SIGNATURE) {
+        return Err(Error::Invalid("no PNG signature"));
+    }
+    let chunks = chunks(bytes)?;
+    let Some((b"IHDR", first)) = chunks.first().map(|(k, d)| (k, *d)) else {
+        return Err(Error::Invalid("a first chunk that is not IHDR"));
+    };
+    let head = header(first)?;
+    let mut colour = Colour::default();
+    let mut palette: Option<&[u8]> = None;
+    let mut transparency: Option<&[u8]> = None;
+    let mut idat = Vec::new();
+    // 0: before IDAT, 1: in the IDAT chunks, 2: after them.
+    let mut stage = 0;
+    for (kind, data) in &chunks[1..] {
+        if stage == 1 && kind != b"IDAT" {
+            stage = 2;
+        }
+        let before_idat = |what| if stage == 0 { Ok(()) } else { Err(Error::Invalid(what)) };
+        match kind {
+            b"IHDR" => return Err(Error::Invalid("a second IHDR chunk")),
+            b"IDAT" => {
+                if stage == 2 {
+                    return Err(Error::Invalid("IDAT chunks that are not consecutive"));
+                }
+                stage = 1;
+                idat.extend_from_slice(data);
+            }
+            b"IEND" => {}
+            b"PLTE" => {
+                before_idat("a PLTE chunk after IDAT")?;
+                if palette.is_some() || data.is_empty() || data.len() % 3 != 0 || data.len() > 256 * 3 {
+                    return Err(Error::Invalid("a PLTE chunk that is repeated, empty, or not whole entries"));
+                }
+                if matches!(head.colour, GREY | GREY_ALPHA) {
+                    return Err(Error::Invalid("a PLTE chunk in a grey picture"));
+                }
+                palette = Some(data);
+            }
+            b"tRNS" => {
+                before_idat("a tRNS chunk after IDAT")?;
+                let fits = match head.colour {
+                    GREY => data.len() == 2,
+                    RGB => data.len() == 6,
+                    PALETTE => palette.is_some_and(|p| data.len() <= p.len() / 3),
+                    _ => false,
+                };
+                if !fits || transparency.is_some() {
+                    return Err(Error::Invalid("a tRNS chunk that does not fit the colour type"));
+                }
+                transparency = Some(data);
+            }
+            b"iCCP" => {
+                if idat.is_empty() && colour.icc.is_none() && !colour.srgb {
+                    colour.icc = Some(profile(data)?);
+                }
+            }
+            b"sRGB" => {
+                if idat.is_empty() && !colour.srgb && colour.icc.is_none() {
+                    colour.srgb = true;
+                }
+            }
+            b"gAMA" if data.len() == 4 => {
+                if idat.is_empty() && colour.gamma.is_none() {
+                    colour.gamma = Some(be32(data));
+                }
+            }
+            b"cHRM" if data.len() == 32 => {
+                if idat.is_empty() && colour.chroma.is_none() {
+                    let mut c = [0u32; 8];
+                    for (i, v) in c.iter_mut().enumerate() {
+                        *v = be32(&data[i * 4..]);
+                    }
+                    colour.chroma = Some(c);
+                }
+            }
+            b"cICP" => {
+                if idat.is_empty() {
+                    // sRGB: BT.709 primaries, the sRGB transfer, RGB, full range.
+                    if *data != [1, 13, 0, 1] {
+                        return Err(Error::Unsupported("a cICP colour space other than sRGB"));
+                    }
+                }
+            }
+            b"acTL" => return Err(Error::Unsupported("an animated PNG")),
+            kind if kind[0].is_ascii_uppercase() => {
+                return Err(Error::Unsupported("a critical chunk that is not read here"));
+            }
+            _ => {}
+        }
+    }
+    if idat.is_empty() {
+        return Err(Error::Invalid("no IDAT chunk"));
+    }
+    if head.colour == PALETTE && palette.is_none() {
+        return Err(Error::Invalid("a palette picture with no PLTE chunk"));
+    }
+    colour.check()?;
+    let passes = head.passes();
+    let expected: usize = passes.iter().filter(|p| p.4 > 0).map(|p| p.5 * (1 + head.row_bytes(p.4))).sum();
+    let raw = compress::unzlib(&idat, expected).map_err(zlib_error)?;
+    if raw.len() != expected {
+        return Err(Error::Invalid("less pixel data than the picture holds"));
+    }
+    Ok(Decoded {
+        head,
+        colour,
+        palette: palette.map(|p| p.to_vec()),
+        transparency: transparency.map(|t| t.to_vec()),
+        raw,
+    })
+}
+
 /// One frame of an animated PNG, drawn onto the canvas as the APNG spec says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -278,7 +401,8 @@ fn parse_fctl(data: &[u8], canvas_w: usize, canvas_h: usize) -> Result<(u32, Fra
     Ok((seq, FrameControl { width, height, x_offset, y_offset, delay_num, delay_den, dispose_op, blend_op }))
 }
 
-/// The picture in `bytes`, a PNG file.
+/// The picture in `bytes`, a PNG file, as 8-bit RGBA. 16-bit samples are
+/// rounded to the nearest 8-bit value.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     Ok(decode_frames(bytes)?.into_iter().next().ok_or(Error::Invalid("no image"))?.image)
 }
@@ -591,10 +715,6 @@ fn decode_pixels(head: &Header, idat: &[u8], palette: Option<&[u8]>, transparenc
 
 fn decode_pixels_at(head: &Header, control: &FrameControl, data: &[u8], palette: Option<&[u8]>, transparency: Option<&[u8]>) -> Result<Vec<u8>, Error> {
     let frame_head = Header { width: control.width, height: control.height, depth: head.depth, colour: head.colour, interlaced: false };
-    // Frame images use the same bit depth/colour type as the PNG; interlace is per-frame in fcTL? fcTL has no interlace field,
-    // but APNG spec says "each frame is structured as a PNG image" - in practice frame data is non-interlaced in most files,
-    // but the interlace method is in IHDR only. APNG spec states frame uses same structure; treat as non-interlaced unless specified.
-    // Actually APNG frames share IHDR; interlace is not per-frame. Use non-interlaced for frame subimages.
     let passes = frame_head.passes();
     let expected: usize = passes.iter().filter(|p| p.4 > 0).map(|p| p.5 * (1 + frame_head.row_bytes(p.4))).sum();
     let raw = compress::unzlib(data, expected).map_err(zlib_error)?;
@@ -620,6 +740,36 @@ fn decode_pixels_at(head: &Header, control: &FrameControl, data: &[u8], palette:
         }
     }
     Ok(pixels)
+}
+
+/// The picture in `bytes`, a PNG file, keeping 16-bit samples when the file
+/// has them. An 8-bit file reads as an 8-bit image.
+pub fn decode_native(bytes: &[u8]) -> Result<Image, Error> {
+    let decoded = parse(bytes)?;
+    let head = decoded.head;
+    if head.depth != 16 {
+        return decode(bytes);
+    }
+    let mut pixels = vec![0u8; head.width * head.height * 8];
+    let mut at = 0;
+    for (x0, y0, dx, dy, w, h) in head.passes() {
+        if w == 0 || h == 0 {
+            continue;
+        }
+        let len = head.row_bytes(w);
+        let rows = unfilter(&decoded.raw[at..at + h * (len + 1)], len, head.step())?;
+        at += h * (len + 1);
+        for (row_index, row) in rows.chunks_exact(len).enumerate() {
+            let y = y0 + row_index * dy;
+            for i in 0..w {
+                let x = x0 + i * dx;
+                let out = &mut pixels[(y * head.width + x) * 8..][..8];
+                out.copy_from_slice(&pixel_u16(&head, row, i, decoded.palette.as_deref(), decoded.transparency.as_deref())?);
+            }
+        }
+    }
+    let image = Image::new_u16(head.width as u32, head.height as u32, pixels).ok_or(Error::TooLarge)?;
+    Ok(image.with_icc(decoded.colour.icc))
 }
 
 /// The rows of one pass with their filters undone: `data` is each row's
@@ -683,7 +833,19 @@ fn to_8(value: u16, depth: u8) -> u8 {
     }
 }
 
-/// Pixel `i` of a row as RGBA.
+/// A sample of `depth` bits as a 16-bit value.
+fn to_16(value: u16, depth: u8) -> u16 {
+    match depth {
+        16 => value,
+        8 => value * 257,
+        _ => {
+            let max = (1u32 << depth) - 1;
+            ((value as u32 * 65_535 + max / 2) / max) as u16
+        }
+    }
+}
+
+/// Pixel `i` of a row as 8-bit RGBA.
 fn pixel(head: &Header, row: &[u8], i: usize, palette: Option<&[u8]>, trns: Option<&[u8]>) -> Result<[u8; 4], Error> {
     let d = head.depth;
     let c = head.channels();
@@ -717,6 +879,47 @@ fn pixel(head: &Header, row: &[u8], i: usize, palette: Option<&[u8]>, trns: Opti
     })
 }
 
+/// Pixel `i` of a row as 16-bit RGBA, eight bytes in big-endian order.
+fn pixel_u16(head: &Header, row: &[u8], i: usize, palette: Option<&[u8]>, trns: Option<&[u8]>) -> Result<[u8; 8], Error> {
+    let d = head.depth;
+    let c = head.channels();
+    let s = |k: usize| sample(row, i * c + k, d);
+    let key = |k: usize| trns.map(|t| u16::from_be_bytes([t[k * 2], t[k * 2 + 1]]));
+    let p = match head.colour {
+        GREY => {
+            let v = s(0);
+            let g = to_16(v, d);
+            let a = if key(0) == Some(v) { 0u16 } else { 65_535u16 };
+            [g, g, g, a]
+        }
+        RGB => {
+            let (r, g, b) = (s(0), s(1), s(2));
+            let clear = trns.is_some() && key(0) == Some(r) && key(1) == Some(g) && key(2) == Some(b);
+            [to_16(r, d), to_16(g, d), to_16(b, d), if clear { 0 } else { 65_535 }]
+        }
+        PALETTE => {
+            let index = s(0) as usize;
+            let entry = palette
+                .and_then(|p| p.get(index * 3..index * 3 + 3))
+                .ok_or(Error::Invalid("a palette index past the end of the palette"))?;
+            let alpha = trns.and_then(|t| t.get(index)).copied().unwrap_or(255);
+            [entry[0] as u16 * 257, entry[1] as u16 * 257, entry[2] as u16 * 257, alpha as u16 * 257]
+        }
+        GREY_ALPHA => {
+            let g = to_16(s(0), d);
+            [g, g, g, to_16(s(1), d)]
+        }
+        _ => [to_16(s(0), d), to_16(s(1), d), to_16(s(2), d), to_16(s(3), d)],
+    };
+    let mut out = [0u8; 8];
+    for (n, v) in p.iter().enumerate() {
+        let bytes = v.to_be_bytes();
+        out[n * 2] = bytes[0];
+        out[n * 2 + 1] = bytes[1];
+    }
+    Ok(out)
+}
+
 /// One chunk: its length, type, data and CRC-32.
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -744,6 +947,23 @@ fn direct(image: &Image, grey: bool, opaque: bool) -> Layout {
         (false, true) => RGB,
         (false, false) => RGBA,
     };
+    if image.depth() == 16 {
+        let rows = image
+            .pixels()
+            .chunks_exact(image.width() as usize * 8)
+            .map(|row| {
+                row.chunks_exact(8)
+                    .flat_map(|p| match colour {
+                        GREY => p[0..2].to_vec(),
+                        GREY_ALPHA => [p[0], p[1], p[6], p[7]].to_vec(),
+                        RGB => p[0..6].to_vec(),
+                        _ => p.to_vec(),
+                    })
+                    .collect()
+            })
+            .collect();
+        return Layout { colour, depth: 16, rows, palette: Vec::new(), transparency: Vec::new() };
+    }
     let rows = image
         .pixels()
         .chunks_exact(image.width() as usize * 4)
@@ -879,8 +1099,16 @@ fn write(image: &Image, layout: &Layout) -> Vec<u8> {
 
 /// The bytes of a PNG file that reads back as exactly `image`: the smaller
 /// of its direct layout and, when it has at most 256 different pixels, its
-/// palette layout.
+/// palette layout. A 16-bit image is written as 16-bit.
 pub fn encode(image: &Image) -> Vec<u8> {
+    if image.depth() == 16 {
+        let grey = image
+            .pixels()
+            .chunks_exact(8)
+            .all(|p| p[0] == p[2] && p[1] == p[3] && p[2] == p[4] && p[3] == p[5]);
+        let opaque = image.is_opaque();
+        return write(image, &direct(image, grey, opaque));
+    }
     let pixels = image.pixels().chunks_exact(4);
     let grey = pixels.clone().all(|p| p[0] == p[1] && p[1] == p[2]);
     let opaque = image.is_opaque();

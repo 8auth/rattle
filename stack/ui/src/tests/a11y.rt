@@ -209,6 +209,22 @@ fn tabindex_does_not_make_hidden_inputs_tab_stops() {
 }
 
 #[test]
+fn only_editable_attribute_values_are_default_tab_stops() {
+    let page = el("main", &[], vec![
+        el("div", &[("contenteditable", "false")], vec![]),
+        el("div", &[("contenteditable", "FaLsE")], vec![]),
+        el("div", &[("contenteditable", "inherit")], vec![]),
+        el("div", &[("contenteditable", " true ")], vec![]),
+        el("div", &[("contenteditable", "")], vec![]),
+        el("div", &[("contenteditable", "TrUe")], vec![]),
+        el("div", &[("contenteditable", "Plaintext-Only")], vec![]),
+        el("div", &[("contenteditable", "false"), ("tabindex", "0")], vec![]),
+        el("div", &[("contenteditable", "true"), ("tabindex", "-1")], vec![]),
+    ]);
+    assert_eq!(focus_order(&page), [vec![4], vec![5], vec![6], vec![7]]);
+}
+
+#[test]
 fn an_unparseable_tabindex_keeps_default_focusability() {
     let root = el(
         "div",

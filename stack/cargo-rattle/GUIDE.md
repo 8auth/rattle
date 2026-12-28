@@ -17,6 +17,8 @@ The outputs below are real, with long paths and hashes shortened. They come from
 | Check a package against the index's rules | `publish`, `yank`, `unyank` | Python; `gh` only for `--submit` |
 | Find and update packages | `search`, `update` | Python and a [filled index](#what-is-not-there-yet) |
 | Use your own index, or short names for commands | [`.rattle/config.toml`](README.md#settings) | Python |
+| See what a build needs and what is missing | `doctor` | Python |
+| Check again after each change | `watch` | What the command needs that it runs |
 | Run tests | `test` | Bazel (`--doc`: a compiler) |
 | Time programs | `bench` | A compiler |
 | Install a program | `install --path DIR`, `uninstall` | Bazel |
@@ -286,7 +288,7 @@ $ cargo rattle uninstall NAME
 
 | Missing | What happens today |
 |---|---|
-| `new`, `init`, `build`, `check`, `clean`, `doc` | Not commands. Write the folder by hand; build with Bazel or `rattle build --unproved` |
+| `doc` | Not a command |
 | Installing a package by name | `cargo rattle install tiny` is refused: `cannot install tiny from the index yet: a package archive holds crates and no build file ...`. Only `--path DIR` works. `--git` and `--registry` are not there |
 | A package that needs another package | A manifest with `requires`, or a `deps` entry that names a crate of another package, is refused by `publish` and by `crates.bzl`, so no such package can be built. Only `std` and the crates of the package itself can be named |
 | A filled index | On 21 December 2026 `openrattleorg/crates-index` held only a README, a license and a `CNAME`: no `config.json`, no `reserved.txt`, no package. So `search` and `update` with no `--index` find nothing, and `publish` without `--index` stops with `refused (reserved-invalid): the index has no reserved.txt`. `https://crates.openrattle.org/search.json` answered 404, and `search` said so: `refused (search-missing): ... Search a checkout of it with --index FOLDER` |
