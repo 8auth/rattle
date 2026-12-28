@@ -177,18 +177,9 @@ fn a_missing_module_file_stops_the_run_before_any_page() {
     assert_eq!(run::generate(&dir, &out).unwrap(), ["index.html", "k.both.html", "search-index.js", "search.js"]);
 }
 
-/// Makes `link` a folder that leads to `target`. On Unix a symbolic link; on Windows a junction
-/// (`mklink /J`), because a symbolic link needs a privilege there that a test can't count on, and a
-/// junction needs none.
-#[cfg(unix)]
+/// Makes `link` a folder that leads to `target`.
 fn make_folder_link(target: &Path, link: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
-}
-
-#[cfg(windows)]
-fn make_folder_link(target: &Path, link: &Path) {
-    let made = std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(link).arg(target).output().unwrap();
-    assert!(made.status.success(), "mklink /J failed: {}", String::from_utf8_lossy(&made.stdout));
 }
 
 #[test]
