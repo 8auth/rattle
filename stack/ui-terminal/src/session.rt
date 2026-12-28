@@ -239,6 +239,16 @@ impl<A: App> Session<A> {
             let look = Look { drafts: &self.drafts, focus: self.focus.as_ref(), caret: self.caret, scrolls: &self.scrolls, reveal: self.reveal };
             self.page = Some(layout(self.runtime.shown(), self.columns, &look));
         }
+        // Reveal the focused element on the page before clamping part offsets.
+        let page = self.page.as_ref().expect("it was just made");
+        if std::mem::take(&mut self.reveal)
+            && let Some(focus) = &self.focus
+            && let Some((first, last)) = page.caret().map(|(_, y)| (y, y)).or_else(|| page.span(focus))
+        {
+            // Of an element higher than the terminal, the top is shown.
+            self.scroll = self.scroll.max((last + 1).saturating_sub(self.lines)).min(first);
+        }
+        self.scroll = self.scroll.min(page.rows.len().saturating_sub(self.lines));
         let (updates, offsets): (Vec<(Path, usize, usize)>, Vec<(Path, usize)>) = {
             let page = self.page.as_ref().expect("it was just made");
             let updates = page.scroll_parts.iter().map(|(path, (content, view))| (path.clone(), *content, *view)).collect();
@@ -253,14 +263,6 @@ impl<A: App> Session<A> {
                 *offset = (*offset).min(content.saturating_sub(view));
             }
         }
-        if std::mem::take(&mut self.reveal)
-            && let Some(focus) = &self.focus
-            && let Some((first, last)) = page.caret().map(|(_, y)| (y, y)).or_else(|| page.span(focus))
-        {
-            // Of an element higher than the terminal, the top is shown.
-            self.scroll = self.scroll.max((last + 1).saturating_sub(self.lines)).min(first);
-        }
-        self.scroll = self.scroll.min(page.rows.len().saturating_sub(self.lines));
     }
 
     fn hit(&mut self, x: usize, y: usize) -> Option<Path> {
