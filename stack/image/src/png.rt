@@ -478,7 +478,8 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
             }
             b"iCCP" => {
                 if idat.is_empty() && colour.icc.is_none() && !colour.srgb {
-                    colour.icc = Some(profile(data)?);
+                    let p = profile(data)?;
+                    colour.icc = Some(p);
                 }
             }
             b"sRGB" => {
