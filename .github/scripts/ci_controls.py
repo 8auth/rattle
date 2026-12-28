@@ -1121,6 +1121,9 @@ CONTROLS = [
     # The pump starts a run the box holds, line or no line.
     (S, 'return pr_box.problem(pr) is None and pr_box.waits(pr) is None', 'return True',
      "test_ci_slots", "test_a_run_held_by_the_box_starts_once_the_description_is_right"),
+    # A licence file is the owner's only where its name is LICENSE and nothing more.
+    ("scripts/trusted_base.py", 'if ("/" + path).find("/" + part[:-1]) >= 0:', 'if path.endswith("/" + part[:-1]):',
+     "test_trusted_base", "test_the_licence_files_are_the_owners_everywhere"),
     # Anyone's owner-approved status opens the owner's paths.
     ("scripts/trusted_base.py", 's.get("context") == APPROVAL and (s.get("creator") or {}).get("id") == owner',
      's.get("context") == APPROVAL',
