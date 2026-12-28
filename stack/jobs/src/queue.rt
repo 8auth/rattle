@@ -42,7 +42,7 @@ impl Job {
     pub fn new_async<Fut, F>(name: &str, task: F) -> Job
     where
         F: FnMut(u32) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), String>> + 'static,
     {
         let mut task = task;
         let wrapped = move |try_number: u32| -> Result<(), String> {
@@ -62,7 +62,7 @@ impl Job {
     pub fn async_new<Fut, F>(name: &str, task: F) -> Job
     where
         F: FnMut(u32) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), String>> + 'static,
     {
         Job::new_async(name, task)
     }

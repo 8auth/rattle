@@ -51,7 +51,7 @@ Only one opener at a time: the system holds a lock on `<path>.lock`, and a secon
 ## What it does not do
 
 - **Share one queue between machines**: `queue` lives in memory and `durable` allows one process at a time. A database is the place for that.
-- **Async jobs** now run too: a job's function may be async, and it is run to its end on a worker thread through the runtime, with the same retries, backoff, shutdown and left-behind behaviour as a plain job.
+- **Async jobs on a worker thread**: a job's function may be async (`Job::new_async` / `Job::async_new`), and it is run to its end on a worker thread through the runtime, with the same retries, backoff, shutdown and left-behind behaviour as a plain job. While it awaits, it still holds that worker, so `Queue::new(n)` runs at most `n` async jobs at once however long they wait.
 - **Years** in cron times.
 
 ## Tests

@@ -231,6 +231,44 @@ fn a_queue_retries_failures_with_doubling_waits_and_shuts_down_gracefully() {
     assert!(queue.take_failed().is_empty());
 }
 
+#[test]
+fn an_async_job_can_wait_and_then_succeed_or_fail() {
+    let queue = Queue::new(1);
+    let done = Arc::new(AtomicU32::new(0));
+    let d = Arc::clone(&done);
+    queue.push(Job::new_async("wait", move |_| {
+        let d = Arc::clone(&d);
+        async move {
+            runtime::sleep(Duration::from_millis(20)).await;
+            d.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }))
+    .map_err(|_| ())
+    .unwrap();
+
+    let times = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&times);
+    let flaky = Job::new_async("flaky-wait", move |try_number| {
+        let seen = Arc::clone(&seen);
+        async move {
+            runtime::sleep(Duration::from_millis(5)).await;
+            seen.lock().unwrap().push((try_number, Instant::now()));
+            if try_number < 3 { Err(format!("try {try_number}")) } else { Ok(()) }
+        }
+    });
+    queue.push(flaky.tries(4).backoff(Duration::from_millis(10))).map_err(|_| ()).unwrap();
+
+    queue.wait_idle();
+    assert_eq!(done.load(Ordering::SeqCst), 1);
+    assert_eq!(queue.done(), 2);
+    assert!(queue.take_failed().is_empty());
+    let times = times.lock().unwrap();
+    assert_eq!(times.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 2, 3]);
+    assert!(times[1].1 - times[0].1 >= Duration::from_millis(10));
+    assert!(times[2].1 - times[1].1 >= Duration::from_millis(20));
+}
+
 static CLOCK: AtomicI64 = AtomicI64::new(0);
 
 #[test]
