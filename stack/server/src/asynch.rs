@@ -293,12 +293,21 @@ enum Stop {
 /// polled, and so registered with the runtime, only when the operation returns `Pending`. Callers that do long work
 /// in pieces check the same absolute deadline before each piece (`put` does).
 async fn guarded<T>(gate: &Gate, stopping: Option<&AtomicBool>, until: Option<Instant>, fut: impl Future<Output = T>) -> Result<T, Stop> {
-    guarded_with(gate, stopping, until, until.map(runtime::sleep_until), fut).await
+    let mut timer = until.map(runtime::sleep_until);
+    guarded_with(gate, stopping, until, &mut timer, Instant::now, fut).await
 }
 
-/// `guarded` with its absolute deadline and its timer future separate (`None`: no deadline); tests pass a timer they
-/// control. The deadline is checked before polling `fut`; the timer is polled only once `fut` is `Pending`.
-async fn guarded_with<T, TMR: Future<Output = ()> + Unpin>(gate: &Gate, stopping: Option<&AtomicBool>, until: Option<Instant>, mut timer: Option<TMR>, fut: impl Future<Output = T>) -> Result<T, Stop> {
+/// `guarded` with its absolute deadline, timer future and clock separate (`None`: no deadline); tests pass a timer
+/// and clock they control. The deadline is checked before polling `fut`; the timer is polled only once `fut` is
+/// `Pending`, reusing its runtime key when the same timer is passed again (as `Io::put` does across slices).
+async fn guarded_with<T, TMR: Future<Output = ()> + Unpin, C: FnMut() -> Instant>(
+    gate: &Gate,
+    stopping: Option<&AtomicBool>,
+    until: Option<Instant>,
+    timer: &mut Option<TMR>,
+    mut now: C,
+    fut: impl Future<Output = T>,
+) -> Result<T, Stop> {
     let mut fut = std::pin::pin!(fut);
     std::future::poll_fn(move |cx| {
         // The waker first, then the flags: a cut that comes in between has set its flag before it wakes.
@@ -308,7 +317,7 @@ async fn guarded_with<T, TMR: Future<Output = ()> + Unpin>(gate: &Gate, stopping
         }
         // The absolute deadline first: an operation whose deadline passed before it is polled must not start.
         // Checking the instant does not poll the timer, so an immediately ready operation never registers a wake-up.
-        if until.is_some_and(|at| Instant::now() >= at) {
+        if until.is_some_and(|at| now() >= at) {
             return Poll::Ready(Err(Stop::Timeout));
         }
         if let Poll::Ready(output) = fut.as_mut().poll(cx) {
@@ -318,7 +327,7 @@ async fn guarded_with<T, TMR: Future<Output = ()> + Unpin>(gate: &Gate, stopping
             return Poll::Ready(Err(Stop::Stopping));
         }
         // Only a pending operation needs the deadline wake-up: register the timer now, not before the poll above.
-        if let Some(timer) = &mut timer {
+        if let Some(timer) = timer.as_mut() {
             if std::pin::Pin::new(timer).poll(cx).is_ready() {
                 return Poll::Ready(Err(Stop::Timeout));
             }
@@ -631,9 +640,12 @@ impl Io {
     /// slice that completed keeps its success.
     async fn put(&self, mut bytes: &[u8]) -> io::Result<()> {
         let until = Instant::now().checked_add(self.ctx.config.timeout);
+        // One timer for the whole put: each slice uses the same absolute deadline, and a pending slice reuses
+        // the runtime timer key instead of leaving a heap entry per slice.
+        let mut timer = until.map(runtime::sleep_until);
         while !bytes.is_empty() {
             let slice = &bytes[..bytes.len().min(WRITE_SLICE)];
-            let written = match guarded(&self.gate, None, until, self.stream.write(slice)).await {
+            let written = match guarded_with(&self.gate, None, until, &mut timer, Instant::now, self.stream.write(slice)).await {
                 Ok(Ok(written)) => written,
                 Ok(Err(error)) => return Err(error),
                 Err(Stop::Timeout) => return Err(ErrorKind::TimedOut.into()),
@@ -966,41 +978,6 @@ fn an_immediately_ready_operation_is_not_polled_after_its_deadline() {
 }
 
 #[cfg(test)]
-struct ReleasedTimer(Rc<Cell<bool>>);
-
-#[cfg(test)]
-impl Future for ReleasedTimer {
-    type Output = ();
-    fn poll(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> Poll<()> {
-        if self.0.get() { Poll::Ready(()) } else { Poll::Pending }
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn an_operation_started_before_the_deadline_keeps_its_result() {
-    let gate = Gate::new();
-    let expired = Rc::new(Cell::new(false));
-    let ran = Rc::new(Cell::new(false));
-    let timer_expired = Rc::clone(&expired);
-    let operation_expired = Rc::clone(&expired);
-    let operation_ran = Rc::clone(&ran);
-    // The timer is controlled, not timed: it is pending before the operation is polled and becomes due inside
-    // that poll, so the operation started before its deadline and completed after it. Its result and side effect
-    // must be kept, not reclassified as a timeout by a post-check.
-    let until = Instant::now() + Duration::from_secs(60);
-    let timer = ReleasedTimer(timer_expired);
-    let outcome = runtime::block_on(guarded_with(&gate, None, Some(until), Some(timer), async move {
-        operation_ran.set(true);
-        operation_expired.set(true);
-        7
-    }));
-    assert_eq!(outcome, Ok(7));
-    assert!(ran.get(), "the operation did not run");
-    assert!(expired.get(), "the deadline did not become due during the operation");
-}
-
-#[cfg(test)]
 struct CountedTimer {
     polls: Rc<Cell<usize>>,
     ready: Rc<Cell<bool>>,
@@ -1017,13 +994,49 @@ impl Future for CountedTimer {
 
 #[cfg(test)]
 #[test]
+fn an_operation_started_before_the_deadline_keeps_its_result() {
+    let gate = Gate::new();
+    let start = Instant::now();
+    let until = start + Duration::from_secs(30);
+    let clock = Rc::new(Cell::new(start));
+    let guard_clock = Rc::clone(&clock);
+    let operation_clock = Rc::clone(&clock);
+    let ran = Rc::new(Cell::new(false));
+    let operation_ran = Rc::clone(&ran);
+    let polls = Rc::new(Cell::new(0));
+    let timer = CountedTimer { polls: Rc::clone(&polls), ready: Rc::new(Cell::new(false)) };
+    let mut timer = Some(timer);
+    // The clock is controlled, not timed: the operation starts before the deadline, moves the clock past it
+    // inside its poll, and returns 7. Its result and side effect must be kept, not reclassified as a timeout by a
+    // post-completion deadline check.
+    let outcome = runtime::block_on(guarded_with(
+        &gate,
+        None,
+        Some(until),
+        &mut timer,
+        move || guard_clock.get(),
+        async move {
+            operation_ran.set(true);
+            operation_clock.set(until + Duration::from_secs(1));
+            7
+        },
+    ));
+    assert_eq!(outcome, Ok(7));
+    assert!(ran.get(), "the operation did not run");
+    assert_eq!(clock.get(), until + Duration::from_secs(1), "the operation did not cross the deadline");
+    assert_eq!(polls.get(), 0, "a completed operation polled its timer");
+}
+
+#[cfg(test)]
+#[test]
 fn an_immediately_ready_operation_does_not_poll_its_timer() {
     let gate = Gate::new();
     let polls = Rc::new(Cell::new(0));
     let ready = Rc::new(Cell::new(false));
     let timer = CountedTimer { polls: Rc::clone(&polls), ready };
+    let mut timer = Some(timer);
     let until = Instant::now() + Duration::from_secs(60);
-    let outcome = runtime::block_on(guarded_with(&gate, None, Some(until), Some(timer), async { 7 }));
+    let outcome = runtime::block_on(guarded_with(&gate, None, Some(until), &mut timer, Instant::now, async { 7 }));
     assert_eq!(outcome, Ok(7));
     assert_eq!(polls.get(), 0, "an immediately ready operation registered its timer");
 }
@@ -1035,7 +1048,8 @@ fn a_pending_operation_registers_its_timer_and_wakes_for_the_deadline() {
     let polls = Rc::new(Cell::new(0));
     let ready = Rc::new(Cell::new(false));
     let timer = CountedTimer { polls: Rc::clone(&polls), ready: Rc::clone(&ready) };
-    let mut fut = std::pin::pin!(guarded_with(&gate, None, None, Some(timer), std::future::pending::<()>()));
+    let mut timer = Some(timer);
+    let mut fut = std::pin::pin!(guarded_with(&gate, None, None, &mut timer, Instant::now, std::future::pending::<()>()));
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(fut.as_mut().poll(&mut cx).is_pending());
     assert_eq!(polls.get(), 1, "a pending operation did not register its timer");
@@ -1052,7 +1066,8 @@ fn a_cut_ends_a_pending_operation_without_registering_its_timer() {
     let polls = Rc::new(Cell::new(0));
     let ready = Rc::new(Cell::new(false));
     let timer = CountedTimer { polls: Rc::clone(&polls), ready };
-    let outcome = runtime::block_on(guarded_with(&gate, None, None, Some(timer), std::future::pending::<()>()));
+    let mut timer = Some(timer);
+    let outcome = runtime::block_on(guarded_with(&gate, None, None, &mut timer, Instant::now, std::future::pending::<()>()));
     assert_eq!(outcome, Err(Stop::Cut));
     assert_eq!(polls.get(), 0, "a cut operation registered its timer");
 }
@@ -1065,7 +1080,28 @@ fn a_stopping_operation_ends_without_registering_its_timer() {
     let polls = Rc::new(Cell::new(0));
     let ready = Rc::new(Cell::new(false));
     let timer = CountedTimer { polls: Rc::clone(&polls), ready };
-    let outcome = runtime::block_on(guarded_with(&gate, Some(&stopping), None, Some(timer), std::future::pending::<()>()));
+    let mut timer = Some(timer);
+    let outcome = runtime::block_on(guarded_with(&gate, Some(&stopping), None, &mut timer, Instant::now, std::future::pending::<()>()));
     assert_eq!(outcome, Err(Stop::Stopping));
     assert_eq!(polls.get(), 0, "a stopping operation registered its timer");
+}
+
+#[cfg(test)]
+#[test]
+fn one_wake_up_timer_is_reused_across_pending_parts() {
+    runtime::block_on(async {
+        let gate = Gate::new();
+        let until = Instant::now() + Duration::from_secs(60);
+        let mut timer = Some(until).map(runtime::sleep_until);
+        for part in 0..3 {
+            let outcome = guarded_with(&gate, None, Some(until), &mut timer, Instant::now, async move {
+                runtime::yield_now().await;
+                part
+            }).await;
+            assert_eq!(outcome, Ok(part));
+            assert_eq!(runtime::time::pending(), 1, "a pending part did not keep one timer");
+        }
+        drop(timer);
+        assert_eq!(runtime::time::pending(), 0, "the timer outlived the put");
+    });
 }
