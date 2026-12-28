@@ -88,8 +88,8 @@ class Counting(SimpleHTTPRequestHandler):
 def run(directory):
     site = directory / "site"
     site.mkdir()
-    build(HERE / "examples/shell.rs", site / "shell.wasm")
-    build(HERE / "examples/settings.rs", site / "settings.wasm")
+    build(HERE / "examples/shell.rt", site / "shell.wasm")
+    build(HERE / "examples/settings.rt", site / "settings.wasm")
     shell, settings = (site / "shell.wasm").read_bytes(), (site / "settings.wasm").read_bytes()
     if MARKER in shell or MARKER not in settings:
         raise SystemExit("the settings code must be in settings.wasm and not in shell.wasm")
@@ -126,5 +126,6 @@ def run(directory):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as work:
+    # Chrome's children may still write to its profile for a moment after it was killed.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
         run(Path(work))

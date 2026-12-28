@@ -590,9 +590,17 @@ class TestCommand(Case):
         super().setUp()
         (self.ws / "MODULE.bazel").write_text('module(name = "demo")\n')
         self.root(["apps/*", "libs/core"])
-        self.write("apps/a", {"name": "alpha", "version": "1.0.0", "crates": {}})
+        self.write("apps/a", {"name": "alpha", "version": "1.0.0",
+                              "crates": {"alpha": {"path": ".", "deps": ["std"]}}})
+        lib = self.ws / "apps" / "a" / "src" / "lib.rt"
+        lib.parent.mkdir(parents=True)
+        lib.write_text("pub fn f() {}\n", encoding="utf-8")
         self.write("apps/b", {"packages": {}})
-        self.write("libs/core", {"name": "core", "version": "0.1.0", "crates": {}})
+        self.write("libs/core", {"name": "core", "version": "0.1.0",
+                                 "crates": {"core": {"path": ".", "deps": ["std"]}}})
+        core = self.ws / "libs" / "core" / "src" / "lib.rt"
+        core.parent.mkdir(parents=True)
+        core.write_text("pub fn g() {}\n", encoding="utf-8")
         self._run_bazel = cargo_rattle.run_bazel
         self.addCleanup(setattr, cargo_rattle, "run_bazel", self._run_bazel)
         self.fake = FakeBazel(self.dir, listed=self.TARGETS, logs={
@@ -648,6 +656,48 @@ class TestCommand(Case):
         (alone / "MODULE.bazel").write_text('module(name = "alone")\n')
         self.assertEqual(self.run_scoped(alone), sorted(self.TARGETS))
         self.run_scoped(alone, "-p", "x", code=1)
+
+
+class Add(Case):
+    """`add` in a workspace root: the root holds only `workspace`, so it is refused."""
+
+    def setUp(self):
+        super().setUp()
+        self.root(["apps/*"])
+        self.write("apps/a", {"packages": {}})
+        self.before = (self.ws / "Rattle.json").read_bytes()
+
+    def assert_refused(self, *argv):
+        _, err = self.run_in(self.ws, *argv, code=1)
+        self.assertIn("workspace root", err)
+        self.assertEqual((self.ws / "Rattle.json").read_bytes(), self.before)
+
+    def package(self):
+        folder = self.dir / "pkg"
+        (folder / "src").mkdir(parents=True)
+        (folder / "Rattle.json").write_text(json.dumps(
+            {"name": "tiny", "version": "0.1.0", "crates": {"tiny": {"path": "."}}}),
+            encoding="utf-8")
+        (folder / "src" / "lib.rt").write_text("pub fn f() {}\n", encoding="utf-8")
+        return folder
+
+    def test_add_in_a_member_still_writes_to_the_member(self):
+        member = self.ws / "apps" / "a"
+        self.run_in(member, "add", "--path", str(self.package()))
+        data = json.loads((member / "Rattle.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["packages"]["tiny"]["version"], "0.1.0")
+        self.assertEqual((self.ws / "Rattle.json").read_bytes(), self.before)
+
+    def test_add_url_at_the_root_is_refused_and_changes_nothing(self):
+        self.assert_refused("add", self.file_entry("tiny")["url"])
+
+    def test_add_name_at_the_root_is_refused_and_changes_nothing(self):
+        index = FakeIndex(self.dir / "index")
+        index.add("tiny", {"0.1.0": {}})
+        self.assert_refused("add", "tiny", "--index", str(index.folder))
+
+    def test_add_path_at_the_root_is_refused_and_changes_nothing(self):
+        self.assert_refused("add", "--path", str(self.package()))
 
 
 if __name__ == "__main__":
