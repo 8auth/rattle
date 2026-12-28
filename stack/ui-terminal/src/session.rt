@@ -203,6 +203,7 @@ impl<A: App> Session<A> {
                         return Ok(());
                     }
                     let target = fired.path.unwrap_or(path);
+                    self.arrange();
                     // Scroll the part under the pointer when it can scroll.
                     if let Some(container) = self.scrollable_container(&target, down) {
                         let offset = self.scrolls.get(&container).copied().unwrap_or(0);
@@ -276,6 +277,23 @@ impl<A: App> Session<A> {
         // `arrange` keeps it on the page.
         self.scroll = if down { self.scroll.saturating_add(rows) } else { self.scroll.saturating_sub(rows) };
         self.reveal = false;
+    }
+
+    /// Whether every ancestor of `path` is structurally visible.
+    fn structurally_visible(&self, path: &[usize]) -> bool {
+        for end in 1..=path.len() {
+            let Some(node) = self.node(&path[..end]) else { return false };
+            if attr(node, "hidden").is_some() {
+                return false;
+            }
+            if crate::style::Box::of(node).display == Some(crate::style::Display::None) {
+                return false;
+            }
+            if node.tag() == "dialog" && attr(node, "open").is_none() {
+                return false;
+            }
+        }
+        true
     }
 
     /// Whether `path` is inside a part that can scroll.
@@ -424,8 +442,9 @@ impl<A: App> Session<A> {
                 if drawn.get(after).is_some_and(|other| other.starts_with(path)) {
                     return true;
                 }
-                // A control scrolled out of a scrolling part is still reachable.
-                self.scrolling_part(path)
+                // A control scrolled out of a scrolling part is still reachable,
+                // unless it is hidden for another reason.
+                self.scrolling_part(path) && self.structurally_visible(path)
             });
             let next = next_focus(&order, self.focus.as_ref(), modifiers.shift);
             return self.set_focus(next);
@@ -446,15 +465,17 @@ impl<A: App> Session<A> {
             "End" => Some((usize::MAX, true)),
             _ => None,
         };
-        if let Some((rows, down)) = rows
-            && let Some(container) = self.focus.as_deref().and_then(|path| self.scrollable_container(path, down))
-        {
+        if let Some((rows, down)) = rows {
+            self.arrange();
+            if let Some(container) = self.focus.as_deref().and_then(|path| self.scrollable_container(path, down))
+            {
             let offset = self.scrolls.get(&container).copied().unwrap_or(0);
             let next = if down { offset.saturating_add(rows) } else { offset.saturating_sub(rows) };
             self.scrolls.insert(container, next);
             self.page = None;
             self.reveal = false;
             return Ok(());
+            }
         }
         match key {
             "ArrowUp" => self.scroll_by(1, false),
