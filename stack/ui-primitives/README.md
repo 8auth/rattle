@@ -199,6 +199,7 @@ bridge finishes the draft before choosing what to undo. Redo also finishes
 the draft. These commands repaint the document after settling a draft, even
 when there is no history step to apply. A changed draft replaces the old redo history.
 Browser drop inserts at the pointed-to caret. Lists have one level.
+An empty paragraph immediately before a nested list adds no list item.
 
 ## Right to left
 
