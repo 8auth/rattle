@@ -31,6 +31,7 @@
 //! reach another file. A claim still holds, since it is about the calls, and then has to allow that call and
 //! every later one. A claim whose `always io` includes `AreFiles` allows no raw `close` or `dup2`.
 
+pub mod error;
 pub mod fs;
 pub mod net;
 
@@ -6230,7 +6231,7 @@ mod raw {
     }
 
     pub unsafe fn socketpair(number_1: u32, number_2: u32, number_3: u32, buffer_4: *mut u8) -> isize {
-        -38
+        unsafe { crate::os::windows::net::socketpair(number_1, number_2, number_3, buffer_4) }
     }
 
     pub unsafe fn accept(number_1: u32, buffer_2: *mut u8, buffer_3: *mut u8) -> isize {

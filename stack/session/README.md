@@ -1,6 +1,6 @@
 # session
 
-Cookies and signed sessions for the Rattle back end. Read a `Cookie` field, write a `Set-Cookie` field, sign a small value so that a browser can carry it, and keep the list of live session ids on the server so a logout can forget a session. The time and the keys are arguments, so the cookie and signing code reads no clock or random source; only `store::create` reads `crypto::random`, for a session id. Tracking: [#277](https://github.com/openrattleorg/rattle/issues/277). It uses [`http`](../http/README.md) for `Request` and `Response`, [`crypto`](../crypto/README.md) for HMAC-SHA-256, the constant-time compare and the random source, and its end-to-end test runs through [`server`](../server/README.md).
+Cookies and signed sessions for the Rattle back end. Read a `Cookie` field, write a `Set-Cookie` field, sign a small value so that a browser can carry it, and keep the list of live session ids on the server so a logout can forget a session. The time and the keys are arguments, so the cookie and signing code reads no clock or random source; only `store::create` reads `crypto::random`, for a session id. Issue: [#277](https://github.com/openrattleorg/rattle/issues/277). It uses [`http`](../http/README.md) for `Request` and `Response`, [`crypto`](../crypto/README.md) for HMAC-SHA-256, the constant-time compare and the random source, and its end-to-end test runs through [`server`](../server/README.md).
 
 | Module | What it does |
 |---|---|
@@ -119,3 +119,5 @@ python3 -B stack/controls.py session
 Tests cover each rule above, including every single flipped bit of a signed value, and send a session through `server`. The `store` tests cover create, look up, renew, delete one, delete all of one user, the bound, the expiry edge, malformed input and the logout flow through a signed cookie. Each of 12 controls plants one bug (a lax base64 reader, a dropped check on the name, the leeway, the expiry edge, the rotation, the key length, the compare cut short, the duplicate name, a `;` in a path, the `__Host-` rules, the size edge and the field name) and names the one test that must fail.
 
 Completes the row `server-cookies-sessions` of `FUNCTIONALITY-CHECKLIST.yaml`.
+
+Reading a cookie that a client sent never panics: a program built with Rattle aborts on a panic, so one bad cookie would end the whole server. `no_part_of_the_session_code_can_panic_by_construction` scans `src/` with [`no-panic`](../no-panic/README.md); the two places that index on purpose carry their reason.
