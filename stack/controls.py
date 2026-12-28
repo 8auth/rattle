@@ -24,6 +24,7 @@ processor, at most 8, or as many as STACK_JOBS says. The report keeps the
 order of the list.
 """
 import concurrent.futures
+import contextlib
 import glob
 import os
 import queue
@@ -16647,7 +16648,7 @@ STOPPED = threading.Event()
 def end_group(group):
     try:
         os.killpg(group, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):  # (macOS says the second of a group that has ended and is not waited for)
         pass
 
 
@@ -16674,18 +16675,31 @@ def memory_of(group):
     return sum(int(rss) * 1024 for pgid, rss in rows if int(pgid) == group)
 
 
-def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
-    """What a command prints. It is stopped, with every program it started,
-    when they take too much memory or too long."""
-    started = time.monotonic()
+@contextlib.contextmanager
+def group_of(command, env, stderr):
+    """A program in a process group of its own, which is ended with every program it started when the block is left early.
+
+    Never in the main thread: a signal there could come after the program has started and before GROUPS has it."""
     if STOPPED.is_set():
         raise Stopped()
-    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, start_new_session=True)
+    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=stderr, text=True, start_new_session=True)
     GROUPS.add(process.pid)
     try:
         if STOPPED.is_set():  # (since it was asked above, so nobody has ended this group)
             raise Stopped()
+        yield process
+    finally:
+        if process.returncode is None:
+            end_group(process.pid)
+            process.communicate()
+        GROUPS.discard(process.pid)
+
+
+def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
+    """What a command prints. It is stopped, with every program it started,
+    when they take too much memory or too long."""
+    started = time.monotonic()
+    with group_of(command, env, subprocess.PIPE) as process:
         while True:
             try:
                 out, err = process.communicate(timeout=0.25)
@@ -16695,11 +16709,6 @@ def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
                     raise TooMuchMemory() from None
                 if time.monotonic() - started > most_seconds:
                     raise
-    finally:
-        if process.returncode is None:
-            end_group(process.pid)
-            process.communicate()
-        GROUPS.discard(process.pid)
 
 
 # What rattle.sh runs the tests with, from the root of the repository.
@@ -16715,12 +16724,9 @@ def package_of(setting):
 
 def build_clean(work, folder, package):
     """Builds the clean libraries into FOLDER; what went wrong, or None."""
-    build = subprocess.Popen([os.path.join(work, "rattle.sh"), package], stdout=subprocess.PIPE, text=True,
-                             stderr=subprocess.STDOUT, start_new_session=True,
-                             env=dict(os.environ, STACK_OUT=folder, STACK_BUILD_ONLY="1"))
-    GROUPS.add(build.pid)
-    said = build.communicate()[0]
-    GROUPS.discard(build.pid)
+    with group_of([os.path.join(work, "rattle.sh"), package], dict(os.environ, STACK_OUT=folder, STACK_BUILD_ONLY="1"),
+                  subprocess.STDOUT) as build:
+        said = build.communicate()[0]
     return said[-2000:] if build.returncode else None
 
 
@@ -16851,7 +16857,7 @@ def main():
             copies.put(work)
         # The clean libraries, built once from the first copy.
         clean = os.path.join(tmp, "clean")
-        broken = build_clean(work, clean, package)
+        broken = pool.submit(build_clean, work, clean, package).result()
         if broken:
             print("controls.py: the clean code does not build\n" + broken, file=sys.stderr)
             return 1

@@ -126,7 +126,7 @@ class Checks(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.ends("FUNCTIONALITY-CHECKLIST.yaml: found 0 rows", functionality_checklist.main, ["--check"])
 
-    @unittest.skipIf(unsafe_owners is None, "unsafe_owners.py needs Python 3.11")
+    @unittest.skipIf(getattr(unsafe_owners, "tomllib", None) is None, "unsafe_owners.py needs Python 3.11")
     def test_unsafe_owners_with_no_package(self):
         tree = ([".github/CODEOWNERS", "stack/a/src/lib.rt"], {}, lambda path: "")
         with mock.patch.object(unsafe_owners, "tree", return_value=tree):

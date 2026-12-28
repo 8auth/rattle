@@ -640,7 +640,8 @@ class MergedTree(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             def git(*args):
                 return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp, check=True,
-                                      capture_output=True, text=True).stdout.strip()
+                                      capture_output=True, text=True, env=dict(
+                                          os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)).stdout.strip()
 
             def commit(name):
                 Path(tmp, name).write_text(name)
