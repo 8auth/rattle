@@ -41,8 +41,6 @@ private def planted := checkDispatch vectorAdd inputA inputB 33 .localX
     race.later == ⟨secondGroup, .output, 0, .write⟩ && race.later.byteOffset == 0
   | _ => false
 
-#eval planted
-
 #guard (checkDispatch vectorAdd #[] #[] 0).toOption == some ⟨#[], #[]⟩
 #guard
   match checkDispatch vectorAdd #[] #[] UInt32.size with
