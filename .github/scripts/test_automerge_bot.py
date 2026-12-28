@@ -92,11 +92,11 @@ class ConflictNote(unittest.TestCase):
             return B.note_conflict(7, facts), wrote
 
     def test_a_conflict_is_said_once_with_its_files(self):
-        told, wrote = self.go(["stack/client/src/lib.rs"])
+        told, wrote = self.go(["stack/client/src/lib.rt"])
         self.assertTrue(told)
-        self.assertEqual(wrote, [("POST", "comments", B.CONFLICT_MARK + "\n" + B.G.conflict_text(["stack/client/src/lib.rs"]))])
+        self.assertEqual(wrote, [("POST", "comments", B.CONFLICT_MARK + "\n" + B.G.conflict_text(["stack/client/src/lib.rt"]))])
         # The same files on the next run: the comment that is there stays as it is.
-        self.assertEqual(self.go(["stack/client/src/lib.rs"], comments=[wrote[0][2]]), (True, []))
+        self.assertEqual(self.go(["stack/client/src/lib.rt"], comments=[wrote[0][2]]), (True, []))
         # Other files: the one comment is rewritten, no second one is added.
         told, again = self.go(["FORK-CHANGES.yaml"], comments=[wrote[0][2]])
         self.assertEqual([(how, where) for how, where, _ in again], [("PATCH", "5")])
@@ -346,6 +346,37 @@ class IncompleteSearch(unittest.TestCase):
                                  open_prs=opened):
             self.assertEqual(B.merge(), 0)
         self.assertFalse(opened.called)
+
+
+class HeadAndCaps(unittest.TestCase):
+    def test_files_are_judged_only_at_the_commit_the_checks_ran_on(self):
+        # The checks and the merge are for one commit. A head pushed during the read is another, and its files were not checked.
+        fetched = mock.Mock(stdout="b" * 40 + "\n")
+        with mock.patch.object(B, "fetch_head", lambda number: "refs/pr/7"), mock.patch.object(B, "git", lambda *a, **k: fetched), \
+                mock.patch.object(B, "log"), mock.patch.object(B.G, "collect", lambda base, ref, max_files: ["a.rt"]):
+            self.assertIsNone(B.read_files(7, {"max_files": 9}, "a" * 40))
+            self.assertEqual(B.read_files(7, {"max_files": 9}, "b" * 40), ["a.rt"])
+            self.assertEqual(B.read_files(7, {"max_files": 9}), ["a.rt"])
+
+    def test_only_the_bots_own_comments_count_as_ci_starts_of_an_author(self):
+        # Anyone can write the mark into a comment. Counted, it would use up the starts of another author for a day.
+        pull = {"number": 2, "head": {"sha": "sha2", "ref": "fix", "repo": {"full_name": "x/r"}},
+                "user": {"id": 5, "login": "someone", "type": "User"}}
+        mark = f"{B.CI_MARK} 5 sha0 -->\nCI started."
+        comments = [{"user": {"login": "github-actions[bot]"}, "body": mark}, {"user": {"login": "another"}, "body": mark},
+                    {"user": None, "body": mark}, {"user": {"login": "github-actions[bot]"}, "body": "no mark"}]
+        seen = []
+
+        def reasons(facts, files, ctx):
+            seen.append((ctx["author_ci_today"], ctx["repo_ci_today"]))
+            return {"author"}
+        with mock.patch.multiple(
+                B, REPO="o/r", base_context=lambda: {"policy": {}}, open_prs=lambda: [pull],
+                gh_pages=lambda path: [{"id": 12, "head_sha": "sha2"}] if "action_required" in path else comments,
+                read_files=lambda *a: [], log=lambda msg: None, say=lambda number, body, mark=None: None), \
+                mock.patch.object(B.G, "ci_reasons", reasons):
+            self.assertEqual(B.approve_ci(), 0)
+        self.assertEqual(seen, [(1, 1)])
 
 
 if __name__ == "__main__":
