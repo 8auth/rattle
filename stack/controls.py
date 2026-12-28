@@ -7640,6 +7640,12 @@ CONTROLS = [
      "secure::a_connection_dropped_after_a_quiet_time_still_ends_in_good_order_over_both"),
     # redis (#1783): a connection that ends is an error, the same one over TLS, and a changed record is a TLS error
     ("redis", "redis/src/lib.rs",
+     "is(b\"HELLO\")", "is(b\"XHELLO\")",
+     "a_connection_that_signed_in_with_hello_is_not_reused"),
+    ("redis", "redis/src/lib.rs",
+     "is(b\"RESET\")", "is(b\"XRESET\")",
+     "a_connection_that_was_reset_is_not_reused"),
+    ("redis", "redis/src/lib.rs",
      "is(b\"SELECT\")", "is(b\"XSELECT\")",
      "a_connection_that_changed_database_is_not_reused"),
     ("redis", "redis/src/lib.rs",
