@@ -89,7 +89,7 @@ class Fetch(unittest.TestCase):
             self.fetch(system="Darwin", machine="arm64")
         self.assertIn("stack/in-linux.sh COMMAND", str(refused.exception))
         script = ROOT / "stack/in-linux.sh"
-        if script.parent.is_dir():  # (a control's copy holds only .github)
+        if (ROOT / ".git").exists():  # ci_controls.py runs a copy that lacks the script
             self.assertTrue(os.access(script, os.X_OK), "stack/in-linux.sh cannot be run")
 
     def test_other_bytes_than_the_named_ones_are_refused_before_anything_runs(self):
