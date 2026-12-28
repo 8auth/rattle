@@ -1495,8 +1495,14 @@ fn a_connection_with_a_half_read_answer_is_closed_and_never_handed_out_again() {
     let many = Many::start(&ended, move |n, p| {
         if n == 0 {
             let _ = try_read_command(p);
-            p.send(&bulk(b"value"));
-            p.send(&bulk(b"extra"));
+            // A complete reply followed by a second reply that is only partly
+            // sent: the parser keeps the leftover bytes, so the connection has
+            // a half-read answer and must not be handed to the next caller.
+            let mut bytes = bulk(b"value");
+            bytes.extend_from_slice(b"$5\r\nhe");
+            p.send(&bytes);
+            // Keep the connection open so the client reads the bytes we sent.
+            std::thread::sleep(Duration::from_secs(2));
         } else {
             loop {
                 match try_read_command(p) {
