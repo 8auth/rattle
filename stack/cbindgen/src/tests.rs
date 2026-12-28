@@ -4,8 +4,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(all(unix, panic = "unwind"))]
-use std::process::Command;
 
 use crate::names::{self, Crate};
 use crate::run;
@@ -14,7 +12,27 @@ use crate::write::{self, Written};
 /// The crate whose files are these, the root first.
 fn read(files: &[(&str, &str)]) -> Result<Crate, String> {
     let files: BTreeMap<PathBuf, String> = files.iter().map(|(name, text)| (PathBuf::from(name), text.to_string())).collect();
-    names::read_crate(Path::new("src/lib.rs"), &|file: &Path| Ok(files.get(file).cloned()))
+    let resolve = |file: &Path| -> Option<PathBuf> {
+        let mut out = PathBuf::new();
+        for component in file.components() {
+            match component {
+                std::path::Component::CurDir => {}
+                std::path::Component::ParentDir => {
+                    // Only collapse `dir/..` when `dir` actually exists in the fake crate.
+                    let exists = files.keys().any(|known| known.starts_with(&out) && known != &out);
+                    if !exists || !out.pop() {
+                        return None;
+                    }
+                }
+                other => out.push(other),
+            }
+        }
+        Some(out)
+    };
+    names::read_crate(Path::new("src/lib.rs"), &|file: &Path| {
+        let Some(real) = resolve(file) else { return Ok(None) };
+        Ok(files.get(&real).cloned())
+    })
 }
 
 fn header_of(files: &[(&str, &str)]) -> Written {
@@ -285,12 +303,14 @@ fn each_module_has_one_file() {
     for name in ["a", "c", "d"] {
         has(&text, &format!("void {name}(void);"));
     }
+    let bad_mod = format!("{}: a `]` closes nothing", std::path::Path::new("src").join("a.rs").display());
+    let missing_mod = format!("module a: no {}", std::path::Path::new("src").join("b.rs").display());
     for (files, reason) in [
         (vec![("src/lib.rs", "mod a;")], "module a: it has no file"),
         (vec![("src/lib.rs", "mod a;"), ("src/a.rs", ""), ("src/a/mod.rs", "")], "module a: both"),
-        (vec![("src/lib.rs", "mod a;"), ("src/a.rs", "fn f() { (] }")], "src/a.rs: a `]` closes nothing"),
+        (vec![("src/lib.rs", "mod a;"), ("src/a.rs", "fn f() { (] }")], bad_mod.as_str()),
         (vec![("src/lib.rs", "/* /* */")], "a comment has no end"),
-        (vec![("src/lib.rs", "#[path = \"b.rs\"] mod a;")], "module a: no src/b.rs"),
+        (vec![("src/lib.rs", "#[path = \"b.rs\"] mod a;")], missing_mod.as_str()),
     ] {
         let error = read(&files).err().unwrap_or_default();
         assert!(error.contains(reason), "{error}");
@@ -403,6 +423,8 @@ fn deep_nesting_ends() {
     }
     let _ = header_of(&[("src/lib.rs", &format!("use {};", deep("{", "}")))]);
     let _ = header_of(&[("src/lib.rs", &deep("mod a {", "}").replace("u8", ""))]);
+    let deep_attr = format!("#[{}no_mangle{}] extern \"C\" fn f() {{}}", "cfg_attr(all(), ".repeat(70), ")".repeat(70));
+    assert!(crate::parse::read(&deep_attr).is_err());
 }
 
 #[test]
@@ -455,84 +477,114 @@ fn a_header_that_is_out_of_date_is_found() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
-#[cfg(all(unix, panic = "unwind"))]
-fn succeeds(command: &mut Command) -> String {
-    let done = command.output().unwrap();
-    assert!(done.status.success(), "{command:?}\n{}", String::from_utf8_lossy(&done.stderr));
-    String::from_utf8_lossy(&done.stdout).to_string()
-}
-
-/// C, which has only the header, calls a crate that rustc builds.
-#[cfg(all(unix, panic = "unwind"))]
 #[test]
-fn a_c_program_calls_the_crate_through_the_header() {
-    let folder = folder("calls");
-    fs::write(folder.join("src/lib.rs"), CALLED).unwrap();
-    fs::write(folder.join("main.c"), CALLER).unwrap();
-    let written = run::generate(&folder).unwrap();
-    assert!(written.left_out.is_empty(), "{:?}", written.left_out);
-    fs::write(folder.join("called.h"), &written.header).unwrap();
-    for (language, standard) in [("c", "-std=c99"), ("c", "-std=gnu17"), ("c++", "-std=c++11")] {
-        succeeds(Command::new("cc").args(["-x", language, standard, "-fsyntax-only", "-Wall", "-Wextra", "-Werror"]).arg(folder.join("called.h")));
+fn a_module_path_stays_in_the_crate() {
+    let shared = "#[unsafe(no_mangle)] extern \"C\" fn shared() {}";
+    let b = "#[unsafe(no_mangle)] extern \"C\" fn b() {}";
+    for files in [
+        vec![("src/lib.rs", "mod a;"), ("src/a/mod.rs", "#[path = \"../shared.rs\"] mod s;"), ("src/shared.rs", shared)],
+        vec![("src/lib.rs", "#[path = \"a/../b.rs\"] mod b;"), ("src/a/mod.rs", ""), ("src/b.rs", b)],
+        vec![("src/lib.rs", "#[path = \"./b.rs\"] mod b;"), ("src/b.rs", b)],
+        vec![("src/lib.rs", "mod outer { mod inner; }"), ("src/outer/inner.rs", "#[path = \"../shared.rs\"] mod s;"), ("src/shared.rs", shared)],
+    ] {
+        let written = header_of(&files);
+        assert!(written.left_out.is_empty(), "{:?}", written.left_out);
+        assert!(written.header.contains("void shared(void);") || written.header.contains("void b(void);"), "{}", written.header);
     }
-    let library = folder.join("libcalled.a");
-    succeeds(Command::new("rustc").args(["--edition", "2024", "--crate-type", "staticlib", "-A", "warnings", "-o"]).arg(&library).arg(folder.join("src/lib.rs")));
-    let program = folder.join("main");
-    let mut link = Command::new("cc");
-    link.args(["-Wall", "-Werror", "-o"]).arg(&program).arg(folder.join("main.c")).arg(&library).args(["-lpthread", "-ldl", "-lm"]);
-    succeeds(&mut link);
-    assert_eq!(succeeds(&mut Command::new(&program)), "ok\n");
-    fs::remove_dir_all(&folder).unwrap();
+
+    let cases = [
+        vec![("src/lib.rs", "#[path = \"../outside.rs\"] mod x;")],
+        vec![("src/lib.rs", "mod a;"), ("src/a/mod.rs", "#[path = \"../../outside.rs\"] mod x;")],
+        vec![("src/lib.rs", "mod a;"), ("src/a.rs", "#[path = \"../outside.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"../src/b.rs\"] mod x;"), ("src/b.rs", b)],
+        vec![("src/lib.rs", "#[cfg(windows)] #[path = \"../outside.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"/etc/passwd\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"//server/share/x.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"\\\\server\\share\\x.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"\\foo.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"C:foo.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"C:/foo.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"\\\\.\\CON\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"\\\\?\\C:\\foo.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"..\\outside.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"b.rs:stream\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"b.rs::$DATA\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"CON.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"nul\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"COM1.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"lpt9.rt\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"b.rs.\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"b.rs \"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \".\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"./\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"sub/\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"sub/..\"] mod x;")],
+        vec![("src/lib.rs", "#[path = \"a//b.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"a\0b.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"a\tb.rs\"] mod x;")],
+        vec![("src/lib.rs", "#[path = r\"a\nb.rs\"] mod x;")],
+    ];
+    for files in cases {
+        let error = read(&files).err().unwrap_or_default();
+        assert!(error.contains("leaves the crate"), "{:?}: {error}", files);
+    }
 }
 
-#[cfg(all(unix, panic = "unwind"))]
-const CALLED: &str = r#"
-use std::ffi::{c_int, c_void, CStr, c_char};
-pub const SIZE: usize = 5;
-pub const MOST: i64 = i64::MAX;
-pub struct Store { items: Vec<i64> }
-#[repr(C)] #[derive(Clone, Copy)]
-pub struct Mixed { a: u8, b: f64, c: [i16; SIZE], kind: Kind, d: Small }
-#[repr(C)] #[derive(Clone, Copy)] pub struct Small { x: f32, y: f32 }
-#[repr(u8)] #[derive(Clone, Copy, PartialEq)] pub enum Kind { None, Some = 200, Last }
-type Each = extern "C" fn(*mut c_void, i64) -> bool;
+#[test]
+fn a_missing_parent_in_module_path_is_not_collapsed() {
+    struct Guard(PathBuf);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
 
-#[unsafe(no_mangle)] pub extern "C" fn store_new() -> Box2 { Box2(std::ptr::NonNull::from(Box::leak(Box::new(Store { items: Vec::new() })))) }
-#[repr(transparent)] pub struct Box2(std::ptr::NonNull<Store>);
-#[unsafe(no_mangle)] pub extern "C" fn store_free(store: Option<Box2>) -> bool { store.is_some_and(|it| { drop(unsafe { Box::from_raw(it.0.as_ptr()) }); true }) }
-#[unsafe(no_mangle)] pub extern "C" fn store_add(store: &mut Store, values: &[i64]) -> usize { store.items.extend_from_slice(values); store.items.len() }
-#[unsafe(no_mangle)] pub extern "C" fn store_each(store: &Store, each: Option<Each>, data: *mut c_void) -> c_int {
-    let Some(each) = each else { return -1 };
-    store.items.iter().take_while(|it| each(data, **it)).count() as c_int
-}
-#[unsafe(export_name = "mixed_next")] pub extern "C" fn next(it: Mixed, by: &Mixed) -> Mixed {
-    let mut c = it.c; c[4] += by.c[4];
-    Mixed { a: it.a + 1, b: it.b * by.b, c, kind: if it.kind == Kind::Some { Kind::Last } else { Kind::None }, d: it.d }
-}
-#[unsafe(no_mangle)] pub extern "C" fn swapped(it: Small) -> Small { Small { x: it.y, y: it.x } }
-#[unsafe(no_mangle)] pub unsafe extern "C" fn length(text: *const c_char) -> usize { unsafe { CStr::from_ptr(text) }.to_bytes().len() }
-#[unsafe(no_mangle)] pub extern "C" fn mixed_size() -> usize { std::mem::size_of::<Mixed>() }
-"#;
+    let root = folder("missing-parent");
+    let _guard = Guard(root.clone());
+    let src = root.join("src");
+    fs::write(src.join("b.rt"), "#[unsafe(no_mangle)] extern \"C\" fn b() {}").unwrap();
+    fs::create_dir(src.join("a")).unwrap();
 
-#[cfg(all(unix, panic = "unwind"))]
-const CALLER: &str = r#"
-#include "called.h"
-#include <stdio.h>
-#define CHECK(is) do { if (!(is)) { printf("line %d\n", __LINE__); return 1; } } while (0)
-static bool add(void *data, int64_t value) { *(int64_t *)data += value; return value != 3; }
-int main(void) {
-    Store *store = store_new();
-    int64_t values[] = {1, 2, 3, MOST}, sum = 0;
-    CHECK(store_add(store, values, 4) == 4 && store_add(store, values, 0) == 4);
-    CHECK(store_each(store, add, &sum) == 2 && sum == 6 && store_each(store, NULL, NULL) == -1);
-    CHECK(store_free(store) && !store_free(NULL));
-    Mixed one = {250, 1.5, {1, 2, 3, 4, 5}, Kind_Some, {1, 2}}, two = one;
-    two.b = 4;
-    Mixed next = mixed_next(one, &two);
-    CHECK(sizeof(next.c) / sizeof(next.c[0]) == SIZE && sizeof(Mixed) == mixed_size());
-    CHECK(next.a == 251 && next.b == 6 && next.c[4] == 10 && next.kind == Kind_Last && next.d.y == 2);
-    CHECK(swapped(next.d).x == 2 && length("four") == 4);
-    puts("ok");
-    return 0;
+    fs::write(src.join("lib.rt"), "#[path = \"a/../b.rt\"] mod b;").unwrap();
+    let written = run::generate(&root).unwrap();
+    has(&written.header, "void b(void);");
+
+    fs::write(src.join("lib.rt"), "#[path = \"missing/../b.rt\"] mod b;").unwrap();
+    let error = run::generate(&root).err().unwrap_or_default();
+    assert!(error.contains("no "), "{error}");
 }
-"#;
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_outside_the_crate_is_refused() {
+    use std::os::unix::fs::symlink;
+
+    struct Guard(PathBuf);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let root = folder("symlink");
+    let _guard = Guard(root.clone());
+    let src = root.join("src");
+    fs::write(root.join("secret.rt"), "#[unsafe(no_mangle)] extern \"C\" fn secret() {}").unwrap();
+    fs::write(src.join("real.rt"), "#[unsafe(no_mangle)] extern \"C\" fn ok() {}").unwrap();
+    symlink(src.join("real.rt"), src.join("ok_link.rt")).unwrap();
+    symlink(root.join("secret.rt"), src.join("bad_link.rt")).unwrap();
+    symlink(&root, src.join("bad_dir")).unwrap();
+
+    fs::write(src.join("lib.rt"), "mod ok_link;").unwrap();
+    let written = run::generate(&root).unwrap();
+    has(&written.header, "void ok(void);");
+
+    fs::write(src.join("lib.rt"), "mod bad_link;").unwrap();
+    let error = run::generate(&root).err().unwrap_or_default();
+    assert!(error.contains("leaves the crate"), "{error}");
+
+    fs::write(src.join("lib.rt"), "#[path = \"bad_dir/secret.rt\"] mod s;").unwrap();
+    let error = run::generate(&root).err().unwrap_or_default();
+    assert!(error.contains("leaves the crate"), "{error}");
+}

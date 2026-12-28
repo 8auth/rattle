@@ -1,6 +1,6 @@
 # redis
 
-A blocking Redis client for the Rattle back end, on `std::net`. It connects over plain TCP, TLS 1.3 or a Unix socket, optionally signs in with `AUTH` and picks a database with `SELECT`, sends commands as arrays of bulk strings, and reads the replies with an incremental parser for RESP2 and RESP3 (after `HELLO 3`). Typed helpers cover `GET`, `SET` with expiry, `DEL`, `INCR` and `EXPIRE`; `pipe` sends several commands in one write and reads all the replies. A connection can become a `Subscriber`, which subscribes to channels and waits for their messages (Pub/Sub). Every decision lives in pure modules with no I/O (`resp`, `subscribe`), so it can be proved; what remains in `lib.rs` is a small amount of trusted I/O (the socket and the deadlines).
+A blocking Redis client for the Rattle back end, on `std::net`. It connects over plain TCP, TLS 1.3 or a Unix socket, optionally signs in with `AUTH` and picks a database with `SELECT`, sends commands as arrays of bulk strings, and reads the replies with an incremental parser for RESP2 and RESP3 (after `HELLO 3`). Typed helpers cover individual keys, hashes, lists and sets. A `SCAN` iterator reads keys a page at a time. The `pipe` method sends several commands in one write and reads all the replies. A connection can become a `Subscriber`, which subscribes to channels and waits for their messages (Pub/Sub). The `resp` and `subscribe` modules handle parsing and subscription state without I/O. The collection helpers and iterator in `collections.rs` share the socket and deadlines in `lib.rs`.
 
 **TLS is on only when you ask for it** (`Config::tls`, below). Without it everything, the password included, crosses the network readable, so use that on a private network, never across the internet.
 
@@ -31,11 +31,28 @@ db.expire("visits", 3600)?;
 | `del` | `DEL key ...`: how many keys were removed |
 | `incr` | `INCR key`: the value after the increment |
 | `expire` | `EXPIRE key seconds`: whether the expiry was set (the key exists) |
+| `scan` | Iterates over keys as bytes. Redis can return the same key more than once |
+| `hset`, `hget` | Set a hash field and report whether it was new, or read its bytes (`None` if the hash or field is missing) |
+| `rpush`, `lpop` | Append one item and return the new list length, or remove and return the first item (`None` if the list is empty) |
+| `sadd`, `smembers` | Add one member and report whether it was new, or read all members in no particular order |
 | `into_subscriber`, `Subscriber` | Subscribing to channels and waiting for their messages. See "Subscribing" below |
 | `resp::Parser` | The incremental parser for every RESP2 and RESP3 reply type, with limits on depth, element count, bulk size, line length and reply size |
 | `resp::command` | Writes a command as an array of bulk strings; no argument is ever concatenated into another |
 | `Error` | `Connect`, `Timeout`, `Io`, `Tls`, `Protocol`, `TooLarge`, `Server` (the server's error text; for a refused start-up `AUTH` only its code), `BadRequest`, `Unusable` |
 | `subscribe` | Pub/Sub with no I/O: what each item on a subscribed connection is (`classify`), which call a confirmation belongs to (`Subscriptions`), and the bounded queue (`Queue`) |
+
+## Scanning keys
+
+```rust
+for key in db.scan() {
+    let key = key?;
+    println!("{}", String::from_utf8_lossy(&key));
+}
+```
+
+`scan()` borrows the connection and sends nothing until the first `next()`. Each item is a `Result<Vec<u8>, Error>`. An empty page can have a nonzero cursor, so the iterator keeps asking until it finds a key or the server returns cursor zero. It yields every key on that last page. **A key may appear more than once**, even if the database stays the same. A scan gives no snapshot of keys added or removed while it runs.
+
+One call to `next()` shares a single `Options::timeout` across any empty pages it skips. An error ends the scan after yielding the error once. You can stop early by breaking out of the loop and use the connection again without fetching the remaining pages.
 
 ## TLS
 
@@ -96,8 +113,8 @@ A connection that subscribes is a type of its own, `Subscriber`: a RESP2 server 
 - **An error reply to `SUBSCRIBE` or `UNSUBSCRIBE`** (for example `NOPERM`: the ACL user may not use a channel) is `Error::Server`, nothing of the command is in effect, and the subscriber stays usable. Redis refuses such a command whole, but its documentation does not promise that, so the client does not rely on it: after the error it sends one `PING` and reads up to its reply. A confirmation that comes first belongs to the refused command and is `Error::Protocol`. An error after one of the command's confirmations is `Error::Protocol` too.
 - **Messages that come while a call waits** for its confirmation (or its pong) are kept in a queue and `next_message` gives them first. The queue has two limits, `QueueLimits::max_messages` (1,000) and `max_message_bytes` (64 MiB of channel names and payloads). **A message that does not fit is never dropped silently:** the call fails with `Error::TooLarge("the message queue")` or `("the bytes of the message queue")` and the subscriber is unusable, because the confirmation is behind that message and cannot be read without it. What the queue holds can still be taken with `next_message`; then it says `Error::Unusable`. Whoever may publish on a subscribed channel can fill the queue just before a call, so set the limits for the busiest channel, and expect to connect again when they are passed.
 - **`next_message` holds no queue of its own:** it returns each message as it has read it. A reader that is slower than the publishers therefore leaves the backlog with the server, which closes a subscriber whose unread output passes `client-output-buffer-limit pubsub` (32 MB, or 8 MB for 60 seconds, unless configured otherwise). What the server had sent before a close in good order is still delivered, in order; then `next_message` says `Error::Io(UnexpectedEof)`, and the caller knows that messages were lost. (After a reset the error is another `Error::Io`, and the system may have dropped what was not yet read.)
-- **A wait that runs out of time is not an error.** `next_message` says `Ok(None)` and the subscriber stays usable. One deadline covers the whole call, so a server that sends a byte now and then cannot hold it. The bytes of a message that has partly arrived are kept (in the parser, and under it in the TLS stream), and the next call reads on. With a `timeout` of zero it gives only what has already been read, and one too long to be a time (`Duration::MAX`) is `BadRequest`.
-- **A lost connection is an error, never an endless wait and never a silent reconnect.** Redis delivers a message at most once and keeps nothing for a subscriber that is away, so a client that connected again by itself would hide the gap. The end of the connection is `Error::Io(UnexpectedEof)`, in the middle of a message too; a cut message is never returned. A server that is gone without closing (a machine that lost its power) looks like a quiet channel to `next_message`: call `ping` now and then, which says `Error::Timeout` after `Options::timeout`. After any of these every call says `Error::Unusable`; connect and subscribe again, knowing that messages may be missing.
+- **A wait that runs out of time is not an error.** `next_message` says `Ok(None)` and the subscriber stays usable. One deadline covers the whole call, so a server that sends a byte now and then cannot hold it. The bytes of a message that has partly arrived are kept (in the parser, and under it in the TLS stream), and the next call reads on. With a `timeout` of zero it gives only what has already been read, and one too long to be a time (`Duration::MAX`) returns `BadRequest` before taking a message from the queue, even after a failure.
+- **A lost connection is an error, never an endless wait and never a silent reconnect.** Redis delivers a message at most once and keeps nothing for a subscriber that is away, so a client that connected again by itself would hide the gap. The end of the connection is `Error::Io(UnexpectedEof)`, in the middle of a message too; a cut message is never returned. A server that is gone without closing (a machine that lost its power) looks like a quiet channel to `next_message`: call `ping` now and then, which says `Error::Timeout` after `Options::timeout`. After any of these, valid waits can still drain the queue before returning `Error::Unusable`. Connect and subscribe again, knowing that messages may be missing.
 - **Back to a `Connection`:** `into_connection` gives the connection back only when nothing can be on its way. The server has to have confirmed the end of every channel (its count is then 0 and it has left the subscribed mode) and the queue has to be empty; else the subscriber comes back with `BadRequest` and can go on. Then the client sends one `PING`: what is still on the network cannot be seen, but the answer to the `PING` comes after everything the server sent before it. That answer has to be the next thing that comes (a RESP3 push of another feature is dropped, as always) and the last byte that came. If something else comes first, if bytes follow it, or if the server refuses the `PING`, the subscriber comes back with the error and is unusable: it can only be dropped, because a second try could take what is left of the first for its answer.
 - **Do not subscribe through `Connection::command` or `pipe`.** They are as they were: the command is sent like any other. A RESP2 server's first confirmation comes back as the reply, and the connection does not know that it is subscribed, so later confirmations and messages would be read as replies to later commands. In RESP3 the confirmation is a push, which is dropped, and the command times out.
 
@@ -130,7 +147,7 @@ Commands are written as an array of bulk strings, each argument with its own len
 ## After an error
 
 - A server error reply (`Error::Server`, from a simple error or a blob error) is a whole reply, so the connection is in a known state and can carry on. The next command can be sent on this connection.
-- A reply of a type a typed helper (`get`, `set`, `del`, `incr`, `expire`) does not expect is a protocol error and makes the connection unusable, like any other protocol error.
+- If a reply has the wrong type for a typed helper or `scan`, the client reports a protocol error and makes the connection unusable.
 - A timeout, a protocol error, a reply over a limit, or an I/O error (including the server closing the connection) makes the connection **unusable**: every later call says `Error::Unusable` and sends nothing, and the socket is shut down. A late answer to a command that timed out can never be taken for the answer to the next.
 - A call that our own checks refuse (`BadRequest`) sends nothing and changes nothing.
 - On a `Subscriber`, a `next_message` that ran out of time (`Ok(None)`) and a refused `subscribe` or `unsubscribe` (`Error::Server`) leave it usable. A full queue, an answer that does not fit the call that waits, and every error above make it unusable; the messages already in its queue can still be taken.
@@ -145,7 +162,7 @@ Looking up a host name has no deadline (`std` cannot bound it); an address needs
 
 ## Not here yet
 
-A client certificate for TLS, the system's root store, addresses written as `redis://` or `rediss://` (the host, the port and TLS are set one by one), the other start-up options of `HELLO` (such as `SETNAME`), push message delivery to a callback on a `Connection` (a push message is read and dropped while the client waits for a reply; it is never taken for the reply), subscribing to patterns (`PSUBSCRIBE`) and to shard channels (`SSUBSCRIBE`), whose messages a `Subscriber` refuses as a protocol error, other commands on a RESP3 connection while it is subscribed, subscribing again by itself after a lost connection, `SCAN` and the typed collections, connection pooling (see `postgres` for a pool) and connecting again by itself.
+A client certificate for TLS, the system's root store, addresses written as `redis://` or `rediss://` (the host, the port and TLS are set one by one), the other start-up options of `HELLO` (such as `SETNAME`), push message delivery to a callback on a `Connection` (a push message is read and dropped while the client waits for a reply; it is never taken for the reply), subscribing to patterns (`PSUBSCRIBE`) and to shard channels (`SSUBSCRIBE`), whose messages a `Subscriber` refuses as a protocol error, other commands on a RESP3 connection while it is subscribed, subscribing again by itself after a lost connection, connection pooling (see `postgres` for a pool) and connecting again by itself.
 
 ```sh
 stack/test.sh redis
