@@ -972,16 +972,6 @@ fn bad_len(what: &'static str) -> Error {
     Error::BadValue(what)
 }
 
-fn read_i16_binary(bytes: &[u8], what: &'static str) -> Result<i16, Error> {
-    let b: [u8; 2] = bytes.try_into().map_err(|_| bad_len(what))?;
-    Ok(i16::from_be_bytes(b))
-}
-
-fn read_i32_binary(bytes: &[u8], what: &'static str) -> Result<i32, Error> {
-    let b: [u8; 4] = bytes.try_into().map_err(|_| bad_len(what))?;
-    Ok(i32::from_be_bytes(b))
-}
-
 fn read_i64_binary(bytes: &[u8], what: &'static str) -> Result<i64, Error> {
     let b: [u8; 8] = bytes.try_into().map_err(|_| bad_len(what))?;
     Ok(i64::from_be_bytes(b))
@@ -1048,23 +1038,33 @@ impl Row {
             Some(bytes) => match self.format(i)? {
                 Format::Text => {
                     let text = std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?;
-                    if self.type_oid(i)? == 700 {
-                        // float4: parse at float4 precision to avoid double rounding.
-                        let v = match text {
-                            "NaN" => f32::NAN,
-                            "Infinity" => f32::INFINITY,
-                            "-Infinity" => f32::NEG_INFINITY,
-                            _ => text.parse().map_err(|_| Error::BadValue("not a float4"))?,
-                        };
-                        Ok(Some(v as f64))
-                    } else {
-                        Ok(Some(f64::from_text(text)?))
+                    match self.type_oid(i)? {
+                        21 | 23 | 20 => {
+                            // integer column: parse as integer, then widen.
+                            let v: i64 = text.parse().map_err(|_| Error::BadValue("not an integer that fits 64 bits"))?;
+                            Ok(Some(v as f64))
+                        }
+                        700 => {
+                            // float4: parse at float4 precision to avoid double rounding.
+                            let v = match text {
+                                "NaN" => f32::NAN,
+                                "Infinity" => f32::INFINITY,
+                                "-Infinity" => f32::NEG_INFINITY,
+                                _ => text.parse().map_err(|_| Error::BadValue("not a float4"))?,
+                            };
+                            Ok(Some(v as f64))
+                        }
+                        _ => Ok(Some(f64::from_text(text)?)),
                     }
                 }
                 Format::Binary => match self.type_oid(i)? {
+                    21 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64)),
+                    23 => Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f64)),
+                    20 => Ok(Some(i64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]) as f64)),
                     700 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
                     701 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
                     _ => match bytes.len() {
+                        2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64)),
                         4 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
                         8 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
                         _ => Err(Error::BadValue("a binary float has the wrong length")),

@@ -74,6 +74,10 @@ impl Row {
                     .map_err(|_| Error::BadValue("not an integer that fits 64 bits")),
                 Format::Binary => {
                     let oid = self.type_oid(i)?;
+                    match oid {
+                        700 | 701 => return Err(Error::BadValue("not an integer column")),
+                        _ => {}
+                    }
                     let expected = match oid {
                         21 => Some(2usize), // int2
                         23 => Some(4usize), // int4
@@ -107,6 +111,10 @@ impl Row {
                     .map_err(|_| Error::BadValue("not an integer that fits 32 bits")),
                 Format::Binary => {
                     let oid = self.type_oid(i)?;
+                    match oid {
+                        700 | 701 => return Err(Error::BadValue("not an integer column")),
+                        _ => {}
+                    }
                     let expected = match oid {
                         21 => Some(2usize), // int2
                         23 => Some(4usize), // int4

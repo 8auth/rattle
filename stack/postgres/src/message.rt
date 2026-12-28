@@ -60,7 +60,10 @@ pub struct Column {
     pub name: String,
     /// The OID of the column's type (23 is `int4`, 25 `text`, ...).
     pub type_oid: u32,
-    /// Whether the values arrive in text or binary form.
+    /// The format reported by `RowDescription`: 0 is text, 1 is binary.
+    /// For a reused statement this reports text, because Bind has not
+    /// selected the result format yet; the format actually used is the one
+    /// requested in Bind (see `Exchange::result_format`).
     pub format: Format,
 }
 
