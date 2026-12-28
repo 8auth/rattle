@@ -39,7 +39,7 @@ pub struct Look<'a> {
     /// Where the caret is in the focused field, in bytes.
     pub caret: usize,
     /// Scroll offsets for parts that scroll, keyed by their path.
-    pub scrolls: &'a mut std::collections::BTreeMap<Path, usize>,
+    pub scrolls: &'a std::collections::BTreeMap<Path, usize>,
     /// Whether focus should be revealed inside scrolling parts.
     pub reveal: bool,
 }
@@ -50,6 +50,8 @@ pub struct Page {
     owners: Vec<Path>,
     /// Content and visible row counts for parts that scroll, keyed by path.
     pub scroll_parts: std::collections::BTreeMap<Path, (usize, usize)>,
+    /// Computed scroll offsets for parts that scroll, keyed by path.
+    pub scroll_offsets: std::collections::BTreeMap<Path, usize>,
 }
 
 impl Page {
@@ -84,10 +86,10 @@ impl Page {
 /// Lays `root` out in `width` columns, on as many rows as it needs.
 pub fn layout(root: &Element, width: usize, look: &Look<'_>) -> Page {
     let width = width.max(1);
-    let mut layout = Layout { look, owners: vec![Path::new()], measuring: false, room: width, natural_cache: HashMap::new(), scroll_parts: std::collections::BTreeMap::new() };
+    let mut layout = Layout { look, owners: vec![Path::new()], measuring: false, room: width, natural_cache: HashMap::new(), scroll_parts: std::collections::BTreeMap::new(), scroll_offsets: std::collections::BTreeMap::new() };
     let ink = Ink { style: Style::default(), owner: 0, pre: false, ordered: false };
     let rows = layout.flow(&[Part { element: root, path: Path::new() }], width, ink);
-    Page { rows, owners: layout.owners, scroll_parts: layout.scroll_parts }
+    Page { rows, owners: layout.owners, scroll_parts: layout.scroll_parts, scroll_offsets: layout.scroll_offsets }
 }
 
 /// How what is drawn next looks, and whose it is.
@@ -381,6 +383,8 @@ struct Layout<'a> {
     natural_cache: HashMap<(Path, usize, bool, bool), usize>,
     /// Content and visible row counts for parts that scroll, keyed by path.
     scroll_parts: std::collections::BTreeMap<Path, (usize, usize)>,
+    /// Computed scroll offsets for parts that scroll, keyed by path.
+    scroll_offsets: std::collections::BTreeMap<Path, usize>,
 }
 
 impl Layout<'_> {
@@ -603,9 +607,8 @@ impl Layout<'_> {
                 visible.push(Row::new());
             }
             inside = visible;
-            drop(focus);
             if scrollable {
-                self.look.scrolls.insert(path.clone(), offset);
+                self.scroll_offsets.insert(path.clone(), offset);
             }
             self.scroll_parts.insert(path.clone(), (full, view));
         }

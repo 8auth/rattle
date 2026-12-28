@@ -236,13 +236,18 @@ impl<A: App> Session<A> {
     /// Lays the page out if it changed, and keeps `scroll` on it.
     fn arrange(&mut self) {
         if self.page.is_none() {
-            let look = Look { drafts: &self.drafts, focus: self.focus.as_ref(), caret: self.caret, scrolls: &mut self.scrolls, reveal: self.reveal };
+            let look = Look { drafts: &self.drafts, focus: self.focus.as_ref(), caret: self.caret, scrolls: &self.scrolls, reveal: self.reveal };
             self.page = Some(layout(self.runtime.shown(), self.columns, &look));
         }
-        let updates: Vec<(Path, usize, usize)> = {
+        let (updates, offsets): (Vec<(Path, usize, usize)>, Vec<(Path, usize)>) = {
             let page = self.page.as_ref().expect("it was just made");
-            page.scroll_parts.iter().map(|(path, (content, view))| (path.clone(), *content, *view)).collect()
+            let updates = page.scroll_parts.iter().map(|(path, (content, view))| (path.clone(), *content, *view)).collect();
+            let offsets = page.scroll_offsets.iter().map(|(path, offset)| (path.clone(), *offset)).collect();
+            (updates, offsets)
         };
+        for (path, offset) in offsets {
+            self.scrolls.insert(path, offset);
+        }
         for (path, content, view) in updates {
             if let Some(offset) = self.scrolls.get_mut(&path) {
                 *offset = (*offset).min(content.saturating_sub(view));
