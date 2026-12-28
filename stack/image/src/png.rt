@@ -462,10 +462,14 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
             stage = 2;
         }
         if in_fdat && kind != b"fdAT" {
-            // finish current fdAT frame
-            let control = current_fctl.take().ok_or(Error::Invalid("fdAT data with no frame control"))?;
-            frames.push(FrameChunk { control, data: std::mem::take(&mut current_fdat) });
-            in_fdat = false;
+            // Ancillary chunks may appear between fdAT chunks of the same frame.
+            if kind[0].is_ascii_lowercase() && kind != b"fcTL" && kind != b"acTL" {
+                // skip ancillary, keep collecting this frame's fdATs
+            } else {
+                let control = current_fctl.take().ok_or(Error::Invalid("fdAT data with no frame control"))?;
+                frames.push(FrameChunk { control, data: std::mem::take(&mut current_fdat) });
+                in_fdat = false;
+            }
         }
         let before_idat = |what| if stage == 0 { Ok(()) } else { Err(Error::Invalid(what)) };
         match kind {
@@ -569,10 +573,6 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
                     }
                     default_fctl = Some(control);
                 } else {
-                    if stage != 2 {
-                        // fcTL for an fdAT frame must appear after IDAT.
-                        // (or after previous fdAT finished)
-                    }
                     if current_fctl.is_some() {
                         return Err(Error::Unsupported("an animated PNG that is not well formed"));
                     }
@@ -644,6 +644,7 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
             frame_sources.push((f.control, f.data));
         }
 
+        let mut out_pixels: u64 = 0;
         for (control, data) in frame_sources {
             let frame_pixels = decode_pixels_at(&head, &control, &data, palette, transparency)?;
             let saved = if control.dispose_op == 2 { Some(canvas.clone()) } else { None };
@@ -678,6 +679,10 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
                         }
                     }
                 }
+            }
+            out_pixels = out_pixels.saturating_add(head.width as u64 * head.height as u64);
+            if out_pixels > MAX_TOTAL_PIXELS {
+                return Err(Error::TooLarge);
             }
             let image = Image::new(head.width as u32, head.height as u32, canvas.clone()).ok_or(Error::TooLarge)?;
             out.push(Frame { image: image.with_icc(colour.icc.clone()), delay_num: control.delay_num, delay_den: control.delay_den });
@@ -740,7 +745,7 @@ fn decode_pixels(head: &Header, idat: &[u8], palette: Option<&[u8]>, transparenc
 }
 
 fn decode_pixels_at(head: &Header, control: &FrameControl, data: &[u8], palette: Option<&[u8]>, transparency: Option<&[u8]>) -> Result<Vec<u8>, Error> {
-    let frame_head = Header { width: control.width, height: control.height, depth: head.depth, colour: head.colour, interlaced: false };
+    let frame_head = Header { width: control.width, height: control.height, depth: head.depth, colour: head.colour, interlaced: head.interlaced };
     let passes = frame_head.passes();
     let expected: usize = passes.iter().filter(|p| p.4 > 0).map(|p| p.5 * (1 + frame_head.row_bytes(p.4))).sum();
     let raw = compress::unzlib(data, expected).map_err(zlib_error)?;

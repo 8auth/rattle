@@ -472,6 +472,10 @@ fn resized(
             Ok(_) | Err(image::Error::Unsupported(_)) => continue,
             Err(e) => return Err(AssetError::Image { path: path.clone(), reason: format!("{e:?}") }),
         };
+        // An animated PNG: keep it as-is so every frame is kept.
+        if format == image::Format::Png && image::png::decode_frames(bytes).map(|f| f.len() > 1).unwrap_or(false) {
+            continue;
+        }
         let taken = |name: &String, copies: &BTreeMap<String, Vec<u8>>, own: &BTreeMap<String, String>| {
             files.contains_key(name) || copies.contains_key(name) || own.contains_key(name)
         };
