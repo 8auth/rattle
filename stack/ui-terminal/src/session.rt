@@ -55,6 +55,8 @@ pub struct Session<A: App> {
     /// Of the tree and state as they are now, or `None`.
     page: Option<Page>,
     closed: bool,
+    /// The open dialog focus is inside, and where focus was before it entered.
+    dialog_opener: Option<(Path, Option<Path>)>,
 }
 
 struct Fired {
@@ -144,6 +146,7 @@ impl<A: App> Session<A> {
             reveal: true,
             page: None,
             closed: false,
+            dialog_opener: None,
         };
         session.caret = session.value().len();
         session
@@ -283,12 +286,41 @@ impl<A: App> Session<A> {
                 self.drafts.insert(path, draft);
             }
         }
+        // When an open dialog closes, give focus back to what opened it.
+        if let Some((dialog, opener)) = self.dialog_opener.clone() {
+            let still_open = self.open_dialogs().iter().any(|path| path == &dialog);
+            if !still_open {
+                let focus_inside = self.focus.as_ref().map_or(true, |focus| focus.starts_with(&dialog));
+                if focus_inside {
+                    if let Some(opener) = opener.filter(|path| self.node(path).is_some()) {
+                        let _ = self.set_focus(Some(opener));
+                    } else {
+                        let _ = self.set_focus(None);
+                    }
+                }
+                self.dialog_opener = None;
+            }
+        }
     }
 
     /// Moves focus, and tells both elements. `None` takes it away.
     pub fn set_focus(&mut self, to: Option<Path>) -> Result<(), Runaway> {
         if to == self.focus {
             return Ok(());
+        }
+        // Remember where focus was before it enters an open dialog, so it
+        // can go back when that dialog closes.
+        let old_focus = self.focus.clone();
+        let new_dialog = to
+            .as_ref()
+            .and_then(|path| self.open_dialogs().into_iter().find(|dialog| path.starts_with(dialog)));
+        let current_dialog = self.dialog_opener.as_ref().map(|(dialog, _)| dialog.clone());
+        if new_dialog != current_dialog {
+            if let Some(dialog) = new_dialog {
+                self.dialog_opener = Some((dialog, old_focus));
+            } else {
+                self.dialog_opener = None;
+            }
         }
         self.coming = to;
         self.commit()?;
@@ -345,6 +377,20 @@ impl<A: App> Session<A> {
                 let after = drawn.partition_point(|other| *other < path);
                 drawn.get(after).is_some_and(|other| other.starts_with(path))
             });
+            // Keep focus inside an open dialog, as a dialog does.
+            if let Some(dialog) = self.active_dialog() {
+                let mut inside = order
+                    .iter()
+                    .filter(|path| path.starts_with(&dialog))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                if inside.is_empty() {
+                    return self.set_focus(Some(dialog));
+                }
+                let current = self.focus.as_ref().filter(|focus| inside.iter().any(|path| path == *focus));
+                let next = next_focus(&inside, current, modifiers.shift);
+                return self.set_focus(next);
+            }
             let next = next_focus(&order, self.focus.as_ref(), modifiers.shift);
             return self.set_focus(next);
         }
@@ -582,6 +628,69 @@ impl<A: App> Session<A> {
         let mut order = focus_order(root);
         order.retain(|path| !disabled(root, path));
         order
+    }
+
+    /// Whether `node` is an open dialog: an HTML `<dialog open>`, or an
+    /// element with `role="dialog"` that is not hidden.
+    fn is_open_dialog(node: &Node) -> bool {
+        if node.tag() == "dialog" {
+            attr(node, "open").is_some()
+        } else {
+            attr(node, "role").map(|role| role.split_whitespace().next().unwrap_or("")) == Some("dialog")
+                && attr(node, "hidden").is_none()
+                && attr(node, "aria-hidden") != Some("true")
+        }
+    }
+
+    /// The paths of every open dialog in the tree, in document order.
+    fn open_dialogs(&self) -> Vec<Path> {
+        let root = self.runtime.shown();
+        let mut out = Vec::new();
+        fn visit(element: &Element, path: &mut Path, out: &mut Vec<Path>) {
+            let Element::Node(node) = element else { return };
+            if Session::<A>::is_open_dialog_static(node) {
+                out.push(path.clone());
+            }
+            for (index, child) in node.children().iter().enumerate() {
+                path.push(index);
+                visit(child, path, out);
+                path.pop();
+            }
+        }
+        visit(root, &mut Vec::new(), &mut out);
+        out
+    }
+
+    /// The innermost open dialog that holds `focus`, or, when focus is
+    /// outside every open dialog, the topmost (last in document order) one.
+    fn active_dialog(&self) -> Option<Path> {
+        let dialogs = self.open_dialogs();
+        if dialogs.is_empty() {
+            return None;
+        }
+        if let Some(focus) = &self.focus {
+            let mut containing: Vec<Path> = dialogs
+                .iter()
+                .filter(|dialog| focus.starts_with(*dialog))
+                .cloned()
+                .collect();
+            if !containing.is_empty() {
+                containing.sort_by_key(|path| path.len());
+                return containing.pop();
+            }
+        }
+        dialogs.last().cloned()
+    }
+
+    /// Static helper so `visit` above can call it without `self`.
+    fn is_open_dialog_static(node: &Node) -> bool {
+        if node.tag() == "dialog" {
+            attr(node, "open").is_some()
+        } else {
+            attr(node, "role").map(|role| role.split_whitespace().next().unwrap_or("")) == Some("dialog")
+                && attr(node, "hidden").is_none()
+                && attr(node, "aria-hidden") != Some("true")
+        }
     }
 
     /// The element at `path` or the nearest one around it that takes focus.
