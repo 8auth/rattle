@@ -175,6 +175,26 @@ private def storeBarrierLoadCode : List CtaInstr :=
       !checkPhaseRaceFree res.trace
   | .error _ => false
 
+-- The two CTAs above also write in the same phase. Here their only conflict is across phases, on a
+-- written trace: CTA 0 writes in phase 0, CTA 1 reads in phase 1.
+#guard checkPhaseRaceFree
+  [ { threadIdx := 0, space := .global, address := 0, kind := .write, phase := 0 }
+  , { threadIdx := 0, space := .global, address := 0, kind := .read, phase := 1, cta := 1 } ] == false
+
+-- A CTA that reads its `.shared` cell before it writes it gets `sharedInit`, not what the CTA
+-- before it left there: CTA 0 leaves 5 behind, and CTA 1 still reads 0.
+private def sharedLeftBehindCode : List CtaInstr :=
+  [ .movU32 .sAddr 0
+  , .movU32 .gAddr 0
+  , .ldGlobalF32 .tmp1 .gAddr
+  , .ldSharedF32 .acc .sAddr
+  , .stSharedF32 .sAddr .tmp1
+  , .stGlobalF32 .gAddr .acc
+  , .ret ]
+#guard match runCtas sharedLeftBehindCode 2 1 [5.0] [0.0] [] with
+  | .ok res => res.globalMem == [0.0]
+  | .error _ => false
+
 -- Two devices, on written traces since a launch runs on one device: `gpu` scope ends at the
 -- device, also for CTAs of the same number, and only `sys` reaches the other one.
 private def atomicOn (device : Nat) (scope : AtomScope) : CtaAccessEvent :=
