@@ -34,7 +34,6 @@ LEFT = {
     ".github/workflows/windows-compiler.yml": 3,
     ".github/workflows/windows-tests.yml": 4,
     "README.md": 1,
-    "REDTEST-CHECKLIST.yaml": 2,
     "arm64-model/test/hardware/README.md": 1,
     "rattle/.bazelrc": 1,
     "rattle/MODULE.bazel": 1,

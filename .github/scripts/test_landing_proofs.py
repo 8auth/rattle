@@ -78,7 +78,7 @@ class Needed(unittest.TestCase):
 
     def test_what_no_proof_reads_needs_none(self):
         self.assertEqual(self.needs(
-            "antt/crates/antt-values/tests/read.rs", "antt/docs/lib/a.md", "antt/port/cubical/src/A.antt", "stack/ui/src/lib.rs",
+            "antt/crates/antt-values/tests/read.rs", "antt/docs/lib/a.md", "antt/port/cubical/src/A.antt", "stack/ui/src/lib.rt",
             "rattle/library/std/README.md", "rattle/library/std/tests/fs/src/main.rt", "rattle/library/std/tests/a.rt",
             "rattle/compiler/cli/listing/src/main.rt", "rattle/docs/a.rt", "rattle/logic/sep/tests/src/A.antt",
             "win-model/win-user/antt/A.antt", "x86-model/x86/C.antt"), [])
@@ -294,11 +294,13 @@ class RealTree(unittest.TestCase):
 
     def test_the_reference_says_which_platforms_have_files_of_their_own_and_that_no_proof_reads_them(self):
         others = {L.OTHER_PLATFORM.search(it)[0] for it in self.paths if L.OTHER_PLATFORM.search(it)}
-        self.assertEqual(others, {".wasm.rt", ".windows.rt"})
+        self.assertEqual(others, {".unwind.rt", ".wasm.rt", ".windows.rt"})
         said = text_of("rattle/docs/REFERENCE.md")
         self.assertIn("For Linux a `.windows.rt` file is never read. For WebAssembly the same holds of `NAME.wasm.rt`, and each target "
                       "reads only its own files.", said)
         self.assertIn("A step that makes or checks a proof refuses both targets", said)
+        self.assertIn("In a build with `--panic unwind`, a file `NAME.unwind.rt` takes the place of `NAME.rt` in the same way.", said)
+        self.assertIn("A step that makes or checks a proof refuses `--panic unwind`.", said)
 
     def test_prove_crates_can_take_every_crate(self):
         self.assertLess({"library/std", "library/core", "compiler/cli", "compiler/cli/rattle", "compiler/typeck"},
@@ -466,7 +468,7 @@ class Verdict(unittest.TestCase):
     def test_a_change_without_proofs_asks_github_nothing(self):
         def ask(path):
             raise AssertionError(path)
-        self.assertEqual(self.judged([], ["stack/ui/src/lib.rs"], ask=ask)[0], 0)
+        self.assertEqual(self.judged([], ["stack/ui/src/lib.rt"], ask=ask)[0], 0)
 
     def test_runs_that_cannot_be_read_hold_the_landing(self):
         def ask(path):
