@@ -507,6 +507,13 @@ CONTROLS = [
     # The tests that no Rattle build has are looked for in .rs files alone: renamed, each counts as one that a planted bug must fail.
     ("../stack/controls.py", '"src", "**", "*.r[st]"', '"src", "**", "*.rs"',
      "test_source_language", "test_controls_py_reads_the_files_of_rattle_as_those_of_rust"),
+    # A new program in Python or a shell comes in.
+    ("scripts/source_language.py", "elif f.endswith(OTHER) and not kept(f, KEPT):", "elif False:",
+     "test_source_language.Ban", ("test_no_new_file_of_another_language_comes_in",
+                                  "test_a_file_kept_in_another_language_with_a_reason_comes_in")),
+    # A line of KEPT with no reason lets a file in.
+    ("scripts/source_language.py", "if why.strip())", ")",
+     "test_source_language.Ban", "test_a_file_kept_in_another_language_with_a_reason_comes_in"),
     # With no planted fault left in the table, "0 of 0 caught" is green.
     ("scripts/ci_controls.py", 'subjects.some("ci-controls", "planted faults ' '(rows of CONTROLS)", CONTROLS)', "CONTROLS",
      "test_ci_controls", "test_a_table_with_no_planted_fault_fails"),
@@ -662,10 +669,12 @@ CONTROLS = [
     # A new Rust file comes in.
     ("scripts/source_language.py", "    for f in sorted(set(new_files) - known):\n", "    for f in ():\n",
      "test_source_language", ("test_no_new_rust_file_comes_in", "test_a_rust_file_that_moves_is_new",
-                              "test_no_new_settings_of_a_rust_tool_come_in")),
+                              "test_no_new_settings_of_a_rust_tool_come_in", "test_no_new_file_of_another_language_comes_in",
+                              "test_a_file_kept_in_another_language_with_a_reason_comes_in")),
     # The weekly merge of upstream is refused for upstream's own files.
-    ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN}", "{*old_files, *BEFORE_THE_BAN}",
-     "test_source_language", "test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in"),
+    ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN, ", "{*old_files, *BEFORE_THE_BAN, ",
+     "test_source_language", ("test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in",
+                              "test_no_new_file_of_another_language_comes_in")),
     # The settings of a Rust tool come in, or its dialect into a crate of plain Rattle.
     ("scripts/source_language.py", "elif f.rsplit(\"/\", 1)[-1] in TOOL_FILES or f.endswith(CARGO_CONFIG):",
      "elif f.rsplit(\"/\", 1)[-1] == \"Cargo.toml\":",
