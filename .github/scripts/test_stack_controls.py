@@ -4,6 +4,7 @@ A control plants one bug, and the test run that must catch it rebuilds only the
 crates the bug can reach. These tests pin that choice down with a stand-in for
 the compiler that only writes down what it was asked to build.
 """
+import contextlib
 import importlib.util
 import os
 import re
@@ -537,6 +538,49 @@ class StopsTestsThatRunAway(unittest.TestCase):
         for broken in (True, False):
             with self.subTest(broken=broken):
                 self.assertEqual(self.told_to_stop(broken, signal.SIGTERM, beside=True), (128 + signal.SIGTERM, False, []))
+
+    def missing_once(self, module):
+        """Makes the first end of a group miss what its shell has started, as happens to one that is just starting."""
+        end, seen = module.end_group, []
+
+        def misses(group):
+            seen.append(group)
+            os.kill(group, signal.SIGKILL) if len(seen) == 1 else end(group)
+
+        module.end_group = misses
+
+    def test_a_program_that_the_first_end_missed_is_ended_too(self):
+        module, before = load_controls(), time.monotonic()
+        self.missing_once(module)
+        with contextlib.suppress(module.Stopped):
+            with module.group_of(["sh", "-c", "sleep 20 & echo; wait"], os.environ, subprocess.STDOUT) as process:
+                process.stdout.readline()
+                raise module.Stopped()
+        self.assertIsNotNone(process.returncode, "the block was left while a program of the group ran on")
+        self.assertLess(time.monotonic() - before, 10)
+
+    def test_a_stop_ends_the_wait_for_a_program_that_it_missed(self):
+        module, before = load_controls(), time.monotonic()
+        self.missing_once(module)
+        with contextlib.suppress(module.Stopped):
+            with module.group_of(["sh", "-c", "sleep 20 & echo; wait"], os.environ, subprocess.STDOUT) as process:
+                process.stdout.readline()
+                module.STOPPED.append(signal.SIGTERM)
+                module.end_group(process.pid)
+                module.said_by(process)
+        self.assertLess(time.monotonic() - before, 10)
+
+    def test_a_signal_only_notes_that_the_run_has_to_stop(self):
+        """An exception there can come when the main thread has just taken a lock of the pool, which then stays taken."""
+        module, number = load_controls(), signal.SIGUSR1
+        before = signal.getsignal(number)
+        try:
+            module.end_with(number, None)
+        except SystemExit:
+            self.fail("the handler of a signal raises")
+        finally:
+            signal.signal(number, before)
+        self.assertEqual(module.STOPPED, [number])
 
     def test_the_control_that_ran_away_is_named_and_its_change_undone(self):
         module = load_controls()
