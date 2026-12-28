@@ -1054,7 +1054,8 @@ impl Row {
                             };
                             Ok(Some(v as f64))
                         }
-                        _ => Ok(Some(f64::from_text(text)?)),
+                        0 => Ok(Some(f64::from_text(text)?)),
+                        _ => Err(Error::BadValue("not a numeric column")),
                     }
                 }
                 Format::Binary => {
@@ -1074,12 +1075,13 @@ impl Row {
                         }
                         700 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
                         701 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
-                        _ => match bytes.len() {
+                        0 => match bytes.len() {
                             2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64)),
                             4 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
                             8 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
                             _ => Err(Error::BadValue("a binary float has the wrong length")),
                         },
+                        _ => Err(Error::BadValue("not a numeric column")),
                     }
                 }
             },

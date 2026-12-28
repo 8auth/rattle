@@ -640,6 +640,14 @@ fn binary_getters_reject_wrong_column_type() {
     assert!(refused(row.get_i32(0)));
     let row = Row::with_meta(vec![Some(b"1.5".to_vec())], vec![Format::Text], vec![700]);
     assert!(refused(row.get_i32(0)));
+    // timestamptz read as i64 is BadValue.
+    let ts_micros: i64 = 0;
+    let row = Row::with_meta(vec![Some(ts_micros.to_be_bytes().to_vec())], vec![Format::Binary], vec![1184]);
+    assert!(refused(row.get_i64(0)));
+    // oid read as i64 returns the value (oid is an integer type we could support,
+    // but we refuse non-integer types; oid is not in our allow-list, so BadValue).
+    let row = Row::with_meta(vec![Some(3000000000u32.to_be_bytes().to_vec())], vec![Format::Binary], vec![26]);
+    assert!(refused(row.get_i64(0)));
 }
 
 #[test]
