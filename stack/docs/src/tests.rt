@@ -462,9 +462,9 @@ fn variant_and_method_with_the_same_name_remain_distinct() {
     let links = Links::new("k", &modules);
     let place = Place { links: &links, krate: "k", module: &[], owner: Some("Choice") };
     assert_eq!(place.href("Choice::Same"), None);
-    assert_eq!(place.href("Choice::Same()"), Some("index.html#fn.Choice.Same"));
-    assert_eq!(place.href("variant@Self::Same"), Some("index.html#variant.Choice.Same"));
-    assert_eq!(place.href("Self::Other"), Some("index.html#variant.Choice.Other"));
+    assert_eq!(place.href("Choice::Same()").as_deref(), Some("index.html#fn.Choice.Same"));
+    assert_eq!(place.href("variant@Self::Same").as_deref(), Some("index.html#variant.Choice.Same"));
+    assert_eq!(place.href("Self::Other").as_deref(), Some("index.html#variant.Choice.Other"));
     let html = page::render("k", &[], &modules[0].1, &links);
     assert!(html.contains("id=\"fn.Choice.Same\""));
     assert!(html.contains("id=\"variant.Choice.Same\""));
