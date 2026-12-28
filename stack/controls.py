@@ -4955,7 +4955,7 @@ CONTROLS = [
      "    if marker == \"///\" && rest.starts_with('/') {", "    if marker == \"///\" && rest.starts_with(\"//\") {",
      "public_items_are_listed_with_their_docs_and_declarations"),
     ("docs", "docs/src/source.rt",
-     "            '(' | '[' => *depth += 1,", "            '(' => *depth += 1,",
+     "            '(' | '[' | '{' => *depth += 1,", "            '(' => *depth += 1,",
      "public_items_are_listed_with_their_docs_and_declarations"),
     ("docs", "docs/src/source.rt",
      "                let method_of = if at == 0 { None } else { impl_type.clone() };", "                let method_of = None;",
