@@ -603,6 +603,7 @@ impl Layout<'_> {
                 visible.push(Row::new());
             }
             inside = visible;
+            drop(focus);
             if scrollable {
                 self.look.scrolls.insert(path.clone(), offset);
             }
