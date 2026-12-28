@@ -625,14 +625,20 @@ fn binary_whole_numbers_give_the_same_value_and_wrong_length_is_an_error() {
 #[test]
 fn binary_getters_reject_wrong_column_type() {
     use crate::message::Format;
-    // int8 value read as f64 gives the integer's value.
+    // int8 value read as f64 gives the integer's value (text and binary).
     let row = Row::with_meta(vec![Some(5i64.to_be_bytes().to_vec())], vec![Format::Binary], vec![20]);
     assert_eq!(row.get_f64(0).unwrap(), Some(5.0));
-    // float8 read as i64 is BadValue.
+    let row = Row::with_meta(vec![Some(b"5".to_vec())], vec![Format::Text], vec![20]);
+    assert_eq!(row.get_f64(0).unwrap(), Some(5.0));
+    // float8 read as i64 is BadValue (text and binary).
     let row = Row::with_meta(vec![Some(1.5f64.to_bits().to_be_bytes().to_vec())], vec![Format::Binary], vec![701]);
     assert!(refused(row.get_i64(0)));
-    // float4 read as i32 is BadValue.
+    let row = Row::with_meta(vec![Some(b"1.5".to_vec())], vec![Format::Text], vec![701]);
+    assert!(refused(row.get_i64(0)));
+    // float4 read as i32 is BadValue (text and binary).
     let row = Row::with_meta(vec![Some((1.5f32).to_bits().to_be_bytes().to_vec())], vec![Format::Binary], vec![700]);
+    assert!(refused(row.get_i32(0)));
+    let row = Row::with_meta(vec![Some(b"1.5".to_vec())], vec![Format::Text], vec![700]);
     assert!(refused(row.get_i32(0)));
 }
 

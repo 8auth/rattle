@@ -1057,19 +1057,31 @@ impl Row {
                         _ => Ok(Some(f64::from_text(text)?)),
                     }
                 }
-                Format::Binary => match self.type_oid(i)? {
-                    21 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64)),
-                    23 => Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f64)),
-                    20 => Ok(Some(i64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]) as f64)),
-                    700 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
-                    701 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
-                    _ => match bytes.len() {
-                        2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64)),
-                        4 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
-                        8 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
-                        _ => Err(Error::BadValue("a binary float has the wrong length")),
-                    },
-                },
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    match oid {
+                        21 => {
+                            if bytes.len() != 2 { return Err(Error::BadValue("a binary int2 has the wrong length")); }
+                            Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64))
+                        }
+                        23 => {
+                            if bytes.len() != 4 { return Err(Error::BadValue("a binary int4 has the wrong length")); }
+                            Ok(Some(i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f64))
+                        }
+                        20 => {
+                            if bytes.len() != 8 { return Err(Error::BadValue("a binary int8 has the wrong length")); }
+                            Ok(Some(i64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]) as f64))
+                        }
+                        700 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
+                        701 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
+                        _ => match bytes.len() {
+                            2 => Ok(Some(i16::from_be_bytes([bytes[0], bytes[1]]) as f64)),
+                            4 => Ok(Some(read_f32_binary(bytes, "a binary float4 has the wrong length")? as f64)),
+                            8 => Ok(Some(read_f64_binary(bytes, "a binary float8 has the wrong length")?)),
+                            _ => Err(Error::BadValue("a binary float has the wrong length")),
+                        },
+                    }
+                }
             },
         }
     }
