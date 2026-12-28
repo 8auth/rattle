@@ -3308,6 +3308,16 @@ rows:
     test_file: stack/cargo-rattle/tests/test_metadata.py
     test_name: test_format_version_and_one_line
     achieved_at: 2026-12-22
+  - id: tool-cargo-watch
+    area: tooling
+    feature: "A command that runs again after each change"
+    rust: "cargo watch (a separate program)"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/cargo-rattle/cargo-rattle, stack/cargo-rattle/README.md]
+    test_file: stack/cargo-rattle/tests/test_doctor_and_watch.py
+    test_name: test_a_save_starts_one_more_run
+    achieved_at: 2026-12-28
 
   # ------------------------------------------------------------------
   # frontend, cloud and compute in detail: one row per input, control and

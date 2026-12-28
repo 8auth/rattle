@@ -10,6 +10,8 @@ author and a user run outside Bazel:
 $ cargo rattle new NAME         # start a package in a new folder (init: in this one)
 $ cargo rattle run [-- ARGS]    # build the program with its dependencies, and run it
 $ cargo rattle build            # build, with no proofs (also: check, clean)
+$ cargo rattle doctor           # say whether a build can start here, and what is missing
+$ cargo rattle watch            # check again after each change (-x "test": another command)
 $ cargo rattle pack [FOLDER]    # make NAME-VERSION.zip; print its sha256
 $ cargo rattle add URL          # download, check sha256, write the dependency entry
 $ cargo rattle add --git URL    # the same for a package of a git repository, at a commit
@@ -1068,6 +1070,39 @@ Not there: `--save-baseline`, `--baseline`, throughput, plots, benchmarks that n
 another package (refused, as for the doc tests), `#[bench]` functions inside a library, and
 benchmarks of a package that is not a folder with a `Rattle.json`.
 
+## Doctor
+
+```console
+$ cargo rattle doctor
+ok      compiler    /home/me/.rattle/rattle-x86_64-linux/rattle, for x86_64-linux
+ok      project     /home/me/hello/Rattle.json
+ok      C compiler  /usr/bin/cc
+note    bazel       not on PATH: proofs and the `rattle_test` targets need it
+ok      git         /usr/bin/git
+ok      gh          /usr/bin/gh
+
+ready to build
+```
+
+`doctor` looks for the compiler that `build` takes, starts it once, and reads the manifests of the project
+you are in. A `problem` stops a build, and makes the exit status 1; its line says what to do. A `note` is
+something that only some commands need. It changes nothing, downloads nothing, and starts no compiler that
+`build` refuses. `--compiler` and `--manifest-path` are those of `build`.
+
+## Watch
+
+```console
+$ cargo rattle watch                      # cargo rattle check, and again after each change
+$ cargo rattle watch -x check -x "test parser"
+```
+
+`watch` runs `check`, waits until a file of the package or workspace changes, and runs it again, until
+Ctrl+C. `-x` names another command, with its arguments; give it several times for several commands, which
+run in that order until one fails. Files that are saved together start one run, and a file saved during a
+run starts another. It looks at the files twice a second. It passes over `target`, hidden files and folders,
+and links, so a dependency outside the workspace is not watched. A command that writes files elsewhere in
+the project starts itself again.
+
 ## Coverage
 
 ```console
@@ -1370,6 +1405,8 @@ coverage leads to.
 `tests/test_workspace.py` covers workspaces: the finding of members (paths, globs, `exclude`,
 `default-members`), each refusal, the lock at the root and `--locked` for it, `-p`,
 `--workspace` and `--exclude` for `tree` and `test`, `metadata`, `vendor` and `update`.
+`tests/test_doctor_and_watch.py` covers `doctor` and `watch`: what is a problem and what a note, which files count,
+and which saves start a run, with a stand-in for the clock.
 `tests/test_workspace_build.py` covers `build`, `run`, `check`, `test` and `clean` in one: which members are
 taken, the shared `target`, and the outputs that two members may not both write.
 
