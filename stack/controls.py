@@ -4321,7 +4321,7 @@ CONTROLS = [
      ("precompressed::accept_encoding_chooses_the_form_and_every_answer_says_vary",
       "precompressed::each_form_has_its_own_etag_and_the_conditions_are_about_the_form_that_is_sent")),
     ("files", "files/src/plan.rt",
-     "Plan { status: 412, headers, body: None }", "Plan { status: 412, headers: Vec::new(), body: None }",
+     "Plan { status: 412, headers, body: None, parts: Vec::new(), part_type: String::new(), len: 0 }", "Plan { status: 412, headers: Vec::new(), body: None, parts: Vec::new(), part_type: String::new(), len: 0 }",
      "precompressed::each_form_has_its_own_etag_and_the_conditions_are_about_the_form_that_is_sent"),
     ("app", "app/src/args.rt",
      "Ok(port) if port > 0 => port,", "Ok(port) => port,",
