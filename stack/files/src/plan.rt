@@ -122,6 +122,12 @@ pub fn plan(request: &Request, meta: &Meta, now: i64) -> Plan {
         Some(value) if applies => range::select(value, meta.len),
         _ => Selection::Whole,
     };
+    // A compressed form is one coded byte stream; a multipart/byteranges body would
+    // be uncoded text. Send the whole coded file instead.
+    let selection = match selection {
+        Selection::Parts(_) if meta.coding.is_some() => Selection::Whole,
+        other => other,
+    };
     match &selection {
         Selection::Unsatisfiable => {
             headers.push(("Content-Range", format!("bytes */{}", meta.len)));
