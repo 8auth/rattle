@@ -172,7 +172,7 @@ impl Queue {
     }
 
     fn fifo_id_char(c: char) -> bool {
-        c.is_ascii_alphanumeric() || matches!(c, '!' | '"' | '#' | '$' | '%' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | '-' | '.' | '/' | ':' | ';' | '<' | '=' | '>' | '?' | '@' | '[' | ']' | '^' | '_' | '`' | '{' | '|' | '}' | '~')
+        c.is_ascii_graphic()
     }
 
     /// Waits for a job, 20 seconds at most, and hides it from others for the time of `hold`. The caller then has to
