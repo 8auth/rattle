@@ -11,7 +11,7 @@ use crate::error::{Error, ServerError};
 use crate::exchange::{Exchange, Limits, Outcome};
 use crate::frontend;
 use crate::login::{Login, Step};
-use crate::message::{decode_body, Backend, Column, Decoder, TxStatus};
+use crate::message::{decode_body, Backend, Column, Decoder, Format, TxStatus};
 use crate::scram::{pbkdf2_sha256, Scram, MECHANISM};
 use crate::reuse::{self, Next, PoolOptions, Why};
 use crate::{resolve, Config, Connection, Options, Pool, PoolError};
@@ -345,7 +345,7 @@ fn each_message_is_decoded_to_what_the_docs_say() {
         (frame(b't', &parameters), Backend::ParameterDescription(vec![23, 25])),
         (
             row_description(&[("id", 23), ("name", 25)]),
-            Backend::RowDescription(vec![Column { name: "id".into(), type_oid: 23 }, Column { name: "name".into(), type_oid: 25 }]),
+            Backend::RowDescription(vec![Column { name: "id".into(), type_oid: 23, format: Format::Text }, Column { name: "name".into(), type_oid: 25, format: Format::Text }]),
         ),
         (data_row(&[Some(b"1"), None, Some(b"")]), Backend::DataRow(vec![Some(b"1".to_vec()), None, Some(Vec::new())])),
         (frame(b'C', &cstr("INSERT 0 5")), Backend::CommandComplete("INSERT 0 5".into())),
@@ -688,7 +688,7 @@ fn feed(exchange: &mut Exchange, messages: Vec<Backend>) -> Result<Outcome, Erro
 }
 
 fn columns(names: &[&str]) -> Backend {
-    Backend::RowDescription(names.iter().map(|n| Column { name: n.to_string(), type_oid: 25 }).collect())
+    Backend::RowDescription(names.iter().map(|n| Column { name: n.to_string(), type_oid: 25, format: Format::Text }).collect())
 }
 
 fn row(values: &[&str]) -> Backend {
