@@ -28,6 +28,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/password_field.rt`](src/password_field.rt) | A password typed in a masked box, with a button that shows or hides it; submitting hides it again, and the browser fills a current or a new password as the caller says |
 | [`src/calendar.rt`](src/calendar.rt) | A month as a grid: arrows by day and week, Page Up/Down by month, Home/End in the week, disabled days and limits |
 | [`src/date_picker.rt`](src/date_picker.rt) | A button showing the chosen day that opens a calendar; choosing or Escape closes it |
+| [`src/date_range_picker.rt`](src/date_range_picker.rt) | A button showing the chosen range that opens a calendar: the first choice sets one end, the second the other, and Escape gives back the old range |
 | [`src/time_picker.rt`](src/time_picker.rt) | A time of day in spin buttons for the hours, minutes and optional seconds: 12-hour or 24-hour, within a smallest and largest time and with the minutes stepped |
 | [`src/week.rt`](src/week.rt) | The day a week starts on, by the place or the language of a locale |
 | [`src/color_picker.rt`](src/color_picker.rt) | A colour by hue, saturation and lightness sliders or typed as `#rrggbb`; greys keep the last hue |
@@ -136,6 +137,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Context menu | The `contextmenu` event with its default prevented (`open`), a `longpress` gesture (`hold`), every `pointerdown` on the page (`press`), and once the open menu is measured, `fit` with its size and the window's. In the stylesheet, turn off text selection and `-webkit-touch-callout` in the area, or a long press starts those as well |
 | Combobox, number field, time picker | The text of the box after each edit (`type_text`), and focus going out (`leave`). A key they do not take is the text box's own: leave its default alone |
 | Date picker | Today's date, the words of the user's language (`calendar::Words`), and `calendar().turn(±1)` for a click on the buttons beside the title |
+| Date range picker | The same as the date picker; `range` gives the chosen start and end |
 | Colour picker | The text of the box, and `drag` with the value under the pointer |
 | Navigation menu | `leave` when focus or a click goes outside it, or a link is followed |
 | Sidebar | The same, and the width of the window when it changes, with whether focus is in the sidebar |
