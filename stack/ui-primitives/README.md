@@ -201,7 +201,7 @@ the app also moves that focus to a surviving target. Focus returns to
 the last article, or to the feed when it is empty. After `ended` the
 status announces the end, with a separate app-supplied message when
 there were no posts. The [example](examples/feed.rt) renders these
-states for the [Chrome check](test_feed.py).
+states for the [Chrome check](test_tree_grid.py).
 
 ## One-time codes
 
