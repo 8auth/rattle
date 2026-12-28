@@ -1,8 +1,6 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
 
-#![conditional]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
