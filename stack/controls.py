@@ -16764,6 +16764,19 @@ def end_when_told():
             signal.signal(number, end_with)
 
 
+def results_of(jobs):
+    """What each job of the pool gives, in order. The main thread waits in short turns: a signal that comes right before
+    a wait, or that the system gives to another thread, doesn't end the wait, and end_with runs only after it."""
+    try:
+        for job in jobs:
+            while not concurrent.futures.wait([job], timeout=0.5).done:
+                pass
+            yield job.result()
+    finally:
+        for job in jobs:
+            job.cancel()
+
+
 def memory_of(group):
     """The memory that the processes of a process group hold together, in bytes."""
     listed = subprocess.run(["ps", "-axo", "pgid=,rss="], capture_output=True, text=True).stdout
@@ -16953,11 +16966,12 @@ def main():
             copies.put(work)
         # The clean libraries, built once from the first copy.
         clean = os.path.join(tmp, "clean")
-        broken = pool.submit(build_clean, work, clean, package).result()
+        broken, = results_of([pool.submit(build_clean, work, clean, package)])
         if broken:
             print("controls.py: the clean code does not build\n" + broken, file=sys.stderr)
             return 1
-        for control, (problem, seconds) in zip(controls, pool.map(in_a_copy, controls)):
+        tries = results_of([pool.submit(in_a_copy, control) for control in controls])
+        for control, (problem, seconds) in zip(controls, tries):
             took.setdefault(control[0], []).append(seconds)
             print("%s %s: %s -> %s" % ("ok  " if problem is None else "FAIL", control[1],
                                        control[3].strip() or "(deleted)", ", ".join(tests_of(control))), flush=True)

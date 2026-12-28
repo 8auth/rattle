@@ -457,10 +457,10 @@ class StopsTestsThatRunAway(unittest.TestCase):
             # A child that lives on holds the pipes open, so output_of comes back only after it.
             self.assertFalse(ended.exists())
 
-    def told_to_stop(self, broken, number, early=False):
+    def told_to_stop(self, broken, number, early=False, beside=False):
         """How a run of one control ends that gets a signal as its test runs, or as the clean code is built with BROKEN,
         whether the test program lives on, and what is left of its folder. EARLY: the signal comes before the run has
-        noted the program that it started."""
+        noted the program that it started. BESIDE: it comes to a thread that is not the one that waits."""
         with tempfile.TemporaryDirectory() as top:
             top = Path(top).resolve()
             started, temporary, script = top / "started", top / "tmp", top / "stack/rattle.sh"
@@ -490,6 +490,12 @@ class StopsTestsThatRunAway(unittest.TestCase):
                          "    os.kill(os.getpid(), %d); time.sleep(0.2)\n"
                          "    return made\n"
                          "it.subprocess.Popen = begin\n" % (str(started), number))
+            if beside:
+                code += ("import os, threading, time\n"
+                         "def tell():\n"
+                         "    while not os.path.exists(%r): time.sleep(0.02)\n"
+                         "    time.sleep(0.2); signal.pthread_kill(threading.get_ident(), %d)\n"
+                         "threading.Thread(target=tell).start()\n" % (str(started), number))
             code += "sys.exit(it.main())"
             run = subprocess.Popen([sys.executable, "-c", code, str(STACK / "controls.py")], env=dict(
                 os.environ, TMPDIR=str(temporary), STACK_RATTLE=str(top / "package"), STACK_JOBS="2"))
@@ -498,7 +504,8 @@ class StopsTestsThatRunAway(unittest.TestCase):
                 while not started.exists() and run.poll() is None and time.monotonic() < until:
                     time.sleep(0.02)
                 program = int(started.read_text())
-                run.send_signal(number)
+                if not beside:
+                    run.send_signal(number)
                 code = run.wait(30)
             except subprocess.TimeoutExpired:
                 code = "it goes on"
@@ -525,6 +532,11 @@ class StopsTestsThatRunAway(unittest.TestCase):
 
     def test_a_signal_right_after_a_program_has_started_ends_it_too(self):
         self.assertEqual(self.told_to_stop(True, signal.SIGTERM, early=True), (128 + signal.SIGTERM, False, []))
+
+    def test_a_signal_that_another_thread_gets_ends_the_run_too(self):
+        for broken in (True, False):
+            with self.subTest(broken=broken):
+                self.assertEqual(self.told_to_stop(broken, signal.SIGTERM, beside=True), (128 + signal.SIGTERM, False, []))
 
     def test_the_control_that_ran_away_is_named_and_its_change_undone(self):
         module = load_controls()

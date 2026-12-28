@@ -218,12 +218,15 @@ CONTROLS = [
     ("../stack/controls.py", "            end_group(process.pid)\n", "            process.kill()\n",
      "test_stack_controls", ("test_a_program_that_takes_too_long_is_stopped_with_what_it_started",
                              "test_a_signal_right_after_a_program_has_started_ends_it_too")),
-    ("../stack/controls.py", "pool.submit(build_clean, work, clean, package).result()", "build_clean(work, clean, package)",
+    ("../stack/controls.py", "results_of([pool.submit(build_clean, work, clean, package)])", "[build_clean(work, clean, package)]",
      "test_stack_controls", "test_a_signal_right_after_a_program_has_started_ends_it_too"),
     ("../stack/controls.py", "    end_when_told()\n", "",
      "test_stack_controls", ("test_a_run_that_is_told_to_stop_ends_its_test_programs_and_leaves_no_folder",
                              "test_a_run_that_is_told_to_stop_ends_the_build_of_the_clean_code",
+                             "test_a_signal_that_another_thread_gets_ends_the_run_too",
                              "test_a_signal_right_after_a_program_has_started_ends_it_too")),
+    ("../stack/controls.py", "concurrent.futures.wait([job], timeout=0.5)", "concurrent.futures.wait([job])",
+     "test_stack_controls", "test_a_signal_that_another_thread_gets_ends_the_run_too"),
     # A planted bug that is built with Rattle rebuilt every library of the stack (7 seconds of each control, 24 Dec 2026).
     # test.sh and rattle.sh make one choice of what to build (stack/reach.sh), so a test of each watches it.
     ("CODEOWNERS", "/stack/test.sh                 @noler-projects @openrattleorg/core-maintainers\n", "",
