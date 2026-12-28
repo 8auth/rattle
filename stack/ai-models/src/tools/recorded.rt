@@ -14,7 +14,9 @@ content-type: application/json\r\n\
 vary: Origin\r\n\
 connection: close\r\n\
 \r\n\
-{\"id\":\"chatcmpl-ae14a73cbcd1f43e\",\"object\":\"chat.completion\",\"created\":1798429564,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":null,\"refusal\":null,\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"chatcmpl-tool-9869121e45fa8533\",\"type\":\"function\",\"function\":{\"name\":\"weather\",\"arguments\":\"{\\\"city\\\": \\\"Oslo\\\"}\"}},{\"id\":\"chatcmpl-tool-b58d8ca653fd052b\",\"type\":\"function\",\"function\":{\"name\":\"time\",\"arguments\":\"{}\"}}],\"reasoning\":null},\"logprobs\":null,\"finish_reason\":\"tool_calls\",\"stop_reason\":null,\"token_ids\":null,\"routed_experts\":null}],\"service_tier\":null,\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\",\"usage\":{\"prompt_tokens\":331,\"total_tokens\":371,\"completion_tokens\":40,\"prompt_tokens_details\":null,\"completion_tokens_details\":{\"reasoning_tokens\":0}},\"prompt_logprobs\":null,\"prompt_token_ids\":null,\"prompt_text\":null,\"kv_transfer_params\":null,\"ec_transfer_params\":null,\"metrics\":null}";
+{\"id\":\"chatcmpl-ae14a73cbcd1f43e\",\"object\":\"chat.completion\",\"created\":1798429564,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":null,\"refusal\":null,\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"chatcmpl-tool-9869121e45fa8533\",\"type\":\"function\",\
+\"function\":{\"name\":\"weather\",\"arguments\":\"{\\\"city\\\": \\\"Oslo\\\"}\"}},{\"id\":\"chatcmpl-tool-b58d8ca653fd052b\",\"type\":\"function\",\"function\":{\"name\":\"time\",\"arguments\":\"{}\"}}],\"reasoning\":null},\"logprobs\":null,\"finish_reason\":\"tool_calls\",\"stop_reason\":null,\"token_ids\":null,\"routed_experts\":null}],\"service_tier\":null,\
+\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\",\"usage\":{\"prompt_tokens\":331,\"total_tokens\":371,\"completion_tokens\":40,\"prompt_tokens_details\":null,\"completion_tokens_details\":{\"reasoning_tokens\":0}},\"prompt_logprobs\":null,\"prompt_token_ids\":null,\"prompt_text\":null,\"kv_transfer_params\":null,\"ec_transfer_params\":null,\"metrics\":null}";
 
 /// The same, streamed.
 pub(super) const STREAM: &str = "\
@@ -37,7 +39,8 @@ data: {\"id\":\"chatcmpl-b0a654e2fd460661\",\"object\":\"chat.completion.chunk\"
 149\r\n\
 data: {\"id\":\"chatcmpl-b0a654e2fd460661\",\"object\":\"chat.completion.chunk\",\"created\":1798429570,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"chatcmpl-tool-98f491dec39035fe\",\"type\":\"function\",\"index\":1,\"function\":{\"name\":\"time\"}}]},\"logprobs\":null,\"finish_reason\":null,\"token_ids\":null}]}\n\n\r\n\
 17a\r\n\
-data: {\"id\":\"chatcmpl-b0a654e2fd460661\",\"object\":\"chat.completion.chunk\",\"created\":1798429570,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":1,\"function\":{\"arguments\":\"{}\"}}]},\"logprobs\":null,\"finish_reason\":\"tool_calls\",\"stop_reason\":null,\"token_ids\":null}],\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\"}\n\n\r\n\
+data: {\"id\":\"chatcmpl-b0a654e2fd460661\",\"object\":\"chat.completion.chunk\",\"created\":1798429570,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":1,\"function\":{\"arguments\":\"{}\"}}]},\"logprobs\":null,\"finish_reason\":\"tool_calls\",\"stop_reason\":null,\"token_ids\":null}],\
+\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\"}\n\n\r\n\
 e\r\n\
 data: [DONE]\n\n\r\n\
 0\r\n\
@@ -54,7 +57,9 @@ content-type: application/json\r\n\
 vary: Origin\r\n\
 connection: close\r\n\
 \r\n\
-{\"id\":\"chatcmpl-bdfaa8875bf18c8e\",\"object\":\"chat.completion\",\"created\":1798429582,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":null,\"refusal\":null,\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"chatcmpl-tool-8e0188c7230458a4\",\"type\":\"function\",\"function\":{\"name\":\"weather\",\"arguments\":\"{}\"}}],\"reasoning\":null},\"logprobs\":null,\"finish_reason\":\"tool_calls\",\"stop_reason\":null,\"token_ids\":null,\"routed_experts\":null}],\"service_tier\":null,\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\",\"usage\":{\"prompt_tokens\":331,\"total_tokens\":339,\"completion_tokens\":8,\"prompt_tokens_details\":null,\"completion_tokens_details\":{\"reasoning_tokens\":0}},\"prompt_logprobs\":null,\"prompt_token_ids\":null,\"prompt_text\":null,\"kv_transfer_params\":null,\"ec_transfer_params\":null,\"metrics\":null}";
+{\"id\":\"chatcmpl-bdfaa8875bf18c8e\",\"object\":\"chat.completion\",\"created\":1798429582,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":null,\"refusal\":null,\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"chatcmpl-tool-8e0188c7230458a4\",\"type\":\"function\",\
+\"function\":{\"name\":\"weather\",\"arguments\":\"{}\"}}],\"reasoning\":null},\"logprobs\":null,\"finish_reason\":\"tool_calls\",\"stop_reason\":null,\"token_ids\":null,\"routed_experts\":null}],\"service_tier\":null,\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\",\"usage\":{\"prompt_tokens\":331,\"total_tokens\":339,\"completion_tokens\":8,\
+\"prompt_tokens_details\":null,\"completion_tokens_details\":{\"reasoning_tokens\":0}},\"prompt_logprobs\":null,\"prompt_token_ids\":null,\"prompt_text\":null,\"kv_transfer_params\":null,\"ec_transfer_params\":null,\"metrics\":null}";
 
 /// At most 16 tokens, streamed.
 pub(super) const STREAM_CUT: &str = "\
@@ -73,7 +78,8 @@ data: {\"id\":\"chatcmpl-981a4cce17c6928d\",\"object\":\"chat.completion.chunk\"
 121\r\n\
 data: {\"id\":\"chatcmpl-981a4cce17c6928d\",\"object\":\"chat.completion.chunk\",\"created\":1798429585,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"city\\\": \\\"Os\"}}]},\"logprobs\":null,\"finish_reason\":null,\"token_ids\":null}]}\n\n\r\n\
 176\r\n\
-data: {\"id\":\"chatcmpl-981a4cce17c6928d\",\"object\":\"chat.completion.chunk\",\"created\":1798429585,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"lo\"}}]},\"logprobs\":null,\"finish_reason\":\"length\",\"stop_reason\":null,\"token_ids\":null}],\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\"}\n\n\r\n\
+data: {\"id\":\"chatcmpl-981a4cce17c6928d\",\"object\":\"chat.completion.chunk\",\"created\":1798429585,\"model\":\"nvidia/Qwen3.8-27B-NVFP4\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"lo\"}}]},\"logprobs\":null,\"finish_reason\":\"length\",\"stop_reason\":null,\"token_ids\":null}],\
+\"system_fingerprint\":\"vllm-0.30.1rc1.dev565+g8e58ac22a.d20261002-9c438348\"}\n\n\r\n\
 e\r\n\
 data: [DONE]\n\n\r\n\
 0\r\n\

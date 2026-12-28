@@ -129,9 +129,10 @@ impl Stream {
         if self.stop.is_none() {
             return Err(Error::Cut);
         }
-        self.stop = self.stop.take().map(|stop| stop.checked(self.usage, self.limit));
+        let pieces = std::mem::take(&mut self.pieces);
+        self.stop = self.stop.take().map(|stop| pieces.stop(stop, self.usage, self.limit));
         if let Some(stop) = &self.stop {
-            self.calls = std::mem::take(&mut self.pieces).finish(stop)?;
+            self.calls = pieces.finish(stop)?;
         }
         self.ended = true;
         Ok(())

@@ -178,7 +178,7 @@ impl Client {
         if !(200..300).contains(&response.status) {
             return Err(refusal(response.status, response.header("retry-after"), &response.body));
         }
-        Ok(Answer::read(&response.body)?.within(chat.limit()))
+        Answer::within(&response.body, chat.limit())
     }
 
     /// Sends the conversation and gives the text of the answer in pieces, as

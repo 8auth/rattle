@@ -121,6 +121,9 @@ impl Chat {
             fields.push(("temperature".to_string(), Value::Number(temperature)));
         }
         if !self.tools.is_empty() {
+            if self.extra.iter().any(|(name, value)| name == "n" && *value != Value::Number(1.0)) {
+                return Err(Error::BadRequest("several answers with tools: their tokens are counted together"));
+            }
             fields.push(("tools".to_string(), write_tools(&self.tools)?));
         }
         for (name, value) in &self.extra {
@@ -163,17 +166,6 @@ impl Stop {
             other => Stop::Other(other.to_string()),
         }
     }
-
-    /// The same reason, unless the count of the tokens says otherwise. vLLM
-    /// can say `tool_calls` when the model reached `limit` inside a call, and
-    /// then it closes the JSON of the arguments itself: `{"only": "old"}` may
-    /// arrive as `{}`, and only the count shows it.
-    pub(crate) fn checked(self, usage: Option<Usage>, limit: Option<u64>) -> Stop {
-        match (usage, limit) {
-            (Some(usage), Some(limit)) if self == Stop::Calls && usage.completion_tokens >= limit => Stop::Length,
-            _ => self,
-        }
-    }
 }
 
 /// What the service counted, which is what it bills.
@@ -208,24 +200,21 @@ pub struct Answer {
 
 impl Answer {
     pub fn read(body: &[u8]) -> Result<Answer, Error> {
+        Answer::within(body, None)
+    }
+
+    /// The same, for a request that allows at most `limit` tokens.
+    pub(crate) fn within(body: &[u8], limit: Option<u64>) -> Result<Answer, Error> {
         let answer = decode(body)?;
         let choice = choice(&answer).ok_or(Error::Malformed("no choice in the answer"))?;
         let message = choice.get("message").ok_or(Error::Malformed("no message in the answer"))?;
         let stop = stop(choice).ok_or(Error::Malformed("the answer does not say why it ends"))?;
         let text = text(message)?.to_string();
-        let mut calls = Pieces::default();
-        calls.take(message)?;
-        Ok(Answer { text, calls: calls.finish(&stop)?, stop, usage: Usage::read(&answer) })
-    }
-
-    /// The same answer, but without its calls when the count of its tokens
-    /// shows that the model reached `limit`.
-    pub(crate) fn within(mut self, limit: Option<u64>) -> Answer {
-        self.stop = self.stop.checked(self.usage, limit);
-        if self.stop == Stop::Length {
-            self.calls.clear();
-        }
-        self
+        let usage = Usage::read(&answer);
+        let mut pieces = Pieces::default();
+        pieces.take(message)?;
+        let stop = pieces.stop(stop, usage, limit);
+        Ok(Answer { text, calls: pieces.finish(&stop)?, stop, usage })
     }
 }
 

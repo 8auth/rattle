@@ -6,7 +6,7 @@
 
 #![dialect(Rust)]
 
-use crate::chat::{object, Stop};
+use crate::chat::{object, Stop, Usage};
 use crate::Error;
 use json::Value;
 use std::collections::BTreeMap;
@@ -58,7 +58,7 @@ pub(crate) fn write_tools(tools: &[Tool]) -> Result<Value, Error> {
             return Err(Error::BadRequest("a tool without a name of its own"));
         }
         if !matches!(tool.parameters, Value::Object(_)) {
-            return Err(Error::BadRequest("the parameters of a tool are not a JSON Schema of an object"));
+            return Err(Error::BadRequest("the parameters of a tool are not a JSON object"));
         }
         let function = object(&[
             ("name", Value::String(tool.name.clone())),
@@ -105,7 +105,7 @@ impl Pieces {
             let index = match piece.get("index") {
                 None | Some(Value::Null) => at as u64,
                 Some(index) => {
-                    let index = index.as_f64().filter(|index| *index >= 0.0);
+                    let index = index.as_f64().filter(|index| *index >= 0.0 && index.fract() == 0.0);
                     index.ok_or(Error::Malformed("the index of a tool call"))? as u64
                 }
             };
@@ -114,21 +114,28 @@ impl Pieces {
                 name: String::new(),
                 arguments: String::new(),
             });
-            if call.id.is_empty() {
-                call.id = text(piece, "id")?.to_string();
-            }
+            let id = text(piece, "id")?;
             let function = piece.get("function").unwrap_or(&Value::Null);
             let name = text(function, "name")?;
-            if !name.is_empty() {
-                // Put together, two calls would be a third that nobody asked for.
-                if !call.name.is_empty() {
-                    return Err(Error::Malformed("two tool calls with one index"));
-                }
-                call.name = name.to_string();
+            // Put together, two calls would be a third that nobody asked for.
+            if !id.is_empty() && !call.id.is_empty() && id != call.id || !name.is_empty() && !call.name.is_empty() {
+                return Err(Error::Malformed("two tool calls with one index"));
             }
+            if call.id.is_empty() {
+                call.id = id.to_string();
+            }
+            call.name.push_str(name);
             call.arguments.push_str(text(function, "arguments")?);
         }
         Ok(())
+    }
+
+    /// Why the model stopped, by the reason that the service gives and the count of the tokens. A service may say that
+    /// the model was finished when it reached `limit` inside a call, and vLLM then closes the JSON of the arguments
+    /// itself: `{"only": "old"}` may arrive as `{}`, and only the count shows it.
+    pub(crate) fn stop(&self, said: Stop, usage: Option<Usage>, limit: Option<u64>) -> Stop {
+        let full = matches!((usage, limit), (Some(usage), Some(limit)) if usage.completion_tokens >= limit);
+        if full && (said == Stop::Calls || said == Stop::End && !self.0.is_empty()) { Stop::Length } else { said }
     }
 
     /// The calls of an answer that ended for this reason. There are none unless the model was finished: the last one may
@@ -140,6 +147,10 @@ impl Pieces {
         let calls: Vec<ToolCall> = self.0.into_values().collect();
         if calls.iter().any(|call| call.id.is_empty() || call.name.is_empty()) {
             return Err(Error::Malformed("a tool call without an ID or a name"));
+        }
+        // The service could not tell which of them a result belongs to.
+        if calls.iter().enumerate().any(|(at, call)| calls[..at].iter().any(|other| other.id == call.id)) {
+            return Err(Error::Malformed("two tool calls with one ID"));
         }
         if calls.is_empty() && *stop == Stop::Calls {
             return Err(Error::Malformed("the answer ends for tool calls and has none"));

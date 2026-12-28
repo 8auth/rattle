@@ -57,7 +57,7 @@ for _ in 0..5 {
 
 A stream gives its text in pieces and its calls at the end, in `Stream::calls`.
 
-**Set `Chat::max_tokens` when you use tools.** A model that reaches its token limit inside a call leaves the call unfinished, and not every service says so. For a whole answer that was cut off at 8 tokens, vLLM gave the reason `tool_calls` and the call `weather` with the arguments `{}`, because it closes the JSON itself. Only the number of tokens shows it, so this crate compares that with the limit of the request and says `Stop::Length`. In a stream, ask for the number too: `stream_options` with `include_usage` in `Chat::extra`. Without a limit in the request, an answer that filled the model's whole context can still pass for a finished one.
+**Set `Chat::max_tokens` when you use tools.** A model that reaches its token limit inside a call leaves the call unfinished, and not every service says so. For a whole answer that was cut off at 8 tokens, vLLM gave the reason `tool_calls` and the call `weather` with the arguments `{}`, because it closes the JSON itself. Only the number of tokens shows it, so this crate compares that with the limit of the request and says `Stop::Length`. In a stream, ask for the number too: `stream_options` with `include_usage` in `Chat::extra`. One answer at a time: with tools, `n` in `Chat::extra` can only be 1, since the tokens of several answers are counted together. Without a limit in the request, an answer that filled the model's whole context can still pass for a finished one.
 
 **A call is text that a model wrote.** Nothing is called by itself, and neither the name nor the arguments are checked against `Chat::tools`: do that before you act on one, as with input from a stranger, and set a limit to the rounds. A service may refuse a conversation that repeats arguments that are not JSON.
 
@@ -74,9 +74,9 @@ The tests read answers that were recorded from vLLM 0.27.1: a whole one, a strea
 | An answer that was cut off is `Error::Cut`, whole or streamed; a stream gives the pieces that came before it | Half an answer is never taken for all of it |
 | An answer that reached its token limit has `Stop::Length`; one with tool calls has it too when the count of its tokens shows it | The same, when the model and not the network stopped early |
 | 429 and 503 are `Error::Busy`, with the seconds of `Retry-After` when there are any (a date there is not read); any other refusal is `Error::Refused` | Only the first is worth trying again |
-| Tool calls are given only when the model was finished, in a stream only at its end; after any other reason to stop, or at the token limit of the request, there are none | The last call may be cut off, and others may be missing |
-| Arguments that were cut off are an error in `ToolCall::decode`, and so are none at all | Without a count of the tokens, a `delete` whose arguments had not begun would look like one that needs none |
-| Two calls are never put together into one, and one without an ID or a name is `Error::Malformed` | The program would call what nobody asked for, or could not answer it |
+| Tool calls are given only when the model was finished, in a stream only at its end. After any other reason to stop there are none, and none at the token limit when the request sets one and the service sends the count | The last call may be cut off, and others may be missing |
+| `ToolCall::decode` refuses arguments that are not a whole JSON object, and an empty text too. It cannot see a cut that the service has closed | Without a count of the tokens, a `delete` whose arguments had not begun would look like one that needs none |
+| Two calls are never put together into one. One without an ID or a name is `Error::Malformed`, and so are two with the same ID | The program would call what nobody asked for, or could not answer it |
 | Nothing is sent again by itself | A second request costs money: the caller decides |
 | `Options::timeout` (120 s) is for a whole answer; in a stream it is for the time until it starts and then for each wait, and `with_longest_stream` (10 min) is for all of it | A service that is silent, or that sends a byte now and then, cannot hold the caller |
 | `Options::max_body` (10 MiB) is for all the bytes of an answer, streamed or not | A service cannot fill memory, or send for ever |
