@@ -572,15 +572,17 @@ impl Layout<'_> {
             let full = inside.len();
             let mut offset = self.look.scrolls.get(path).copied().unwrap_or(0);
             let scrollable = matches!(shape.overflow, crate::style::Overflow::Auto | crate::style::Overflow::Scroll);
-            let focus_inside = self.look.focus.map_or(false, |focus| focus.starts_with(path));
-            if scrollable && focus_inside && self.look.reveal {
+            let focus = self.look.focus;
+            let reveal = self.look.reveal;
+            let focus_inside = focus.map_or(false, |focus| focus.starts_with(path));
+            if scrollable && focus_inside && reveal {
                 // Where the focus sits among this part's own rows.
                 let mut first = None;
                 let mut last = None;
                 for (index, row) in inside.iter().enumerate() {
                     let hit = row.iter().any(|cell| {
                         self.owners.get(cell.owner).map_or(false, |owner| {
-                            self.look.focus.map_or(false, |focus| owner.starts_with(focus))
+                            focus.map_or(false, |focus| owner.starts_with(focus))
                         })
                     });
                     if hit {
