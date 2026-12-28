@@ -1054,8 +1054,7 @@ impl Row {
                             };
                             Ok(Some(v as f64))
                         }
-                        0 => Ok(Some(f64::from_text(text)?)),
-                        _ => Err(Error::BadValue("not a numeric column")),
+                        _ => Ok(Some(f64::from_text(text)?)),
                     }
                 }
                 Format::Binary => {

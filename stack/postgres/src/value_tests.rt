@@ -630,6 +630,12 @@ fn binary_getters_reject_wrong_column_type() {
     assert_eq!(row.get_f64(0).unwrap(), Some(5.0));
     let row = Row::with_meta(vec![Some(b"5".to_vec())], vec![Format::Text], vec![20]);
     assert_eq!(row.get_f64(0).unwrap(), Some(5.0));
+    // float8 text reads as f64.
+    let row = Row::with_meta(vec![Some(b"1.5".to_vec())], vec![Format::Text], vec![701]);
+    assert_eq!(row.get_f64(0).unwrap(), Some(1.5));
+    // unknown type text reads as f64.
+    let row = Row::with_meta(vec![Some(b"1.5".to_vec())], vec![Format::Text], vec![0]);
+    assert_eq!(row.get_f64(0).unwrap(), Some(1.5));
     // float8 read as i64 is BadValue (text and binary).
     let row = Row::with_meta(vec![Some(1.5f64.to_bits().to_be_bytes().to_vec())], vec![Format::Binary], vec![701]);
     assert!(refused(row.get_i64(0)));
