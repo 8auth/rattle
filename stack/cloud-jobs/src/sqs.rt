@@ -210,6 +210,11 @@ impl Queue {
     ///
     /// `run` can still run twice for one job: when the machine stops between the end of `run` and `Once::set_done`, or
     /// when it takes longer than `hold`.
+    ///
+    /// FIFO gives ordered delivery, not ordered effects: if a job runs past `hold`, another worker may receive and
+    /// complete it (and its successors) while the first worker is still running, so the first worker's late commit can
+    /// happen after the next job's effects. To keep effects in order the destination must reject stale attempts (for
+    /// example by checking an attempt or version before committing); `Once` alone does not do this.
     pub fn work(&self, wait: Duration, once: &dyn Once, run: impl FnOnce(&Job) -> Result<(), String>) -> Result<Option<Outcome>, Error> {
         let Some(job) = self.receive(wait)? else { return Ok(None) };
         // If this fails, the job comes back after `hold`.
