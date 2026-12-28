@@ -20,7 +20,7 @@ items:
     command: "grep -A3 'id: proofs-arm64-model$' FUNCTIONALITY-CHECKLIST.yaml | grep -q 'openrattle: \"Yes\"'"
   refs: [arm64-model, x86-model/x86/lean]
 - id: merge-queue-live
-  task: Reviewer's change request on the merge queue (#2042) is still open; it can't land until they take another look. Then switch the queue on in the rules of main and try it with one pull request
+  task: The merge queue's code is on main (#2042). Left - switch the queue on in the rules of main while main is green, and try it with one pull request
   done_when:
     command: gh api repos/openrattleorg/rattle/rulesets/30051623 -q '.rules[].type' | grep -qx merge_queue
   refs: ['#2042']
