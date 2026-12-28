@@ -443,7 +443,7 @@ impl Layout<'_> {
             },
             None => return bar(node, ink),
             Some(Kind::Area) => return None,
-            Some(Kind::Text) => return Some(self.field(node, path, ink)),
+            Some(Kind::Text | Kind::Number) => return Some(self.field(node, path, ink)),
             Some(Kind::Check) => (if checked(node, draft) { "[x]" } else { "[ ]" }).to_string(),
             Some(Kind::Radio) => (if checked(node, draft) { "(*)" } else { "( )" }).to_string(),
             Some(Kind::File) => "[no file]".to_string(),
