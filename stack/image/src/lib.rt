@@ -9,7 +9,7 @@
 //! Owns: the pixels of a picture (`Image`, 8-bit RGBA), reading and writing
 //! PNG (`png`) and JPEG (`jpeg`), resampling (`resize`), and turning colours
 //! into sRGB (`icc`). Never absorbs: which widths a site wants or what the
-//! files are called (`assets`), other formats (AVIF, WebP, GIF), colour
+//! files are called (`assets`), other formats (AVIF, WebP), colour
 //! management beyond carrying a picture's ICC profile from the file read to
 //! the file written, or into sRGB when a caller asks.
 //!
@@ -32,6 +32,7 @@
 //!   a PNG with a gamma other than sRGB's) is `Unsupported`, so a caller can
 //!   leave it as it is.
 
+pub mod gif;
 pub mod icc;
 pub mod jpeg;
 pub mod png;
@@ -125,6 +126,7 @@ pub(crate) fn check_size(width: u32, height: u32) -> Result<(), Error> {
 pub enum Format {
     Png,
     Jpeg,
+    Gif,
 }
 
 impl Format {
@@ -134,6 +136,8 @@ impl Format {
             Some(Format::Png)
         } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
             Some(Format::Jpeg)
+        } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+            Some(Format::Gif)
         } else {
             None
         }
@@ -145,6 +149,7 @@ pub fn decode(bytes: &[u8]) -> Result<(Format, Image), Error> {
     match Format::of(bytes) {
         Some(Format::Png) => png::decode(bytes).map(|image| (Format::Png, image)),
         Some(Format::Jpeg) => jpeg::decode(bytes).map(|image| (Format::Jpeg, image)),
+        Some(Format::Gif) => gif::decode(bytes).map(|image| (Format::Gif, image)),
         None => Err(Error::Invalid("neither a PNG nor a JPEG signature")),
     }
 }

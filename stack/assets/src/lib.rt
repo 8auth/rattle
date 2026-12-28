@@ -493,6 +493,7 @@ fn resized(
                 Format::Jpeg => {
                     image::jpeg::encode(&small, options.jpeg_quality).ok_or_else(|| failed("too large for JPEG"))?
                 }
+                Format::Gif => return Err(failed("GIF pictures are not resized")),
             };
             copies.insert(name, written);
         }
