@@ -160,7 +160,7 @@ rows:
     rust: "#[repr(C)], #[repr(packed)]"
     openrattle: "No"
     issue: 229
-    reason: "repr(C) works on structs and on enums, and repr(packed) and repr(packed(N)) on structs, tested in rattle/tests/dialect/c_layouts against rustc's sizes and offsets. Still refused: a packed struct with a field aligned to more than N, and a repr(C) enum where a variant's first field needs less alignment than another variant's fields. MIR has no layout rule for either."
+    reason: "repr(C) works on structs and on enums, and repr(packed) and repr(packed(N)) on structs, tested in rattle/tests/dialect/c_layouts against rustc's sizes and offsets. A packed struct's field that needs more alignment than N is kept as bytes and copied in and out, which no contract covers. It has to be Copy and of a type that isn't generic, a tuple or pinned, N has to be under 16, and no constant can hold the struct. Still refused: a repr(C) enum where a variant's first field needs less alignment than another variant's fields. MIR has no layout rule for it."
   - id: lang-inline-asm
     area: language
     feature: "Inline assembly (asm!) and core::arch intrinsics"
@@ -3240,6 +3240,17 @@ rows:
     test_file: stack/cargo-rattle/tests/test_cargo_rattle.py
     test_name: test_pack_writes_archive_with_manifest_and_sha256
     achieved_at: 2026-12-20
+  - id: tool-cargo-advisories
+    area: tooling
+    feature: "Warn when a dependency has a known vulnerability"
+    rust: "cargo audit"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/cargo-rattle/cargo-rattle, stack/cargo-rattle/advisories.json]
+    test_file: stack/cargo-rattle/tests/test_cargo_rattle.py
+    test_name: test_a_known_vulnerability_in_the_lock_exits_nonzero
+    issue: 1156
+    achieved_at: 2026-12-21
   - id: tool-cargo-add
     area: tooling
     feature: "Add a dependency from the command line"
