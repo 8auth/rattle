@@ -413,6 +413,31 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
         return Err(Error::Invalid("no PNG signature"));
     }
     let chunks = chunks(bytes)?;
+    let has_actl = chunks.iter().any(|(k, _)| k == b"acTL");
+    if !has_actl {
+        let decoded = parse(bytes)?;
+        let head = decoded.head;
+        let mut pixels = vec![0u8; head.width * head.height * 4];
+        let mut at = 0;
+        for (x0, y0, dx, dy, w, h) in head.passes() {
+            if w == 0 || h == 0 {
+                continue;
+            }
+            let len = head.row_bytes(w);
+            let rows = unfilter(&decoded.raw[at..at + h * (len + 1)], len, head.step())?;
+            at += h * (len + 1);
+            for (row_index, row) in rows.chunks_exact(len).enumerate() {
+                let y = y0 + row_index * dy;
+                for i in 0..w {
+                    let x = x0 + i * dx;
+                    let out = &mut pixels[(y * head.width + x) * 4..][..4];
+                    out.copy_from_slice(&pixel(&head, row, i, decoded.palette.as_deref(), decoded.transparency.as_deref())?);
+                }
+            }
+        }
+        let image = Image::new(head.width as u32, head.height as u32, pixels).ok_or(Error::TooLarge)?;
+        return Ok(vec![Frame { image: image.with_icc(decoded.colour.icc), delay_num: 0, delay_den: 0 }]);
+    }
     let Some((b"IHDR", first)) = chunks.first().map(|(k, d)| (k, *d)) else {
         return Err(Error::Invalid("a first chunk that is not IHDR"));
     };
