@@ -124,12 +124,7 @@ impl Queue {
     /// Sends a job, to run after `delay` at the earliest, at most 15 minutes. Gives the queue's name for it. After
     /// `Error::Connection` it may be in the queue all the same, and sent again it is another job.
     pub fn send(&self, body: &str, delay: Duration) -> Result<String, Error> {
-        if body.is_empty() || body.len() > MAX_BODY {
-            return Err(Error::BadJob("a job has 1 byte to 1 MiB"));
-        }
-        if !body.chars().all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)) {
-            return Err(Error::BadJob("a job has a character that the queue refuses"));
-        }
+        Self::check_body(body)?;
         if delay > MAX_DELAY {
             return Err(Error::BadJob("a job waits for 15 minutes at most"));
         }
@@ -147,14 +142,9 @@ impl Queue {
         G: Into<String>,
         D: Into<String>,
     {
+        Self::check_body(body)?;
         let group = group.into();
         let dedup = dedup.into();
-        if body.is_empty() || body.len() > MAX_BODY {
-            return Err(Error::BadJob("a job has 1 byte to 1 MiB"));
-        }
-        if !body.chars().all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)) {
-            return Err(Error::BadJob("a job has a character that the queue refuses"));
-        }
         if group.is_empty() {
             return Err(Error::BadJob("a FIFO job needs a group"));
         }
@@ -165,6 +155,16 @@ impl Queue {
         let asked = self.ask(fields);
         let answer = self.api.call("AmazonSQS.SendMessage", &asked)?;
         answer.get("MessageId").and_then(|id| id.as_str()).map(str::to_string).ok_or(Error::Unreadable)
+    }
+
+    fn check_body(body: &str) -> Result<(), Error> {
+        if body.is_empty() || body.len() > MAX_BODY {
+            return Err(Error::BadJob("a job has 1 byte to 1 MiB"));
+        }
+        if !body.chars().all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)) {
+            return Err(Error::BadJob("a job has a character that the queue refuses"));
+        }
+        Ok(())
     }
 
     /// Waits for a job, 20 seconds at most, and hides it from others for the time of `hold`. The caller then has to

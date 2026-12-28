@@ -15239,7 +15239,7 @@ CONTROLS = [
      "a_queue_is_reached_over_https_only"),
     ("cloud-jobs", "cloud-jobs/src/sqs.rt",
      "if at.secure { \"https\" } else { \"http\" }", "if at.secure { \"https\" } else { \"https\" }",
-     ("a_job_is_deleted_only_after_it_succeeded", "a_job_that_fails_comes_back_after_a_wait_that_doubles", "a_job_whose_machine_stops_comes_back", "a_job_delivered_twice_runs_once", "a_job_waits_when_nobody_can_say_whether_it_was_done", "a_request_asks_for_what_was_meant", "a_job_that_the_queue_would_refuse_is_not_sent", "an_answer_that_cannot_be_read_is_an_error", "a_queue_is_reached_over_https_only")),
+     ("a_job_is_deleted_only_after_it_succeeded", "a_job_that_fails_comes_back_after_a_wait_that_doubles", "a_job_whose_machine_stops_comes_back", "a_job_delivered_twice_runs_once", "a_fifo_group_keeps_its_order", "a_failed_fifo_job_keeps_the_order_of_its_group", "a_fifo_job_sent_twice_is_one_job", "a_fifo_send_carries_group_and_groups_do_not_block_each_other", "a_fifo_send_needs_a_group", "a_job_waits_when_nobody_can_say_whether_it_was_done", "a_request_asks_for_what_was_meant", "a_job_that_the_queue_would_refuse_is_not_sent", "an_answer_that_cannot_be_read_is_an_error", "a_queue_is_reached_over_https_only")),
     ("cloud-jobs", "cloud-jobs/src/lib.rt",
      "while ids.len() > self.most {", "while ids.len() > 2 * self.most {",
      "recent_remembers_the_last_jobs_only"),
