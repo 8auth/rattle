@@ -14,12 +14,16 @@ stack-was-rattle-in-name-only). This reads names and a few lines, builds nothing
   stack/rattle.sh, which reads that list, would never build it with Rattle;
 - not-built: a `.rs` file of stack/ outside a crate's src/ and outside WAITING;
 - two-files: NAME.rt beside NAME.rs or NAME/mod.rs in stack/, which Rattle refuses;
+- left-out-list: a crate of stack/ with a line such as `#[cfg(panic = "unwind")]` that the list at the top of
+  stack/rattle.sh does not name with its reason, or a crate in that list that has no such line;
 and with --base REF, against that commit:
 - hidden-from-rattle: more lines such as `#[cfg(panic = "unwind")]` in a crate than before
   (what it marks is in no build: Rattle ends a panic with an abort);
 - contracts-lost: NAME.rt gone and NAME.rs there in its place;
-- rust-comes-back: a `.rs` file or a Cargo.toml that the commit does not have, wherever it is. Rust only goes: a new file
-  is a `.rt` file. Upstream's own files, with --upstream=REF, and those of BEFORE_THE_BAN may come in.
+- rust-comes-back: a `.rs` file, or a file that only a Rust tool reads (TOOL_FILES), that the commit does not have,
+  wherever it is. Rust only goes: a new file is a `.rt` file. Upstream's own files, with --upstream=REF, and those of
+  BEFORE_THE_BAN may come in;
+- dialect-comes-in: `#![dialect(Rust)]` in a crate that was all plain Rattle in that commit.
 
     python3 -B .github/scripts/source_language.py [--base REF] [--upstream=REF]
 """
@@ -27,17 +31,21 @@ import re
 import subprocess
 import sys
 
+import subjects
+
 RUST_ROOTS = ("antt/", "rattle/", "stack/")
 # Upstream's Rust, built with Cargo, and the hosts that have to be Rust.
 CARGO = ("antt/", "rattle/bootstrap/image/", "rattle/examples/ptx-host/")
 # Programs for a browser, macOS or Windows: they wait for Rattle's target (.github/rattle-compiler.json).
 WAITING = ("stack/ui-web/examples/", "stack/ui-web/tests/", "stack/ui-desktop/examples/",
               "stack/ui-live/examples/", "stack/ui-primitives/examples/", "stack/ui-state/browser/")
-# New files of pull requests that were open when the ban began, 27 Dec 2026. No path is added here; a line goes with its merge.
+# What only Cargo, rustup, rustfmt or clippy reads.
+TOOL_FILES = ("Cargo.toml", "Cargo.lock", "build.rs", "rust-toolchain", "rust-toolchain.toml", "rustfmt.toml", ".rustfmt.toml",
+              "clippy.toml", ".clippy.toml", "miri.sh")
+CARGO_CONFIG = (".cargo/config", ".cargo/config.toml")
+# New tests of antt/ in a pull request that was approved before the ban of 27 Dec 2026. Cargo still builds antt/, so they cannot be
+# .rt files yet. No path is added here, and the list goes with its merge.
 BEFORE_THE_BAN = (
-    "stack/foreign/src/path.rs",  # 1974
-    "rattle/bootstrap/macos/tests/casts/src/rust.rs",  # 998
-    "stack/ui-web/src/window.rs", "stack/ui-web/src/tests/window.rs",  # 1290 and 2088
     # 2099
     "antt/crates/antt-elab/src/fixity/barred.rs",
     "antt/crates/antt-elab/src/lookup.rs",
@@ -58,6 +66,8 @@ HIDDEN = '#[cfg(panic = "unwind")]'
 # The same mark in each spelling, also with more conditions. stack/controls.py (Waiting.left_out) looks for it too, and
 # test_source_language.py holds the two together.
 HIDES = re.compile(r'#!?\[\s*cfg\s*\((?!not)(?:[^\n]*?|[^\]]*?)panic\s*=\s*"unwind"')
+# The list in stack/rattle.sh of what such a mark leaves out: comment lines, up to the first line that is none.
+LEFT_OUT = re.compile(r"^# Left out, and not in the lists below:[^\n]*\n((?:#[^\n]*\n)*)", re.M)
 ROOTS = ("src/lib.rs", "src/main.rs", "src/lib.rt", "src/main.rt")
 # Built and proved by crypto-proofs.yml instead of stack/rattle.sh.
 PROVED_ALONE = ("db-proofs",)
@@ -113,6 +123,21 @@ def hidden(texts):
     return count
 
 
+def left_out(rattle_sh):
+    """The crates that the comment at the top of stack/rattle.sh says to have something in no Rattle build."""
+    said = LEFT_OUT.search(rattle_sh)
+    return set(re.findall(r"^#   ([\w-]+): ", said[1], re.M)) if said else set()
+
+
+def list_problems(now_hidden, rattle_sh):
+    """Where the list of stack/rattle.sh and the marks in the sources say different things."""
+    listed, marked = left_out(rattle_sh), {crate.replace("_", "-") for crate, count in now_hidden.items() if count}
+    out = [f"left-out-list: stack/{crate} has lines like {HIDDEN}, and the list at the top of stack/rattle.sh does not name it. "
+           "Write there what is left out, and why" for crate in sorted(marked - listed)]
+    return out + [f"left-out-list: the list at the top of stack/rattle.sh names {crate}, which has no line like {HIDDEN}. "
+                  "Delete its lines there" for crate in sorted(listed - marked)]
+
+
 def delta_problems(old_files, new_files, old_hidden, new_hidden):
     """What a change makes worse."""
     out, new = [], set(new_files)
@@ -136,13 +161,28 @@ def comes_back(old_files, new_files, upstream=()):
             how = ("antt/ becomes Rattle, so put this into a file that is there" if f.startswith("antt/") else
                    f"name it {f[:-3]}.rt, and if its code is in the Rust dialect, give it the line #![dialect(Rust)] after its header")
             out.append(f"rust-comes-back: {f}: no new Rust file comes in. We write Rattle: {how}")
-        elif f.rsplit("/", 1)[-1] == "Cargo.toml":
-            out.append(f"rust-comes-back: {f}: no new Cargo crate comes in. The Rattle compiler needs no Cargo.toml")
+        elif f.rsplit("/", 1)[-1] in TOOL_FILES or f.endswith(CARGO_CONFIG):
+            out.append(f"rust-comes-back: {f}: no new Cargo crate and no new settings of a Rust tool come in. The Rattle compiler, "
+                       "its formatter and its linter need none")
     return out
 
 
+def folder(path):
+    """The crate that a file of Rattle belongs to, by its folder, or None outside a crate. The dialect's own tests are left out."""
+    crate, src, _ = path.partition("/src/")
+    return crate if src and not path.startswith("rattle/tests/") else None
+
+
+def dialect_comes_in(old_files, old_marked, new_marked):
+    """The files that bring the Rust dialect into a crate that had none of it."""
+    had = {folder(f) for f in old_files if f.endswith(".rs")} | {folder(f) for f in old_marked}
+    plain = {folder(f) for f in old_files if f.endswith(".rt")} - had - {None}
+    return [f"dialect-comes-in: {f}: {folder(f)} is plain Rattle, and the Rust dialect only goes. Write this file in plain Rattle"
+            for f in sorted(set(new_marked) - set(old_marked)) if folder(f) in plain]
+
+
 def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+    return subprocess.run(["git", "-C", subjects.top("source_language"), *args], check=True, capture_output=True, text=True).stdout
 
 
 def tree(ref):
@@ -154,16 +194,26 @@ def tree(ref):
     return files, texts
 
 
+def marked(ref):
+    """The .rt files of a commit that say they are in the Rust dialect."""
+    said = subprocess.run(["git", "-C", subjects.top("source_language"), "grep", "-lzE", r"^#!\[dialect\(Rust\)\]", ref, "--", "*.rt"], capture_output=True, text=True)
+    if said.returncode > 1:
+        raise SystemExit(f"source_language: git grep failed: {said.stderr.strip()[:300]}")
+    return [name.split(":", 1)[1] for name in said.stdout.split("\0") if name]
+
+
 def main(argv):
     base = argv[argv.index("--base") + 1] if "--base" in argv else None
     # As one word, so that tree_checks.py can leave it empty where upstream's main is not here.
     upstream = next((a.split("=", 1)[1] for a in argv if a.startswith("--upstream=")), "")
     files, texts = tree("HEAD")
     problems = state_problems(files, crates(git("show", "HEAD:stack/test.sh")))
+    problems += list_problems(hidden(texts), git("show", "HEAD:stack/rattle.sh"))
     if base:
         old_files, old_texts = tree(base)
         problems += delta_problems(old_files, files, hidden(old_texts), hidden(texts))
         problems += comes_back(old_files, files, tree(upstream)[0] if upstream else ())
+        problems += dialect_comes_in(old_files, marked(base), marked("HEAD"))
     for line in problems:
         print(f"source_language: {line}", file=sys.stderr)
     if problems:
