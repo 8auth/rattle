@@ -8,3 +8,4 @@ files:
   - {"path": "antt/crates/antt-refiner/src/pass.rs", "change": "edited", "why": "Preserve outer indices when a closed line skips unused binders (E214)"}
   - {"path": "antt/docs/packaging.md", "change": "edited", "why": "Describe the scope of local ruleset arguments (E214)"}
   - {"path": "antt/docs/soundness-record.md", "change": "edited", "why": "The row of E214 says what is mended and what stays (E214)"}
+  - {"path": "antt/crates/antt/tests/cli_interface.rs", "change": "edited", "why": "A ruleset line keeps its closed arguments after its block (E214)"}
