@@ -1665,6 +1665,8 @@ fn a_connection_that_was_reset_is_not_reused() {
 }
 
 
+#[test]
+fn a_connection_with_a_half_read_answer_is_closed_and_never_handed_out_again() {
     let ended = Arc::new(AtomicUsize::new(0));
     let count = ended.clone();
     let many = Many::start(&ended, move |n, p| {
