@@ -140,6 +140,11 @@ grid. The turns can arrive in any order. It proves the result, not the
 absence of conflicts. See
 [EmittedVectorAddProof.lean](../PTXModel/EmittedVectorAddProof.lean).
 
+The separate emitted AnTT project proves completion and the output sums
+for the saved vector-add instructions when each grid thread gets at least
+45 turns. Inactive threads return after 23 turns. The proof uses interleaved
+instructions with immediate store visibility. [Emitted vector add](EMITTED.md)
+
 ## Native computation and semantic limits
 
 The project enables the `nat` native extension. Arithmetic in the `refl`
