@@ -155,10 +155,10 @@ impl Queue {
         if !body.chars().all(|c| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{fffd}' | '\u{10000}'..)) {
             return Err(Error::BadJob("a job has a character that the queue refuses"));
         }
-        let mut fields = vec![field("MessageBody", text(body))];
-        if !group.is_empty() {
-            fields.push(field("MessageGroupId", text(&group)));
+        if group.is_empty() {
+            return Err(Error::BadJob("a FIFO job needs a group"));
         }
+        let mut fields = vec![field("MessageBody", text(body)), field("MessageGroupId", text(&group))];
         if !dedup.is_empty() {
             fields.push(field("MessageDeduplicationId", text(&dedup)));
         }

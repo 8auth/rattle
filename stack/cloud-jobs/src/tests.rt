@@ -34,9 +34,7 @@ struct Stored {
     from: u64,
     receipt: String,
     group: String,
-    dedup: String,
     seq: u64,
-    in_flight: bool,
 }
 
 #[derive(Default)]
@@ -52,7 +50,8 @@ struct Service {
     /// Answers all with this instead.
     says: Mutex<Option<(u16, String)>>,
     over: AtomicBool,
-    dedup_seen: Mutex<Vec<(String, String)>>,
+    /// Dedup key -> (message id, accepted at second), kept for 5 minutes.
+    dedup_seen: Mutex<Vec<(String, String, u64)>>,
 }
 
 impl Service {
@@ -69,30 +68,33 @@ impl Service {
                 let group = asked.get("MessageGroupId").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let dedup = asked.get("MessageDeduplicationId").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 if !dedup.is_empty() {
-                    let seen = self.dedup_seen.lock().unwrap();
-                    if let Some((_, id)) = seen.iter().find(|(k, _)| k == &dedup) {
+                    let mut seen = self.dedup_seen.lock().unwrap();
+                    seen.retain(|(_, _, at)| now < *at + 300);
+                    if let Some((_, id, _)) = seen.iter().find(|(k, _, _)| k == &dedup) {
                         let id = id.clone();
                         let answer = format!(r#"{{"MD5OfMessageBody":"","MessageId":"{id}"}}"#);
                         return (200, answer);
                     }
+                    drop(seen);
                 }
                 let id = format!("job-{given}");
                 let seq = self.seq.fetch_add(1, SeqCst);
                 let answer = format!(r#"{{"MD5OfMessageBody":"","MessageId":"{id}"}}"#);
                 let delay = asked.get("DelaySeconds").and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
-                jobs.push(Stored { id: id.clone(), body: word("MessageBody").to_string(), tries: 0, from: now + delay, receipt: String::new(), group, dedup: dedup.clone(), seq, in_flight: false });
+                jobs.push(Stored { id: id.clone(), body: word("MessageBody").to_string(), tries: 0, from: now + delay, receipt: String::new(), group: group.clone(), seq });
                 if !dedup.is_empty() {
-                    self.dedup_seen.lock().unwrap().push((dedup, id));
+                    self.dedup_seen.lock().unwrap().push((dedup, id, now));
                 }
                 (200, answer)
             }
             "ReceiveMessage" => {
                 // FIFO: a job is delivered only when no undeleted job in the same group has a smaller seq.
+                // A job whose visibility time passed is receivable again (from <= now).
                 let mut chosen: Option<usize> = None;
                 for i in 0..jobs.len() {
                     if jobs[i].from > now { continue; }
-                    if jobs[i].in_flight { continue; }
-                    let blocked = jobs.iter().enumerate().any(|(j, other)| j != i && other.group == jobs[i].group && other.seq < jobs[i].seq);
+                    let blocked = !jobs[i].group.is_empty()
+                        && jobs.iter().enumerate().any(|(j, other)| j != i && !other.group.is_empty() && other.group == jobs[i].group && other.seq < jobs[i].seq);
                     if blocked { continue; }
                     if chosen.is_none() || jobs[i].seq < jobs[chosen.unwrap()].seq {
                         chosen = Some(i);
@@ -103,12 +105,11 @@ impl Service {
                 job.tries += 1;
                 job.from = now + number("VisibilityTimeout");
                 job.receipt = format!("receipt-{given}");
-                job.in_flight = true;
                 (200, message(&job.id, &job.body, &job.tries.to_string(), &job.receipt))
             }
             "DeleteMessage" => {
                 if self.keeps_deleted.load(SeqCst) {
-                    jobs.iter_mut().for_each(|job| { job.from = now; job.in_flight = false; });
+                    jobs.iter_mut().for_each(|job| { job.from = now; });
                 } else {
                     jobs.retain(|job| job.receipt != word("ReceiptHandle"));
                 }
@@ -117,7 +118,6 @@ impl Service {
             "ChangeMessageVisibility" => {
                 let job = jobs.iter_mut().find(|job| job.receipt == word("ReceiptHandle")).unwrap();
                 job.from = now + number("VisibilityTimeout");
-                job.in_flight = false;
                 (200, String::new())
             }
             other => panic!("{other}"),
@@ -338,6 +338,33 @@ fn a_fifo_job_sent_twice_is_one_job() {
         assert_eq!(job.body.as_str(), "pay");
         queue.delete(&job).unwrap();
         assert_eq!(queue.receive(ZERO), Ok(None));
+    });
+}
+
+#[test]
+fn a_fifo_send_carries_group_and_groups_do_not_block_each_other() {
+    with_queue(|queue, service| {
+        queue.send_fifo("a1", "a", "a1").unwrap();
+        queue.send_fifo("b1", "b", "b1").unwrap();
+        let asked = service.asked.lock().unwrap();
+        let groups: Vec<String> = asked.iter().filter_map(|(_, v)| v.get("MessageGroupId").and_then(|g| g.as_str()).map(str::to_string)).collect();
+        assert_eq!(groups, ["a", "b"]);
+        drop(asked);
+        // Different groups are independent: b1 can be received even if a1 was sent first.
+        let first = queue.receive(ZERO).unwrap().unwrap();
+        let second = queue.receive(ZERO).unwrap().unwrap();
+        let mut bodies = vec![first.body.clone(), second.body.clone()];
+        bodies.sort();
+        assert_eq!(bodies, ["a1", "b1"]);
+        queue.delete(&first).unwrap();
+        queue.delete(&second).unwrap();
+    });
+}
+
+#[test]
+fn a_fifo_send_needs_a_group() {
+    with_queue(|queue, _service| {
+        assert!(matches!(queue.send_fifo("b", "", "d"), Err(Error::BadJob(_))));
     });
 }
 
