@@ -311,6 +311,14 @@ fn each_limit_holds_at_its_last_byte() {
     assert_eq!(Mailbox::parse_list(&format!("{list}, a@b")), Err(error(list.len() + 2, ErrorKind::ListTooLong)));
 }
 
+#[test]
+fn a_trailing_comma_at_the_list_limit_is_an_empty_address() {
+    let list = vec!["a@b"; MAX_LIST].join(",");
+    assert_eq!(Mailbox::parse_list(&format!("{list},")), Err(error(list.len() + 1, ErrorKind::Empty)));
+    assert_eq!(Mailbox::parse_list(&format!("{list}, \t")), Err(error(list.len() + 3, ErrorKind::Empty)));
+    assert_eq!(Mailbox::parse_list(&format!("{list}, a@b")), Err(error(list.len() + 2, ErrorKind::ListTooLong)));
+}
+
 /// Whether `address` is a `Mailbox` of RFC 5321 section 4.1.2, written the way that needs no other rule: a local part
 /// of atoms or in quotes, and a domain of labels or in brackets.
 fn is_smtp_mailbox(address: &str) -> bool {
