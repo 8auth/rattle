@@ -101,6 +101,17 @@ fn disabled(root: &Element, path: &[usize]) -> bool {
     })
 }
 
+/// Whether `node` is an open dialog.
+fn is_open_dialog(node: &Node) -> bool {
+    if node.tag() == "dialog" {
+        attr(node, "open").is_some()
+    } else {
+        attr(node, "role").map(|role| role.split_whitespace().next().unwrap_or("")) == Some("dialog")
+            && attr(node, "hidden").is_none()
+            && attr(node, "aria-hidden") != Some("true")
+    }
+}
+
 /// The form a control belongs to.
 fn form_of(root: &Element, path: &[usize]) -> Option<Path> {
     if let Some(id) = node_at(root, path).and_then(|node| attr(node, "form")) {
@@ -630,25 +641,13 @@ impl<A: App> Session<A> {
         order
     }
 
-    /// Whether `node` is an open dialog: an HTML `<dialog open>`, or an
-    /// element with `role="dialog"` that is not hidden.
-    fn is_open_dialog(node: &Node) -> bool {
-        if node.tag() == "dialog" {
-            attr(node, "open").is_some()
-        } else {
-            attr(node, "role").map(|role| role.split_whitespace().next().unwrap_or("")) == Some("dialog")
-                && attr(node, "hidden").is_none()
-                && attr(node, "aria-hidden") != Some("true")
-        }
-    }
-
     /// The paths of every open dialog in the tree, in document order.
     fn open_dialogs(&self) -> Vec<Path> {
         let root = self.runtime.shown();
         let mut out = Vec::new();
         fn visit(element: &Element, path: &mut Path, out: &mut Vec<Path>) {
             let Element::Node(node) = element else { return };
-            if Session::<A>::is_open_dialog_static(node) {
+            if is_open_dialog(node) {
                 out.push(path.clone());
             }
             for (index, child) in node.children().iter().enumerate() {
@@ -680,17 +679,6 @@ impl<A: App> Session<A> {
             }
         }
         dialogs.last().cloned()
-    }
-
-    /// Static helper so `visit` above can call it without `self`.
-    fn is_open_dialog_static(node: &Node) -> bool {
-        if node.tag() == "dialog" {
-            attr(node, "open").is_some()
-        } else {
-            attr(node, "role").map(|role| role.split_whitespace().next().unwrap_or("")) == Some("dialog")
-                && attr(node, "hidden").is_none()
-                && attr(node, "aria-hidden") != Some("true")
-        }
     }
 
     /// The element at `path` or the nearest one around it that takes focus.
