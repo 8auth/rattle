@@ -12,7 +12,7 @@ A core maintainer may merge any PR with no second review (the ruleset lets
 the core-maintainers team bypass code-owner review). So a PR by anyone, the
 owner included, also fails here when it touches a path whose CODEOWNERS line
 does not name @openrattleorg/core-maintainers: .github/ (bar the templates),
-tools/, MAINTAINERS, README.md and site/. Judging the author would leave a hole: a core maintainer could merge
+tools/, MAINTAINERS, the licence files, README.md and site/. Judging the author would leave a hole: a core maintainer could merge
 a second account's PR, or push to the owner's PR and merge it.
 
 It passes on those paths only when the owner has approved the PR's exact head
@@ -56,6 +56,7 @@ FORMS = (
     re.compile(r"^/[^*?\[\]]+/$"),      # /dir/
     re.compile(r"^/[^*?\[\]]*[^/]$"),   # /file
     re.compile(r"^\*\*/[^*?\[\]/]+/?$"),  # **/name or **/dir/
+    re.compile(r"^\*\*/[^*?\[\]/]+\*$"),  # **/start*: a file whose name starts so, or a folder
 )
 
 
@@ -86,7 +87,7 @@ def patterns(text=None):
                 raise BadPattern(f"CODEOWNERS line {n}: `*` must be the first line")
             continue
         if not any(form.match(pat) for form in FORMS):
-            raise BadPattern(f"CODEOWNERS line {n}: {pat!r} is not /dir/, /file or **/name")
+            raise BadPattern(f"CODEOWNERS line {n}: {pat!r} is not /dir/, /file, **/name or **/start*")
         if len(parts) == 1:
             if seen_owned:
                 raise BadPattern(f"CODEOWNERS line {n}: ownerless {pat!r} after an owned line "
@@ -105,6 +106,9 @@ def trusted(path, pats):
             part = pat[3:]
             if part.endswith("/"):
                 if ("/" + path).find("/" + part) >= 0:
+                    return True
+            elif part.endswith("*"):
+                if ("/" + path).find("/" + part[:-1]) >= 0:
                     return True
             elif path == part or path.endswith("/" + part):
                 return True
@@ -181,6 +185,19 @@ def soundness_text(body):
     body = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
     m = re.search(r"^##\s+Soundness\s*$(.*?)(?=^##\s|\Z)", body, flags=re.M | re.S | re.I)
     return m.group(1).strip() if m else ""
+
+
+# The words of a section that gives no reason.
+NO_REASON = {"n", "a", "na", "no", "non", "none", "nothing", "not", "applicable", "nil", "null", "tbd", "todo", "yes", "ok", "x",
+             "fine", "sound", "same", "above", "see", "is", "it", "the", "this", "change", "safe"}
+
+
+def reason(body):
+    """The Soundness section, or "" where it gives no reason: "n/a", an empty box, or nothing but a code block."""
+    text = soundness_text(body)
+    said = re.sub(r"^\s*(`{3,}|~{3,}).*?(^\s*\1[`~]*\s*$|\Z)", "", text, flags=re.S | re.M)
+    said = re.sub(r"^\s*[-*]\s+\[ \].*$", "", said, flags=re.M)
+    return text if set(re.findall(r"\w+", said.lower())) - NO_REASON else ""
 
 
 def merged_tree(base, head, cwd=ROOT):
@@ -309,7 +326,7 @@ def judge(argv, statuses):
         print(f"  {f}")
     if len(hit) > 50:
         print(f"  ... and {len(hit) - 50} more")
-    if soundness_text(os.environ.get("PR_BODY", "")):
+    if reason(os.environ.get("PR_BODY", "")):
         print("trusted-base: the PR explains why the change is sound")
         return 0
     print("::error::This PR changes the trusted base. Add a `## Soundness` section to the PR "
