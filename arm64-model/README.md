@@ -43,8 +43,9 @@ has no dependencies beyond Lean core. Tracking issue:
 
 - In double and single precision: `FADD`, `FSUB`, `FMUL`, `FDIV`, `FMADD`,
   `FMSUB`, `FNMADD`, `FMAX`/`FMIN`, `FMAXNM`/`FMINNM`, `FABS`, `FNEG`, `FSQRT`,
-  `FRINTN`/`FRINTP`/`FRINTM`/`FRINTZ`/`FRINTA`, `FCMP` of two registers,
-  `FCVT` between the two, `FMOV` to and from a general register, and
+  `FRINTN`/`FRINTP`/`FRINTM`/`FRINTZ`/`FRINTA`, `FCMP` and `FCMPE` of two
+  registers, `FCSEL` of three registers and a condition, `FCVT` between the
+  two, `FMOV` to and from a general register, and
   `FCVTZS`/`FCVTZU`/`SCVTF`/`UCVTF` with W and X registers
 - `CNT Vd.8B`, `ADDV Bd, Vn.8B` and `UMOV Wd, Vn.B[0]`, which together count
   the bits of a register
