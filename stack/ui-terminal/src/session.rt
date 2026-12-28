@@ -239,11 +239,13 @@ impl<A: App> Session<A> {
             let look = Look { drafts: &self.drafts, focus: self.focus.as_ref(), caret: self.caret, scrolls: &mut self.scrolls, reveal: self.reveal };
             self.page = Some(layout(self.runtime.shown(), self.columns, &look));
         }
-        let page = self.page.as_ref().expect("it was just made");
-        // Clamp each scrolling part to its content.
-        for (path, (content, view)) in &page.scroll_parts {
-            if let Some(offset) = self.scrolls.get_mut(path) {
-                *offset = (*offset).min(content.saturating_sub(*view));
+        let updates: Vec<(Path, usize, usize)> = {
+            let page = self.page.as_ref().expect("it was just made");
+            page.scroll_parts.iter().map(|(path, (content, view))| (path.clone(), *content, *view)).collect()
+        };
+        for (path, content, view) in updates {
+            if let Some(offset) = self.scrolls.get_mut(&path) {
+                *offset = (*offset).min(content.saturating_sub(view));
             }
         }
         if std::mem::take(&mut self.reveal)
