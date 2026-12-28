@@ -3240,6 +3240,17 @@ rows:
     test_file: stack/cargo-rattle/tests/test_cargo_rattle.py
     test_name: test_pack_writes_archive_with_manifest_and_sha256
     achieved_at: 2026-12-20
+  - id: tool-cargo-advisories
+    area: tooling
+    feature: "Warn when a dependency has a known vulnerability"
+    rust: "cargo audit"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/cargo-rattle/cargo-rattle, stack/cargo-rattle/advisories.json]
+    test_file: stack/cargo-rattle/tests/test_cargo_rattle.py
+    test_name: test_a_known_vulnerability_in_the_lock_exits_nonzero
+    issue: 1156
+    achieved_at: 2026-12-21
   - id: tool-cargo-add
     area: tooling
     feature: "Add a dependency from the command line"
