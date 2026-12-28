@@ -17,6 +17,13 @@ class FreshEmittedTest(unittest.TestCase):
         self.assertTrue(expected_result("clean", outcome(0, success)))
         self.assertFalse(expected_result("clean", outcome(1, success)))
         self.assertFalse(expected_result("clean", outcome(0, {**success, "buffers": []})))
+        self.assertFalse(expected_result("clean", outcome(0, {**success, "events": 8})))
+
+    def test_an_answer_that_is_not_an_object_is_a_failed_check(self):
+        for text in ("", "not JSON", "[]"):
+            with self.subTest(text=text):
+                self.assertFalse(expected_result("clean", subprocess.CompletedProcess([], 0, text, "")))
+                self.assertFalse(expected_result("race", subprocess.CompletedProcess([], 1, text, "")))
 
     def test_a_race_requires_refusal_and_both_threads(self):
         refusal = {"ok": False, "error": RACE}
