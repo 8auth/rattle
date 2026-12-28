@@ -106,7 +106,13 @@ fn a_cancel_that_comes_too_late_in_a_transaction_gives_the_normal_answer() {
 /// session that has `client_min_messages` at `error`.
 #[test]
 fn a_statement_that_commits_after_its_cancel_is_not_a_success() {
-    for (sql, tag, status) in [("COMMIT", "COMMIT", b'I'), ("COMMIT AND CHAIN", "COMMIT", b'T'), ("INSERT INTO t VALUES (1)", "INSERT 0 1", b'I')] {
+    let cases = [
+        ("COMMIT", "COMMIT", b'I'),
+        ("COMMIT AND CHAIN", "COMMIT", b'T'),
+        ("INSERT INTO t VALUES (1)", "INSERT 0 1", b'I'),
+        ("CREATE TABLE u AS SELECT 1 AS i", "SELECT 1", b'I'),
+    ];
+    for (sql, tag, status) in cases {
         let fake = listening(move |listener| {
             let mut session = accept(listener);
             session.trust_login();

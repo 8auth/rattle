@@ -228,9 +228,11 @@ pub struct Options {
     /// cancel came too late. The connection stays usable after both. If the
     /// statement committed by then (`COMMIT`, or any statement outside a
     /// transaction), the call says `Error::Timeout`: the commit may not have
-    /// waited for its synchronous standby. 0, the default, sends no cancel:
-    /// the call ends at `timeout` and the server may go on working. COPY is
-    /// not cancelled.
+    /// waited for its synchronous standby. The cancel that ended this wait
+    /// also let other sessions see the write, so keep 0 if they must not see
+    /// what the standby doesn't have. 0, the default, sends no cancel: the
+    /// call ends at `timeout` and the server may go on working. COPY is not
+    /// cancelled.
     pub cancel_timeout: Duration,
     /// The largest single message from the server.
     pub max_message: usize,
@@ -909,6 +911,7 @@ impl Connection {
                     self.tx = status;
                     // A cancel also ends a commit's wait for a synchronous standby. The answer is the normal one all the
                     // same, and the warning that comes with it can be switched off. `COMMIT AND CHAIN` ends in a transaction.
+                    // The tag `SELECT` doesn't mean a read: a function can write, and `CREATE TABLE AS` has that tag too.
                     let committed = matches!(&result, Ok(rows) if status == TxStatus::Idle || rows.tag() == "COMMIT");
                     return if cancelled && committed { Err(Error::Timeout) } else { Ok(result) };
                 }
