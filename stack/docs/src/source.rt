@@ -25,7 +25,7 @@ pub struct Module {
 /// `impl` there (named `Type::name`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
-    /// fn, struct, enum, trait, const, static, type or mod.
+    /// fn, struct, enum, trait, const, static, type, mod or use.
     pub kind: String,
     pub name: String,
     /// Its declaration up to the body or the value, as written (the lines
@@ -33,9 +33,11 @@ pub struct Item {
     pub signature: String,
     /// Its `///` lines, without the marker.
     pub doc: String,
+    /// For a `pub use`, the path it names; empty for other items.
+    pub target: String,
 }
 
-const KINDS: [&str; 8] = ["fn", "struct", "enum", "trait", "const", "static", "type", "mod"];
+const KINDS: [&str; 9] = ["fn", "struct", "enum", "trait", "const", "static", "type", "mod", "use"];
 
 /// The most lines one signature may take; a longer one is cut there.
 pub const MAX_SIGNATURE_LINES: usize = 40;
@@ -187,6 +189,102 @@ fn dedent(lines: &[String]) -> String {
     cut.join("\n").trim().to_string()
 }
 
+/// The name one `pub use` tree exports, and the path it points to, as a
+/// pair for each name the tree passes on. `prefix` is the path before the
+/// tree (empty at the top).
+fn use_items(tree: &str, prefix: &str, out: &mut Vec<(String, String)>) {
+    let tree = tree.trim();
+    if tree.is_empty() {
+        return;
+    }
+    if let Some(inside) = tree.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+        for part in split_group(inside) {
+            use_items(part.trim(), prefix, out);
+        }
+        return;
+    }
+    // `path::{a, b}`: the prefix is `path::` for each part inside.
+    if let Some(brace) = tree.find('{') {
+        let before = tree[..brace].trim().trim_end_matches("::").trim();
+        let end = tree.rfind('}').unwrap_or(tree.len() - 1);
+        let inner = &tree[brace..=end];
+        let next = join_path(prefix, before);
+        use_items(inner, &next, out);
+        return;
+    }
+    let (path, name) = match rsplit_as(tree) {
+        Some((path, alias)) => (path.trim(), alias.trim()),
+        None => (tree.trim(), ""),
+    };
+    if path.is_empty() {
+        return;
+    }
+    let name = if name.is_empty() {
+        let last = path.rsplit("::").next().unwrap_or(path).trim();
+        if last == "self" {
+            prefix.rsplit("::").next().unwrap_or(prefix).trim()
+        } else {
+            last
+        }
+    } else {
+        name
+    };
+    let target = if path == "self" { prefix.to_string() } else { join_path(prefix, path) };
+    if name.is_empty() || target.is_empty() {
+        return;
+    }
+    out.push((name.to_string(), target));
+}
+
+/// Splits `tree` at a top-level ` as ` (not inside braces).
+fn rsplit_as(tree: &str) -> Option<(&str, &str)> {
+    let bytes = tree.as_bytes();
+    let mut depth: i32 = 0;
+    let mut i = bytes.len();
+    while i >= 4 {
+        i -= 1;
+        match bytes[i] {
+            b'}' => depth += 1,
+            b'{' => depth -= 1,
+            b' ' if depth == 0 && i + 4 <= bytes.len() && &tree[i..i + 4] == " as " => {
+                return Some((&tree[..i], &tree[i + 4..]));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Splits the inside of a `{ ... }` use group at top-level commas.
+fn split_group(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, c) in text.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&text[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
+fn join_path(prefix: &str, path: &str) -> String {
+    if prefix.is_empty() {
+        path.to_string()
+    } else if path.is_empty() {
+        prefix.to_string()
+    } else {
+        format!("{prefix}::{path}")
+    }
+}
+
 /// The type an `impl` line names. A trait's impl gives a name too, but
 /// its methods can't be `pub`, so none of them is listed.
 fn inherent_impl(code: &str) -> Option<String> {
@@ -304,14 +402,31 @@ fn step(module: &mut Module, mut item: Pending, chars: &[char], code: &[char]) -
 
 /// Records a finished item, ended by `end` (`{`, `;` or `=`): a `pub mod
 /// NAME;` is also a module in its own file; a method is named
-/// `Type::name`.
+/// `Type::name`; a `pub use` is one item per name it passes on.
 fn finish(module: &mut Module, item: Pending, end: Option<char>) {
     if item.kind == "mod" && end == Some(';') {
         module.mods.push(item.name.clone());
+    }
+    let signature = dedent(&item.lines);
+    let doc = item.doc.trim().to_string();
+    if item.kind == "use" && end == Some(';') {
+        let tree = signature.trim().strip_prefix("pub use").unwrap_or(&signature).trim();
+        let mut names = Vec::new();
+        use_items(tree, "", &mut names);
+        for (name, target) in names {
+            let leaf = target.rsplit("::").next().unwrap_or(&target);
+            let sig = if name == leaf || target == name {
+                format!("pub use {target};")
+            } else {
+                format!("pub use {target} as {name};")
+            };
+            module.items.push(Item { kind: "use".to_string(), signature: sig, name, doc: doc.clone(), target });
+        }
+        return;
     }
     let name = match &item.method_of {
         Some(ty) => format!("{ty}::{}", item.name),
         None => item.name,
     };
-    module.items.push(Item { kind: item.kind, name, signature: dedent(&item.lines), doc: item.doc.trim().to_string() });
+    module.items.push(Item { kind: item.kind, name, signature, doc, target: String::new() });
 }

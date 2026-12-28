@@ -23,6 +23,8 @@
 //!   attributes, blank lines and plain comments) and its declaration up to the body or the
 //!   value, a long one with all its lines; `pub(crate)` and private items,
 //!   and anything inside a function, are not;
+//! - a `pub use` is shown where it is passed on, with a link to where it is
+//!   written when that is known; `as` and a circle are handled;
 //! - braces in comments (nested block comments too), strings, raw strings
 //!   and char literals never change what counts as the top of the file;
 //! - every word from the source is escaped on the page, so a doc comment
@@ -39,8 +41,8 @@
 //!   `NAME/mod.rs`) stops the run before any page is written, and the
 //!   pages never go inside the crate's `src`.
 //!
-//! Not read: `#[path]` on a module, `/** */` doc comments, `pub use`, and
-//! struct fields and enum variants on their own.
+//! Not read: `#[path]` on a module, `/** */` doc comments, and struct
+//! fields and enum variants on their own.
 
 pub mod links;
 pub mod page;
