@@ -556,13 +556,34 @@ CONTROLS = [
      "test_source_language", "test_the_crates_are_read_from_test_sh"),
     # A new Rust file comes in.
     ("scripts/source_language.py", "    for f in sorted(set(new_files) - known):\n", "    for f in ():\n",
-     "test_source_language", ("test_no_new_rust_file_comes_in", "test_a_rust_file_that_moves_is_new")),
+     "test_source_language", ("test_no_new_rust_file_comes_in", "test_a_rust_file_that_moves_is_new",
+                              "test_no_new_settings_of_a_rust_tool_come_in")),
     # The weekly merge of upstream is refused for upstream's own files.
     ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN}", "{*old_files, *BEFORE_THE_BAN}",
      "test_source_language", "test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in"),
+    # The settings of a Rust tool come in, or its dialect into a crate of plain Rattle.
+    ("scripts/source_language.py", "elif f.rsplit(\"/\", 1)[-1] in TOOL_FILES or f.endswith(CARGO_CONFIG):",
+     "elif f.rsplit(\"/\", 1)[-1] == \"Cargo.toml\":",
+     "test_source_language", "test_no_new_settings_of_a_rust_tool_come_in"),
+    ("scripts/source_language.py", "if folder(f) in plain]", "if folder(f) in ()]",
+     "test_source_language", "test_a_crate_of_plain_rattle_stays_plain"),
+    # A Soundness section that gives no reason passes.
+    ("scripts/trusted_base.py", "- NO_REASON else \"\"", "else \"\"",
+     "test_trusted_base", "test_a_section_that_gives_no_reason_does_not_count"),
     # A call of rustc or cargo is found, and the check is green all the same.
-    ("scripts/rustc_uses.py", "    if found:\n", "    if False:\n",
+    ("scripts/rustc_uses.py", "    if wrong:\n", "    if False:\n",
      "test_rustc_uses", "test_one_call_anywhere_fails_and_is_named"),
+    # A listed file starts a Rust tool once more, or keeps a place it no longer needs.
+    ("scripts/rustc_uses.py", "if len(here) > left:", "if len(here) > left and not left:",
+     "test_rustc_uses", "test_a_listed_file_may_have_exactly_its_calls"),
+    ("scripts/rustc_uses.py", "elif len(here) < left:", "elif False:",
+     "test_rustc_uses", "test_a_listed_file_may_have_exactly_its_calls"),
+    # Installing a toolchain is no call.
+    ("scripts/rustc_uses.py", "|\" + INSTALLS)", "\")",
+     "test_rustc_uses", ("test_a_call_is_found_in_each_kind_of_file", "test_every_rust_tool_is_a_call_and_so_is_installing_one")),
+    # The text of a document counts as well as its code blocks.
+    ("scripts/rustc_uses.py", "code = not path.endswith(\".md\")", "code = True",
+     "test_rustc_uses", ("test_a_document_counts_by_its_code_blocks", "test_what_starts_no_program_is_no_call")),
     # Shipped text that is no longer the proved one passes.
     ("scripts/proved_text.py", "        if a != b:\n", "        if False:\n",
      "test_proved_text", ("test_a_changed_line_is_named", "test_a_shipped_file_of_rattle_is_read_too")),
@@ -574,15 +595,12 @@ CONTROLS = [
     # Browser tests are planned before Rattle builds for the browser.
     ("scripts/stack_scope.py", '    browser = [] if browser_waits(rows) else ', "    browser = ",
      "test_stack_scope", "test_main_prints_the_five_outputs"),
-    # Bazel builds with rustc again in a file that the list does not name.
-    ("scripts/rustc_uses.py", "elif path not in BAZEL_ANTT:", 'elif path not in BAZEL_ANTT and ".bazel" not in path:',
-     "test_rustc_uses", "test_a_bazel_file_loads_the_rust_rules_only_if_it_is_listed"),
     # The name of a CI job in a script counts as a call.
     ("scripts/rustc_uses.py", r'r")\b(?! \())))")', r'r")\b)))")',
      "test_rustc_uses", "test_what_starts_no_program_is_no_call"),
     # Any folder named antt is exempt.
-    ("scripts/rustc_uses.py", "path.startswith(EXEMPT) else kind", "any(e in path for e in EXEMPT) else kind",
-     "test_rustc_uses", "test_antt_is_exempt_and_nothing_else"),
+    ("scripts/rustc_uses.py", "path.startswith(EXEMPT + COMPARES) else kind", "any(e in path for e in EXEMPT) else kind",
+     "test_rustc_uses", ("test_antt_is_exempt_and_nothing_else", "test_what_compares_with_rust_is_not_read")),
     # A required document that is missing passes.
     ("scripts/floor_docs.py", "            problems.append(f\"{name}.yaml: missing, and every checkout holds it\")\n",
      "            pass\n",
@@ -822,6 +840,16 @@ CONTROLS = [
     # A lesson's guard is a workflow file that exists, whatever step went from it.
     ("scripts/mistakes.py", "return None if name in named else", "return None if named else",
      "test_mistakes", "test_a_workflow_ref_names_a_step_or_a_job_that_is_there"),
+    # A `hold` label stands for ever without a reason, a stranger gives it one, or the owner never hears of it.
+    ("scripts/holds.py", "        return None  # the event", "        return ''  # the event", "test_holds.Note", "test_the_label_is_told_from_others"),
+    ("scripts/holds.py", 'and reason(c["body"])\n            and (', 'and reason(c["body"])\n            or (', "test_holds.Note", ("test_the_bots_own_note_is_no_reason", "test_what_is_no_reason")),
+    ("scripts/holds.py", "HOURS = 48", "HOURS = 480", "test_holds.Note", "test_the_owner_is_told_after_two_days_without_news"),
+    ("scripts/holds.py", "dt.timedelta(hours=1)\n", "dt.timedelta(hours=99)\n", "test_holds.Note", "test_what_is_no_reason"),
+    ("scripts/holds.py", "if not ours(c) and reason(", "if reason(", "test_holds.Note", "test_the_bots_own_note_is_no_reason"),
+    ("scripts/holds.py", 'r"^[ \\t]*(?:[-*][ \\t]+)', 'r"^\\s*(?:[-*]\\s+)', "test_holds.Note", "test_a_long_comment_takes_no_long_reading"),
+    ("scripts/holds.py", "and said(pr) not in (None, GONE)]", "and False]", "test_holds.Told", "test_the_note_goes_when_the_label_goes"),
+    ("scripts/holds.py", '    if pr["comments"]["pageInfo"]["hasPreviousPage"]:\n', "    if False:\n", "test_holds.Told", "test_a_long_history_is_read_in_full"),
+    ("scripts/automerge_bot.py", "            if text and text != before:\n", "            if text:\n", "test_holds.Told", "test_a_note_is_written_once_and_taken_back"),
     # The merge bot looks at a pull request's own tree, not at what the merge would make.
     ("scripts/automerge_bot.py", '    return not passed\n', '    return False\n',
      "test_automerge_bot", "test_two_changes_that_only_break_together_are_held"),
@@ -844,6 +872,10 @@ CONTROLS = [
     ("scripts/tree_checks.py", '    Check("names follow Rust", script("naming.py", "--check")),\n', "",
      "test_tree_checks.OneList.test_a_lesson_that_names_the_step_has_its_program_in_the_list",
      "test_a_lesson_that_names_the_step_has_its_program_in_the_list"),
+    # The page is published inside the lock, and every other landing waits for it.
+    ("../tools/maintainer/land-pr.sh", 'if [ -n "${LAND_SITE_LATER:-}" ]; then', "if false; then",
+     "test_land_pr.Landing.test_the_page_is_published_at_once_or_left_to_the_caller",
+     "test_the_page_is_published_at_once_or_left_to_the_caller"),
     # The landing asks nothing when main moved while it waited for the checks.
     ("../tools/maintainer/land-pr.sh", 'if [ "$(git rev-parse origin/main)" != "$main_before" ] &&', "if false &&",
      "test_land_pr.Landing.test_main_that_moved_while_the_checks_ran_is_checked_with_the_pull_request",
@@ -1093,6 +1125,13 @@ CONTROLS = [
     # The pump starts a run the box holds, line or no line.
     (S, 'return pr_box.problem(pr) is None and pr_box.waits(pr) is None', 'return True',
      "test_ci_slots", "test_a_run_held_by_the_box_starts_once_the_description_is_right"),
+    # The merge bot's own reading of CODEOWNERS knows fewer forms than trusted_base.py's.
+    (G, "return any(form.match(pat) for form in trusted_base.FORMS) and",
+     "return any(form.match(pat) for form in trusted_base.FORMS[:-1]) and",
+     "test_automerge_gate", "test_the_licence_files_never_count_as_ownerless"),
+    # A licence file is the owner's only where its name is LICENSE and nothing more.
+    ("scripts/trusted_base.py", 'if ("/" + path).find("/" + part[:-1]) >= 0:', 'if path.endswith("/" + part[:-1]):',
+     "test_trusted_base", "test_the_licence_files_are_the_owners_everywhere"),
     # Anyone's owner-approved status opens the owner's paths.
     ("scripts/trusted_base.py", 's.get("context") == APPROVAL and (s.get("creator") or {}).get("id") == owner',
      's.get("context") == APPROVAL',
@@ -1449,7 +1488,7 @@ def run(control):
             copy = base / source.relative_to(ROOT)
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, copy)
-        example = "stack/ui-web/examples/settings.rs"  # test_stack_browser.py plants its bug there
+        example = "stack/ui-web/examples/settings.rt"  # test_stack_browser.py plants its bug there
         (base / example).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / example, base / example)
         shutil.copytree(ROOT / "rattle/tests/checks", base / "rattle/tests/checks",
