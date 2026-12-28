@@ -103,7 +103,7 @@ pub use value::{Bytea, CivilTime, Date, DateDay, FromText, TimestampTz, Uuid};
 use exchange::{Exchange, Limits, Outcome, Stage};
 use statements::{Plan, Statements};
 use login::{Login, Step};
-use message::{Backend, Decoder, Format};
+use message::{Backend, Decoder};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{channel, RecvTimeoutError};
