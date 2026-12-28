@@ -130,36 +130,17 @@ impl Database {
                 Err(e) => return Err(shown(e)),
             }
         }
-        // Stage into a short unique sibling file scoped to this database name so
-        // long database basenames stay under NAME_MAX, concurrent handles never
-        // unlink or rename each other's write, and crashed earlier processes'
-        // leftovers can be reclaimed without touching another database's stages.
+        // Stage into a short unique sibling file scoped by a tag of this database
+        // name so long database basenames stay under NAME_MAX and concurrent handles
+        // never unlink or rename each other's write. We intentionally do not sweep
+        // other processes' `.rattle.*.partial` files here: a 32-bit filename tag
+        // cannot prove ownership against hash collisions or a sibling database
+        // literally opened under that name.
         const MAX_TRIES: usize = 64;
         let folder = self.path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let me = std::process::id();
         let tag = stage_tag(&self.path);
         let prefix = format!(".rattle.{tag:08x}.");
-        if let Ok(entries) = fs::read_dir(folder) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let Some(text) = name.to_str() else { continue };
-                let Some(rest) = text.strip_prefix(&prefix).and_then(|s| s.strip_suffix(".partial")) else { continue };
-                let Some((pid_text, seq_text)) = rest.split_once('.') else { continue };
-                let (Ok(old_pid), Ok(_seq)) = (pid_text.parse::<u32>(), seq_text.parse::<u64>()) else { continue };
-                if old_pid == me {
-                    continue;
-                }
-                let stale = entry.path();
-                if stale.file_name() == self.path.file_name() {
-                    continue;
-                }
-                if let Ok(meta) = fs::symlink_metadata(&stale) {
-                    if meta.file_type().is_file() {
-                        let _ = fs::remove_file(&stale);
-                    }
-                }
-            }
-        }
         let (stage, mut out) = {
             let mut last = None;
             let mut opened = None;

@@ -524,8 +524,9 @@ fn save_uses_short_stage_and_retries_collision_without_deleting() {
     let mut db = Database::open(&path).unwrap();
     db.execute("CREATE TABLE a (x INTEGER)", &[]).unwrap();
     // Pre-create colliding staging files starting from the live NEXT_STAGE counter
-    // so save is forced to retry without deleting any of them. Also place a dead-PID
-    // stage for this DB (reclaimed) and one for another DB tag (left untouched).
+    // so save is forced to retry without deleting any of them. Also confirm that
+    // a sibling committed database whose literal name matches the stage pattern
+    // and another database's stage are never deleted.
     let pid = std::process::id();
     let other_pid = pid.wrapping_add(1).max(1);
     let tag = crate::store::stage_tag(&path);
@@ -537,16 +538,21 @@ fn save_uses_short_stage_and_retries_collision_without_deleting() {
     for c in &collisions {
         fs::write(c, b"keep-me").unwrap();
     }
-    let stale_same_db = dir.join(format!(".rattle.{tag:08x}.{other_pid}.7.partial"));
-    let stale_other_db = dir.join(format!(".rattle.{other_tag:08x}.{other_pid}.7.partial"));
-    fs::write(&stale_same_db, b"abandoned").unwrap();
-    fs::write(&stale_other_db, b"other-db").unwrap();
+    let sibling_db_path = dir.join(format!(".rattle.{tag:08x}.{other_pid}.7.partial"));
+    let mut sibling_db = Database::open(&sibling_db_path).unwrap();
+    sibling_db.execute("CREATE TABLE s (v INTEGER)", &[]).unwrap();
+    sibling_db.execute("INSERT INTO s VALUES (9)", &[]).unwrap();
+    drop(sibling_db);
+    let other_db_stage = dir.join(format!(".rattle.{other_tag:08x}.{other_pid}.7.partial"));
+    fs::write(&other_db_stage, b"other-db").unwrap();
     db.execute("INSERT INTO a VALUES (42)", &[]).unwrap();
     for c in &collisions {
         assert_eq!(fs::read(c).unwrap(), b"keep-me");
     }
-    assert!(!stale_same_db.exists(), "dead-process stage for this db should be reclaimed");
-    assert_eq!(fs::read(&stale_other_db).unwrap(), b"other-db", "another db's stage must be left untouched");
+    assert!(sibling_db_path.exists(), "sibling database matching stage pattern must not be deleted");
+    let mut sibling_reopened = Database::open(&sibling_db_path).unwrap();
+    assert_eq!(sibling_reopened.execute("SELECT v FROM s", &[]).unwrap().rows, vec![vec![int(9)]]);
+    assert_eq!(fs::read(&other_db_stage).unwrap(), b"other-db", "another db's stage must be left untouched");
     let mut reopened = Database::open(&path).unwrap();
     assert_eq!(reopened.execute("SELECT x FROM a", &[]).unwrap().rows.len(), 1);
     let _ = fs::remove_dir_all(&dir);
