@@ -5,7 +5,7 @@
 //! are directly in scope).
 
 use super::{cstr, connect, decode_all, err_frame, error_body, frame, options, ready, split_frames, Fake, Peer};
-use crate::copy::{check_text_formats, copy_data, copy_in_query, copy_done, copy_fail, copy_query, CopyInExchange, CopyInOutcome, CopyOutExchange, CopyOutOutcome};
+use crate::copy::{check_text_formats, copy_data, copy_in_query, copy_done, copy_fail, copy_query, quote_literal, CopyInExchange, CopyInOutcome, CopyOutExchange, CopyOutOutcome, ToLiteral};
 use crate::error::{Error, ServerError};
 use crate::exchange::Limits;
 use crate::message::{decode_body, Backend, TxStatus};
@@ -42,6 +42,30 @@ fn copy_data_done_and_fail_are_the_messages_of_the_docs() {
     assert!(matches!(copy_fail("sto\0p"), Err(Error::BadRequest(_))));
     // The data is raw bytes: a NUL inside it is fine, it has its own length.
     assert_eq!(copy_data(b"a\0b").unwrap(), frame(b'd', b"a\0b"));
+}
+
+#[test]
+fn quote_literal_makes_values_safe_for_copy_sql() {
+    // Text is quoted as an E'...' literal: a quote and a backslash are
+    // doubled, so the value cannot break out of the literal.
+    assert_eq!(quote_literal(&"O'Brien").unwrap(), "E'O''Brien'");
+    assert_eq!(quote_literal(&"a\\b").unwrap(), "E'a\\\\b'");
+    // None is SQL NULL, not the string "NULL".
+    let missing: Option<&str> = None;
+    assert_eq!(quote_literal(&missing).unwrap(), "NULL");
+    // A NUL byte cannot appear in SQL text, so it is refused.
+    assert!(matches!(quote_literal(&"a\0b"), Err(Error::BadRequest(_))));
+
+    // The quoted values compose into a COPY (SELECT ...) statement.
+    let sql = format!(
+        "COPY (SELECT * FROM users WHERE name = {} AND note = {}) TO STDOUT",
+        quote_literal(&"O'Brien").unwrap(),
+        quote_literal(&missing).unwrap(),
+    );
+    assert_eq!(
+        sql,
+        "COPY (SELECT * FROM users WHERE name = E'O''Brien' AND note = NULL) TO STDOUT"
+    );
 }
 
 // ---- the COPY responses must be text format ----

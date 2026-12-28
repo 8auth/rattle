@@ -34,7 +34,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 STACK = os.path.dirname(os.path.abspath(__file__))
@@ -1635,7 +1634,11 @@ CONTROLS = [
     ("ui", "ui/src/a11y.rt",
      '.filter(|index: &i32| *index >= 0)', '.filter(|index: &i32| *index >= -1)',
      ('a11y::the_check_flags_unnamed_controls_and_tab_follows_document_order',
-      'a11y::an_unparseable_tabindex_keeps_default_focusability')),
+      'a11y::an_unparseable_tabindex_keeps_default_focusability',
+      'a11y::only_editable_attribute_values_are_default_tab_stops')),
+    ("ui", "ui/src/a11y.rt",
+     '_ => explicitly_editable(node),', '_ => flag(node, "contenteditable"),',
+     'a11y::only_editable_attribute_values_are_default_tab_stops'),
     ("ui", "ui/src/a11y.rt",
      '(at + order.len() - 1) % order.len()', 'at.saturating_sub(1) % order.len()',
      'a11y::the_check_flags_unnamed_controls_and_tab_follows_document_order'),
@@ -1954,7 +1957,9 @@ CONTROLS = [
      ' || self.taken.contains(&day)\n', '\n',
      ('calendar::a_disabled_day_is_reached_but_not_chosen',
       'calendar::the_tree_is_a_named_grid_with_one_tab_stop_among_the_days',
-      'date_picker::a_day_is_chosen_with_keys_alone')),
+      'date_picker::a_day_is_chosen_with_keys_alone',
+      'date_range_picker::a_disabled_day_inside_a_range_is_the_callers_choice_to_allow_or_refuse',
+      'date_range_picker::refusing_a_range_with_a_disabled_day_keeps_the_old_one')),
     ('ui-primitives', 'ui-primitives/src/calendar.rt',
      'first.add_days(days) > self.last', 'false',
      'calendar::nothing_leaves_the_limits'),
@@ -2206,6 +2211,9 @@ CONTROLS = [
      ('tree_grid::element_content_keeps_names_but_not_extra_stops',
       'tree_grid::disclosure_cells_need_an_authored_summary_to_preserve_one_tab_stop')),
     ('ui-primitives', 'ui-primitives/src/tree_grid.rt',
+     'explicitly_editable(node)', 'has("contenteditable")',
+     'tree_grid::only_editable_cell_content_gets_an_added_tabindex'),
+    ('ui-primitives', 'ui-primitives/src/tree_grid.rt',
      '*value = "-1".to_string();', '*value = "0".to_string();',
      'tree_grid::element_content_keeps_names_but_not_extra_stops'),
     ('ui-primitives', 'ui-primitives/src/tree_grid.rt',
@@ -2380,9 +2388,27 @@ CONTROLS = [
      '',
      'rich_text::browser::browser_paste_keeps_an_empty_item_that_holds_an_empty_block'),
     ('ui-primitives', 'ui-primitives/src/rich_text/html.rt',
-     '                // An item that holds a list is that list.\n                self.explicit = None;\n',
+     '                self.explicit = None;\n                self.end_block(false);',
+     '                self.end_block(false);',
+     ('rich_text::browser::browser_paste_keeps_an_empty_item_that_holds_an_empty_block',
+      'rich_text::browser::browser_paste_leaves_only_the_nested_list_after_an_empty_item_paragraph')),
+    ('ui-primitives', 'ui-primitives/src/rich_text/html.rt',
+     '                    self.empty_item_paragraph = true;\n',
+     '                    self.end_block(true);\n',
+     'rich_text::browser::browser_paste_leaves_only_the_nested_list_after_an_empty_item_paragraph'),
+    ('ui-primitives', 'ui-primitives/src/rich_text/html.rt',
+     '        if self.empty_item_paragraph && text.bytes().any(|byte| !is_space(byte)) {\n            self.end_block(true);\n        }\n',
      '',
-     'rich_text::browser::browser_paste_keeps_an_empty_item_that_holds_an_empty_block'),
+     'rich_text::browser::browser_paste_leaves_only_the_nested_list_after_an_empty_item_paragraph'),
+    ('ui-primitives', 'ui-primitives/src/rich_text/html.rt',
+     '    fn line_break(&mut self) {\n        if self.empty_item_paragraph {\n            self.end_block(true);\n        }\n',
+     '    fn line_break(&mut self) {\n',
+     'rich_text::browser::browser_paste_leaves_only_the_nested_list_after_an_empty_item_paragraph'),
+    ('ui-primitives', 'ui-primitives/src/rich_text/html.rt',
+     '        let keep_explicit = std::mem::take(&mut self.empty_item_paragraph) || keep_explicit;',
+     '        self.empty_item_paragraph = false;',
+     ('rich_text::browser::browser_paste_keeps_an_empty_item_that_holds_an_empty_block',
+      'rich_text::browser::browser_paste_leaves_only_the_nested_list_after_an_empty_item_paragraph')),
     ('ui-primitives', 'ui-primitives/src/rich_text/html.rt',
      '                } else if !self.space && !starts {',
      '                } else if !starts {',
@@ -2921,6 +2947,7 @@ CONTROLS = [
      ('line::an_empty_chart_says_so_and_one_point_is_drawn',
       'area::an_empty_chart_says_so_and_one_point_is_drawn',
       'sparkline::an_empty_sparkline_says_so_and_one_number_is_drawn',
+      'heatmap::an_empty_heatmap_says_so',
       'log_line::an_empty_chart_says_so_and_one_point_is_drawn')),
     ('ui-charts', 'ui-charts/src/lib.rt',
      'values.resize(self.labels.len(), None);', 'values.truncate(self.labels.len());',
@@ -2933,14 +2960,16 @@ CONTROLS = [
       'histogram::a_fractional_edge_starts_the_next_range',
       'histogram::a_single_measurement_does_not_count_missing_values',
       'histogram::measurements_on_an_edge_are_counted_once',
-      'histogram::empty_data_has_no_bars_and_says_it_is_missing')),
+      'histogram::empty_data_has_no_bars_and_says_it_is_missing',
+      'heatmap::the_table_has_the_same_numbers_for_a_screen_reader')),
     ('ui-charts', 'ui-charts/src/lib.rt',
      'value.map_or_else(|| words.missing.to_string()', 'value.map_or_else(|| words.label.to_string()',
      ('table::the_table_has_the_same_numbers_for_a_screen_reader',
       'table::the_table_of_a_pie_has_the_shares_too',
       'table::a_series_too_short_or_too_long_fits_the_labels',
       'histogram::empty_data_has_no_bars_and_says_it_is_missing',
-      'sparkline::an_empty_first_series_hides_later_series_from_the_table')),
+      'sparkline::an_empty_first_series_hides_later_series_from_the_table',
+      'heatmap::the_table_has_the_same_numbers_for_a_screen_reader')),
     ('ui-charts', 'ui-charts/src/draw.rt',
      '(series + series / 4) % 4', 'series % 4',
      'line::lines_differ_without_their_colours'),
@@ -4197,6 +4226,32 @@ CONTROLS = [
     ("jobs", "jobs/src/schedule.rt",
      "is_some_and(|last| now < last);", "is_some_and(|last| now < last && false);",
      "a_scheduler_follows_a_clock_that_is_set_back"),
+    ("jobs", "jobs/src/durable.rs",
+     "        file.set_permissions(std::fs::Permissions::from_mode(mode))?;",
+     "        let _ = mode;",
+     ("compaction_preserves_journal_permissions_and_reuses_leftover_file",
+      "compaction_recovers_read_only_scratch_and_keeps_write_only_working")),
+    ("jobs", "jobs/src/durable.rs",
+     "        if reused {\n            file.set_len(0)?;\n        }",
+     "        if false && reused {\n            file.set_len(0)?;\n        }",
+     ("compaction_preserves_journal_permissions_and_reuses_leftover_file",
+      "compaction_truncates_reused_scratch_file_before_writing")),
+    ("jobs", "jobs/src/durable.rs",
+     "                    ro.set_permissions(std::fs::Permissions::from_mode(existing_mode | 0o200))?;",
+     "                    let _ = existing_mode;",
+     "compaction_recovers_read_only_scratch_and_keeps_write_only_working"),
+    ("jobs", "jobs/src/durable.rs",
+     "                    if ro_meta.nlink() > 1 {",
+     "                    if false && ro_meta.nlink() > 1 {",
+     "compaction_refuses_hard_linked_read_only_scratch"),
+    ("jobs", "jobs/src/durable.rs",
+     "    (existing_mode & 0o077 & !(source_mode & 0o007)) == 0",
+     "    (existing_mode & 0o077) == 0",
+     "compaction_allows_mismatched_group_other_bits_matching_journal"),
+    ("jobs", "jobs/src/durable.rs",
+     "    (existing_mode & 0o077 & !source_mode) == 0",
+     "    true",
+     "compaction_refuses_recovery_of_broader_read_only_scratch"),
     ("datetime", "datetime/src/lib.rt",
      "fraction.trim_end_matches('0')", "fraction.as_str()",
      "rfc3339_text_is_written_and_read_strictly"),
@@ -4321,7 +4376,7 @@ CONTROLS = [
      ("precompressed::accept_encoding_chooses_the_form_and_every_answer_says_vary",
       "precompressed::each_form_has_its_own_etag_and_the_conditions_are_about_the_form_that_is_sent")),
     ("files", "files/src/plan.rt",
-     "Plan { status: 412, headers, body: None }", "Plan { status: 412, headers: Vec::new(), body: None }",
+     "Plan { status: 412, headers, body: None, parts: Vec::new(), part_type: String::new(), len: 0 }", "Plan { status: 412, headers: Vec::new(), body: None, parts: Vec::new(), part_type: String::new(), len: 0 }",
      "precompressed::each_form_has_its_own_etag_and_the_conditions_are_about_the_form_that_is_sent"),
     ("app", "app/src/args.rt",
      "Ok(port) if port > 0 => port,", "Ok(port) => port,",
@@ -4947,7 +5002,7 @@ CONTROLS = [
      "    if marker == \"///\" && rest.starts_with('/') {", "    if marker == \"///\" && rest.starts_with(\"//\") {",
      "public_items_are_listed_with_their_docs_and_declarations"),
     ("docs", "docs/src/source.rt",
-     "            '(' | '[' => *depth += 1,", "            '(' => *depth += 1,",
+     "            '(' | '[' | '{' => *depth += 1,", "            '(' => *depth += 1,",
      "public_items_are_listed_with_their_docs_and_declarations"),
     ("docs", "docs/src/source.rt",
      "                let method_of = if at == 0 { None } else { impl_type.clone() };", "                let method_of = None;",
@@ -4994,7 +5049,7 @@ CONTROLS = [
      "    if out_full.starts_with(&src) || out_full.starts_with(&src_absolute) || out_resolved.starts_with(&src) {", "    if out_full.starts_with(&src) || out_full.starts_with(&src_absolute) || out_resolved == src {",
      "a_symlink_into_src_is_refused"),
     ("docs", "docs/src/links.rt",
-     "            (Some((_, href)), None) => Some(href),", "            (Some((_, href)), _) => Some(href),",
+     "            (Some((_, href)), None) => Some(href.clone()),", "            (Some((_, href)), _) => Some(href.clone()),",
      "a_path_is_read_from_the_module_of_its_comment"),
     ("docs", "docs/src/links.rt",
      "                    base.pop()?;", "                    base.pop();",
@@ -5009,7 +5064,7 @@ CONTROLS = [
      "    let known = target.starts_with(\"https://\") ||", "    let known = target.starts_with(\"javascript:\") || target.starts_with(\"https://\") ||",
      "links_in_doc_text_lead_to_items_and_web_addresses_only"),
     ("docs", "docs/src/page.rt",
-     "    Some((format!(\"<a href=\\\"{}\\\">{text}</a>\", escape(href)), length))", "    Some((format!(\"<a href=\\\"{href}\\\">{text}</a>\"), length))",
+     "    Some((format!(\"<a href=\\\"{}\\\">{text}</a>\", escape(&href)), length))", "    Some((format!(\"<a href=\\\"{href}\\\">{text}</a>\"), length))",
      "links_in_doc_text_lead_to_items_and_web_addresses_only"),
     ("docs", "docs/src/page.rt",
      "            c if c == open => depth += 1,", "            c if c == open => depth = 1,",
@@ -6818,6 +6873,10 @@ CONTROLS = [
     ("db", "db/src/engine.rt",
      ".skip(skip).take(take).map(|(_, row)| row)", ".skip(skip).take(take.max(1)).map(|(_, row)| row)",
      ("count_counts_every_row_before_limit_and_offset", "select_orders_limits_offsets_and_counts")),
+    ("db", "db/src/store.rt",
+     "            match fs::remove_file(&partial) {\n                Ok(()) => {}\n                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}\n                Err(e) => return Err(shown(e)),\n            }",
+     "",
+     "save_recovers_from_regular_partial_file"),
     ("migrate", "migrate/src/run.rt",
      "if m.version <= before {", "if m.version < before {",
      ("a_list_that_is_not_strictly_increasing_is_refused", "a_version_of_zero_or_past_the_database_range_is_refused")),
@@ -7373,7 +7432,10 @@ CONTROLS = [
      "address::each_limit_holds_at_its_last_byte"),
     ("mail", "mail/src/address.rt",
      "list.len() == MAX_LIST", "list.len() > MAX_LIST",
-     "address::each_limit_holds_at_its_last_byte"),
+     ("address::a_trailing_comma_at_the_list_limit_is_an_empty_address", "address::each_limit_holds_at_its_last_byte")),
+    ("mail", "mail/src/address.rt",
+     "list.len() == MAX_LIST && parser.peek().is_some()", "list.len() == MAX_LIST",
+     "address::a_trailing_comma_at_the_list_limit_is_an_empty_address"),
     ("mail", "mail/src/address.rt",
      "byte == b'\"' || in_run(byte)) {\n            return Err(self.error(ErrorKind::PartlyQuoted));",
      "false && in_run(byte)) {\n            return Err(self.error(ErrorKind::PartlyQuoted));",
@@ -7441,7 +7503,8 @@ CONTROLS = [
     ("mail", "mail/src/address.rt",
      "Some(b',') => parser.at += 1,",
      "Some(b',') => {\n                    parser.at += 1;\n                    parser.skip_space();\n                    if parser.peek().is_none() {\n                        return Ok(list);\n                    }\n                }",
-     "address::a_mistake_in_a_list_is_placed_in_the_whole_text"),
+     ("address::a_mistake_in_a_list_is_placed_in_the_whole_text",
+      "address::a_trailing_comma_at_the_list_limit_is_an_empty_address")),
     ("mail", "mail/src/address.rt",
      "            _ => Err(self.unexpected(ErrorKind::NoClosingBracket)),",
      "            None => Ok(address),\n            _ => Err(self.unexpected(ErrorKind::NoClosingBracket)),",
@@ -8114,8 +8177,13 @@ CONTROLS = [
      "if be32(crc) != compress::crc32::update(compress::crc32(&kind), data) {", "if be32(crc) != compress::crc32::update(compress::crc32(&kind), data) && &kind != b\"IEND\" {",
      "a_damaged_file_is_an_error_and_never_a_panic"),
     ("image", "image/src/png.rt",
-     'b"acTL" => return', 'b"acTX" => return',
-     "an_animated_png_and_an_unknown_critical_chunk_are_unsupported_and_an_unknown_ancillary_one_is_skipped"),
+     'b"acTL" => {', 'b"acTX" => {',
+     ("animated_png_blend_source_dispose_none",
+      "animated_png_blend_over",
+      "animated_png_dispose_background",
+      "animated_png_dispose_previous",
+      "animated_png_frames_in_wrong_order_are_rejected",
+      "animated_png_limits_frames_and_total_pixels")),
     ("image", "image/src/png.rt",
      "g.abs_diff(SRGB_GAMMA) > GAMMA_SLACK", "g.abs_diff(SRGB_GAMMA) > GAMMA_SLACK * 100",
      "a_colour_space_that_is_not_srgb_is_unsupported_unless_srgb_or_iccp_comes_first"),
@@ -14973,6 +15041,10 @@ CONTROLS = [
     ("publish-site", "publish-site/src/folder.rt",
      "left_out.push(whole);\n", "",
      "hidden_names_are_left_out_and_reported"),
+    ("publish-site", "publish-site/src/folder.rt",
+     "if opened.len() > MAX_BODY as u64 {\n        return Err(Error::TooLarge(path.to_path_buf()));\n    }\n    let mut out = Vec::new();\n    file.take(MAX_BODY as u64 + 1).read_to_end(&mut out).map_err(failed)?;\n    if out.len() > MAX_BODY {",
+     "let mut out = Vec::new();\n    file.take(MAX_BODY as u64 + 1).read_to_end(&mut out).map_err(failed)?;\n    if false && out.len() > MAX_BODY {",
+     "folder_read_refuses_directories_and_oversized_files"),
     ("aws", "aws/src/lib.rt",
      "f.write_str(\"Keys(hidden)\")", "write!(f, \"Keys({:?}, {:?})\", self.credentials, self.session)",
      "a_key_or_the_text_of_an_answer_is_never_printed"),
@@ -16735,10 +16807,10 @@ class Stopped(Exception):
     """This run was told to stop, so it starts nothing more."""
 
 
-# The process groups that this run started and that have not ended, and whether it was told to stop. A group of its
+# The process groups that this run started and that have not ended, and the signal that told it to stop. A group of its
 # own gets no signal that this program gets: a test program of a run that was stopped stayed for four days.
 GROUPS = set()
-STOPPED = threading.Event()
+STOPPED = []
 
 
 def end_group(group):
@@ -16749,12 +16821,12 @@ def end_group(group):
 
 
 def end_with(number, _):
-    """Ends what this run started. Leaving main then takes its folder away."""
+    """Ends what this run started. results_of then leaves main, which takes its folder away. It raises nothing here: this
+    can come at any step of the main thread, also when that has just taken a lock of the pool."""
     signal.signal(number, signal.SIG_IGN)
-    STOPPED.set()
+    STOPPED.append(number)
     for group in list(GROUPS):
         end_group(group)
-    raise SystemExit(128 + number)
 
 
 def end_when_told():
@@ -16762,6 +16834,21 @@ def end_when_told():
         # (one that is ignored stays so, as under nohup)
         if signal.getsignal(number) != signal.SIG_IGN:
             signal.signal(number, end_with)
+
+
+def results_of(jobs):
+    """What each job of the pool gives, in order, until this run is told to stop. The main thread waits in short turns: a
+    signal that comes right before a wait, or to another thread, doesn't end the wait, and end_with runs only after it."""
+    try:
+        for job in jobs:
+            while not STOPPED and not concurrent.futures.wait([job], timeout=0.5).done:
+                pass
+            if STOPPED:
+                raise SystemExit(128 + STOPPED[0])
+            yield job.result()
+    finally:
+        for job in jobs:
+            job.cancel()
 
 
 def memory_of(group):
@@ -16775,20 +16862,33 @@ def memory_of(group):
 def group_of(command, env, stderr):
     """A program in a process group of its own, which is ended with every program it started when the block is left early.
 
-    Never in the main thread: a signal there could come after the program has started and before GROUPS has it."""
-    if STOPPED.is_set():
+    In a thread of the pool: the main thread only waits, and leaves when this run is told to stop."""
+    if STOPPED:
         raise Stopped()
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=stderr, text=True, start_new_session=True)
     GROUPS.add(process.pid)
     try:
-        if STOPPED.is_set():  # (since it was asked above, so nobody has ended this group)
+        if STOPPED:  # (since it was asked above, so nobody has ended this group)
             raise Stopped()
         yield process
     finally:
-        if process.returncode is None:
+        while process.returncode is None:  # (again and again: what a shell is just starting can be missed)
             end_group(process.pid)
-            process.communicate()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.communicate(timeout=0.25)
         GROUPS.discard(process.pid)
+
+
+def said_by(process, each_turn=lambda: None):
+    """What a program of group_of prints until it ends. EACH_TURN is called now and then. Leaves when this run is told to
+    stop, also when end_with missed a program of the group that holds the output open."""
+    while True:
+        try:
+            return process.communicate(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            if STOPPED:
+                raise Stopped() from None
+            each_turn()
 
 
 def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
@@ -16796,15 +16896,14 @@ def output_of(command, env, most_memory=MOST_MEMORY, most_seconds=MOST_SECONDS):
     when they take too much memory or too long."""
     started = time.monotonic()
     with group_of(command, env, subprocess.PIPE) as process:
-        while True:
-            try:
-                out, err = process.communicate(timeout=0.25)
-                return out + err
-            except subprocess.TimeoutExpired:
-                if memory_of(process.pid) > most_memory:
-                    raise TooMuchMemory() from None
-                if time.monotonic() - started > most_seconds:
-                    raise
+        def check():
+            if memory_of(process.pid) > most_memory:
+                raise TooMuchMemory()
+            if time.monotonic() - started > most_seconds:
+                raise subprocess.TimeoutExpired(command, most_seconds)
+
+        out, err = said_by(process, check)
+        return out + err
 
 
 # What rattle.sh runs the tests with, from the root of the repository.
@@ -16822,7 +16921,7 @@ def build_clean(work, folder, package):
     """Builds the clean libraries into FOLDER; what went wrong, or None."""
     with group_of([os.path.join(work, "rattle.sh"), package], dict(os.environ, STACK_OUT=folder, STACK_BUILD_ONLY="1"),
                   subprocess.STDOUT) as build:
-        said = build.communicate()[0]
+        said = said_by(build)[0]
     return said[-2000:] if build.returncode else None
 
 
@@ -16953,11 +17052,12 @@ def main():
             copies.put(work)
         # The clean libraries, built once from the first copy.
         clean = os.path.join(tmp, "clean")
-        broken = pool.submit(build_clean, work, clean, package).result()
+        broken, = results_of([pool.submit(build_clean, work, clean, package)])
         if broken:
             print("controls.py: the clean code does not build\n" + broken, file=sys.stderr)
             return 1
-        for control, (problem, seconds) in zip(controls, pool.map(in_a_copy, controls)):
+        tries = results_of([pool.submit(in_a_copy, control) for control in controls])
+        for control, (problem, seconds) in zip(controls, tries):
             took.setdefault(control[0], []).append(seconds)
             print("%s %s: %s -> %s" % ("ok  " if problem is None else "FAIL", control[1],
                                        control[3].strip() or "(deleted)", ", ".join(tests_of(control))), flush=True)

@@ -215,15 +215,28 @@ CONTROLS = [
     (ANTT, "          STACK_RATTLE: ${{ runner.temp }}/rattle/package\n        run: |\n          # shellcheck disable=SC2086 # CRATES is split into words on purpose\n          python3 -B stack/controls.py",
      "        run: |\n          # shellcheck disable=SC2086 # CRATES is split into words on purpose\n          python3 -B stack/controls.py",
      "test_stack_controls", "test_every_part_of_ci_has_the_compiler_and_names_it"),
-    ("../stack/controls.py", "            end_group(process.pid)\n", "            process.kill()\n",
+    ("../stack/controls.py", "            end_group(process.pid)\n", "            os.kill(process.pid, signal.SIGKILL)\n",
      "test_stack_controls", ("test_a_program_that_takes_too_long_is_stopped_with_what_it_started",
+                             "test_a_program_that_the_first_end_missed_is_ended_too",
+                             "test_a_signal_right_after_a_program_has_started_ends_it_too",
+                             "test_a_stop_ends_the_wait_for_a_program_that_it_missed")),
+    ("../stack/controls.py", "results_of([pool.submit(build_clean, work, clean, package)])", "[build_clean(work, clean, package)]",
+     "test_stack_controls", ("test_a_signal_that_another_thread_gets_ends_the_run_too",
                              "test_a_signal_right_after_a_program_has_started_ends_it_too")),
-    ("../stack/controls.py", "pool.submit(build_clean, work, clean, package).result()", "build_clean(work, clean, package)",
-     "test_stack_controls", "test_a_signal_right_after_a_program_has_started_ends_it_too"),
     ("../stack/controls.py", "    end_when_told()\n", "",
      "test_stack_controls", ("test_a_run_that_is_told_to_stop_ends_its_test_programs_and_leaves_no_folder",
                              "test_a_run_that_is_told_to_stop_ends_the_build_of_the_clean_code",
+                             "test_a_signal_that_another_thread_gets_ends_the_run_too",
                              "test_a_signal_right_after_a_program_has_started_ends_it_too")),
+    ("../stack/controls.py", "    for group in list(GROUPS):\n        end_group(group)\n",
+     "    for group in list(GROUPS):\n        end_group(group)\n    raise SystemExit(128 + number)\n",
+     "test_stack_controls", "test_a_signal_only_notes_that_the_run_has_to_stop"),
+    ("../stack/controls.py", "        while process.returncode is None:", "        if process.returncode is None:",
+     "test_stack_controls", "test_a_program_that_the_first_end_missed_is_ended_too"),
+    ("../stack/controls.py", "            if STOPPED:\n                raise Stopped() from None\n", "",
+     "test_stack_controls", "test_a_stop_ends_the_wait_for_a_program_that_it_missed"),
+    ("../stack/controls.py", "concurrent.futures.wait([job], timeout=0.5)", "concurrent.futures.wait([job])",
+     "test_stack_controls", "test_a_signal_that_another_thread_gets_ends_the_run_too"),
     # A planted bug that is built with Rattle rebuilt every library of the stack (7 seconds of each control, 24 Dec 2026).
     # test.sh and rattle.sh make one choice of what to build (stack/reach.sh), so a test of each watches it.
     ("CODEOWNERS", "/stack/test.sh                 @noler-projects @openrattleorg/core-maintainers\n", "",
@@ -494,6 +507,13 @@ CONTROLS = [
     # The tests that no Rattle build has are looked for in .rs files alone: renamed, each counts as one that a planted bug must fail.
     ("../stack/controls.py", '"src", "**", "*.r[st]"', '"src", "**", "*.rs"',
      "test_source_language", "test_controls_py_reads_the_files_of_rattle_as_those_of_rust"),
+    # A new program in Python or a shell comes in.
+    ("scripts/source_language.py", "elif f.endswith(OTHER) and not kept(f, KEPT):", "elif False:",
+     "test_source_language.Ban", ("test_no_new_file_of_another_language_comes_in",
+                                  "test_a_file_kept_in_another_language_with_a_reason_comes_in")),
+    # A line of KEPT with no reason lets a file in.
+    ("scripts/source_language.py", "if why.strip())", ")",
+     "test_source_language.Ban", "test_a_file_kept_in_another_language_with_a_reason_comes_in"),
     # With no planted fault left in the table, "0 of 0 caught" is green.
     ("scripts/ci_controls.py", 'subjects.some("ci-controls", "planted faults ' '(rows of CONTROLS)", CONTROLS)', "CONTROLS",
      "test_ci_controls", "test_a_table_with_no_planted_fault_fails"),
@@ -649,10 +669,12 @@ CONTROLS = [
     # A new Rust file comes in.
     ("scripts/source_language.py", "    for f in sorted(set(new_files) - known):\n", "    for f in ():\n",
      "test_source_language", ("test_no_new_rust_file_comes_in", "test_a_rust_file_that_moves_is_new",
-                              "test_no_new_settings_of_a_rust_tool_come_in")),
+                              "test_no_new_settings_of_a_rust_tool_come_in", "test_no_new_file_of_another_language_comes_in",
+                              "test_a_file_kept_in_another_language_with_a_reason_comes_in")),
     # The weekly merge of upstream is refused for upstream's own files.
-    ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN}", "{*old_files, *BEFORE_THE_BAN}",
-     "test_source_language", "test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in"),
+    ("scripts/source_language.py", "{*old_files, *upstream, *BEFORE_THE_BAN, ", "{*old_files, *BEFORE_THE_BAN, ",
+     "test_source_language", ("test_upstreams_files_and_the_open_pull_requests_of_that_day_come_in",
+                              "test_no_new_file_of_another_language_comes_in")),
     # The settings of a Rust tool come in, or its dialect into a crate of plain Rattle.
     ("scripts/source_language.py", "elif f.rsplit(\"/\", 1)[-1] in TOOL_FILES or f.endswith(CARGO_CONFIG):",
      "elif f.rsplit(\"/\", 1)[-1] == \"Cargo.toml\":",
@@ -1402,6 +1424,11 @@ CONTROLS = [
     # A command asks for more crates than a run may name.
     ("scripts/landing_proofs.py", "    if len(asked) <= LONGEST or len(needed) == 1:\n", "    if True:\n",
      "test_landing_proofs.Verdict", "test_crates_too_long_for_one_run_are_split_between_runs"),
+    # A night names its concurrency group after all of its crates, and GitHub starts no such run.
+    ("workflows/prove-main.yml", "      group: night-${{ github.sha }}\n", "",
+     "test_landing_proofs.Night", "test_github_starts_a_full_night"),
+    ("workflows/prove-crates.yml", "inputs.group || format(", "format(",
+     "test_landing_proofs.Night", "test_github_starts_a_full_night"),
     # A run that proved another commit counts.
     ("scripts/landing_proofs.py", "        if commit in heads:\n", "        if True:\n",
      "test_landing_proofs.Runs", ("test_a_run_of_another_commit_does_not_count",
@@ -1467,16 +1494,41 @@ CONTROLS = [
      "test_fork_changes_parts", "test_a_line_the_reader_would_skip_is_refused"),
     # A scheduled run that a person stopped is taken for a red one, so an issue opens for nothing.
     (N, 'if said == "cancelled" and S.ended_by_limit(text, jobs_of(run["id"])):', 'if said == "cancelled":',
-     "test_nightly", "test_a_cancelled_run_opens_nothing_and_closes_nothing"),
+     "test_nightly", ("test_a_cancelled_run_opens_nothing_and_closes_nothing",
+                      "test_a_cancelled_run_counts_only_if_it_hit_its_time_limit",
+                      "test_a_cancelled_run_is_retried_if_github_cannot_list_its_jobs")),
     # A job that its time limit ended is taken for one that a person stopped, so nobody hears of it.
     (S, "and minutes(job)[0] >= limit\n", "and minutes(job)[0] > limit\n",
-     "test_nightly", "test_a_run_its_time_limit_ended_is_red"),
+     "test_nightly", ("test_a_run_its_time_limit_ended_is_red",
+                      "test_a_cancelled_run_counts_only_if_it_hit_its_time_limit")),
     # Runs without an answer count as green, so a stopped run closes the issue.
     (N, "return bool(red), red", "return True, red",
      "test_nightly", "test_a_cancelled_run_opens_nothing_and_closes_nothing"),
     # A red commit is not tried again, and its skipped run closes the issue as if it were green.
-    (N, '"status=success&per_page=1"', '"status=completed&per_page=1"',
-     "test_nightly", "test_a_new_commit_a_red_one_and_an_unknown_one_run"),
+    (N, 'return said != GREEN or run["head_sha"] != commit', 'return run["head_sha"] != commit',
+     "test_nightly", ("test_a_new_commit_a_red_one_and_an_unknown_one_run",
+                      "test_a_newer_failure_overrides_a_pass_of_the_same_commit",
+                      "test_a_timeout_or_a_failed_start_overrides_a_pass",
+                      "test_a_cancelled_run_counts_only_if_it_hit_its_time_limit",
+                      "test_a_skipped_run_gives_no_answer")),
+    # Looking only for a pass hides a newer failure of the same commit.
+    (N, "if said is not None:", "if said == GREEN:",
+     "test_nightly", ("test_a_newer_failure_overrides_a_pass_of_the_same_commit",
+                      "test_a_timeout_or_a_failed_start_overrides_a_pass",
+                      "test_a_cancelled_run_counts_only_if_it_hit_its_time_limit",
+                      "test_a_skipped_run_gives_no_answer")),
+    # One run cannot tell us what happened before a cancellation, or how long a job has been red.
+    (N, "status=completed&per_page={READ}", "status=completed&per_page=1",
+     "test_nightly", ("test_a_cancelled_run_counts_only_if_it_hit_its_time_limit",
+                      "test_a_cancelled_run_is_retried_if_github_cannot_list_its_jobs",
+                      "test_a_skipped_run_gives_no_answer",
+                      "test_red_days_have_one_issue_and_no_comment")),
+    # An unreadable job list is mistaken for a cancellation that tells us nothing.
+    (N, "S.jobs_reader(read_jobs, repo)", "S.jobs_reader(api, repo)",
+     "test_nightly", "test_a_cancelled_run_is_retried_if_github_cannot_list_its_jobs"),
+    # A run started by hand or on another branch decides whether the daily job runs.
+    (N, "event=schedule&branch=main&status=completed", "status=completed",
+     "test_nightly", "test_only_completed_scheduled_runs_of_main_are_read"),
     # A workflow that the clock starts is on nobody's list.
     ("workflows/nightly.yml", "slow-kernel, ", "", "test_nightly", "test_every_workflow_that_runs_by_the_clock_is_watched"),
     # The long daily job runs whatever the question's answer is.
@@ -1571,6 +1623,46 @@ CONTROLS = [
     # A pull request assigned to a person counts as one of their open claims.
     ("scripts/claim.py", 'if item.get("pull_request") is None:', 'if True:',
      "test_claim", "test_open_claims_counts_only_open_claimed_issues_for_the_person"),
+    # Scoring a review bot (tools/maintainer/review-score).
+    # The findings in a renamed file's old text are refused, and the whole review with them.
+    ("../tools/maintainer/review-score/make_real.py", 'file.get("previous_filename", name)', "name",
+     "test_review_score", "test_a_renamed_file_has_its_old_name_on_main"),
+    # The hashes of the files stay in the diff, and lead a reviewer to the pull request.
+    ("../tools/maintainer/review-score/make_real.py", r'return re.sub(r"(?m)^index [0-9a-f]+\.\.[0-9a-f]+( \d+)?\n", "", diff)', "return diff",
+     "test_review_score", "test_a_case"),
+    # A head that nobody merged, or one from before the repair, passes for a clean one.
+    ("../tools/maintainer/review-score/make_real.py", 'if not defects and not (pull["merged_at"] and pull["head"]["sha"] == head):', 'if not defects and not pull["merged_at"]:',
+     "test_review_score", "test_wrong_entries"),
+    # A repair that also renames the file isn't taken for one.
+    ("../tools/maintainer/review-score/make_real.py", 'for name in ("filename", "previous_filename")}', 'for name in ("filename",)}',
+     "test_review_score", "test_a_repair_may_rename_the_file"),
+    # The answers are written among the cases that a reviewer gets.
+    ("../tools/maintainer/review-score/make_cases.py", "if os.path.commonpath([out, answers]) in (out, answers):", "if False:",
+     "test_review_score", "test_the_answers_stay_apart"),
+    # The answers of one set are taken for those of another.
+    ("../tools/maintainer/review-score/score.py", 'if about.get("set") != check_form.set_of(args.cases, answers):', "if False:",
+     "test_review_score", "test_from_a_set_to_a_score"),
+    # The name of a set leaves out what its cases show.
+    ("../tools/maintainer/review-score/check_form.py", 'for file in (f"check/{case}.json", f"review/{case}.md"):', 'for file in (f"check/{case}.json",):',
+     "test_review_score", "test_from_a_set_to_a_score"),
+    # A folder counts as a file of a few lines.
+    ("../tools/maintainer/review-score/make_real.py", 'if accept.endswith("raw") and got[0] == "application/json":', "if False:",
+     "test_review_score", "test_a_folder_has_no_lines"),
+    # Two rows for one file make it count twice.
+    ("../tools/maintainer/review-score/make_cases.py", """if any(item["file"] == f"stack/{entry[0]}" for item in pool):""", "if False:",
+     "test_review_score", "test_a_file_has_one_row_in_the_pool"),
+    # A review of another commit counts.
+    ("../tools/maintainer/review-score/check_form.py", "if review.commit and review.commit != head:", "if False:",
+     "test_review_score", ("test_commit", "test_the_form_with_nothing_in_it", "test_wrong_forms_earn_nothing")),
+    # A review that names every line finds every defect.
+    ("../tools/maintainer/review-score/score.py", "if is_near(finding, places) and not flood:", "if is_near(finding, places):",
+     "test_review_score", "test_a_review_that_names_every_line"),
+    # A judge's reply to one finding counts for another.
+    ("../tools/maintainer/review-score/score.py", "json.dumps(pair, sort_keys=True)", "json.dumps(bug, sort_keys=True)",
+     "test_review_score", "test_a_reply_doesnt_fit_another_text"),
+    # A defect that a reviewer would let through counts as found blocking.
+    ("../tools/maintainer/review-score/score.py", "blocks, own = finding.section == check_form.BLOCKS, []", "blocks, own = True, []",
+     "test_review_score", ("test_a_broken_form_does_not_look_like_few_false_alarms", "test_findings_on_a_clean_case", "test_found_as_blocking")),
 ]
 
 

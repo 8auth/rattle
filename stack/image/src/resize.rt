@@ -83,9 +83,12 @@ fn taps(from: u32, to: u32) -> Taps {
 
 /// `image` resampled to `width` × `height`, with its ICC profile kept.
 /// The same size gives the same picture. `None` if the new size is 0 or
-/// over `MAX_PIXELS`.
+/// over `MAX_PIXELS`, or the image is not 8-bit.
 pub fn resize(image: &Image, width: u32, height: u32) -> Option<Image> {
     crate::check_size(width, height).ok()?;
+    if image.depth() != 8 {
+        return None;
+    }
     if width == image.width() && height == image.height() {
         return Some(image.clone());
     }

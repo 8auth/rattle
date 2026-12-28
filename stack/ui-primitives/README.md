@@ -28,6 +28,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/password_field.rt`](src/password_field.rt) | A password typed in a masked box, with a button that shows or hides it; submitting hides it again, and the browser fills a current or a new password as the caller says |
 | [`src/calendar.rt`](src/calendar.rt) | A month as a grid: arrows by day and week, Page Up/Down by month, Home/End in the week, disabled days and limits |
 | [`src/date_picker.rt`](src/date_picker.rt) | A button showing the chosen day that opens a calendar; choosing or Escape closes it |
+| [`src/date_range_picker.rt`](src/date_range_picker.rt) | A button showing the chosen range that opens a calendar: the first choice sets one end, the second the other, and Escape gives back the old range |
 | [`src/time_picker.rt`](src/time_picker.rt) | A time of day in spin buttons for the hours, minutes and optional seconds: 12-hour or 24-hour, within a smallest and largest time and with the minutes stepped |
 | [`src/week.rt`](src/week.rt) | The day a week starts on, by the place or the language of a locale |
 | [`src/color_picker.rt`](src/color_picker.rt) | A colour by hue, saturation and lightness sliders or typed as `#rrggbb`; greys keep the last hue |
@@ -35,6 +36,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/toolbar.rt`](src/toolbar.rt) | Buttons and toggle groups in a row as one Tab stop: Left/Right go round all of them, Tab comes back to the last one used |
 | [`src/navigation_menu.rt`](src/navigation_menu.rt) | The links of a site, some behind buttons that open one panel at a time; the current page is marked, Escape goes back to the button |
 | [`src/sidebar.rt`](src/sidebar.rt) | Navigation beside the page that folds away in a narrow window and gives focus back to its button |
+| [`src/table_of_contents.rt`](src/table_of_contents.rt) | A table of contents: links to the headings of a long page, nested by level, marking the section in view as the page scrolls |
 | [`src/virtual_list.rt`](src/virtual_list.rt) | A list of any length that builds only the rows near the visible part and the focused one; rows of different heights, measured as they show |
 | [`src/scroll_area.rt`](src/scroll_area.rt) | A part that scrolls, with a scroll bar to style: the thumb is dragged, a press beside it moves a page, and the area takes the keys |
 | [`src/pull_to_refresh.rt`](src/pull_to_refresh.rt) | A list that loads again when a finger pulls it down from its top, or by its button |
@@ -42,6 +44,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/rating.rt`](src/rating.rt) | A star-rating radio group with arrow keys, and a read-only display with half stars |
 | [`src/resizable_panels.rt`](src/resizable_panels.rt) | Panels with dividers moved by dragging or the arrow keys, never below each panel's smallest size; another window size shares the room as before |
 | [`src/carousel.rt`](src/carousel.rt) | Slides that move on by themselves, but not under the pointer or focus, nor for people who ask for less motion; a slide the user goes to stays |
+| [`src/lightbox.rt`](src/lightbox.rt) | A picture shown large in a modal dialog, with Previous and Next, a position like '3 of 12', and focus back to the small picture last shown on close |
 | [`src/data_table.rt`](src/data_table.rt) | A table whose column names sort up, down and not at all, with a filter under each; equal rows keep their order, empty cells come last |
 | [`src/tree_grid.rt`](src/tree_grid.rt) | A tree with app-defined columns, row-first keyboard focus and one Tab stop |
 | [`src/tree_view.rt`](src/tree_view.rt) | Names inside names: Right opens or goes in, Left closes or goes out, a letter finds a visible name |
@@ -83,6 +86,8 @@ outside the grid. A cell containing `details` needs an authored
 column when the browser would generate its own disclosure control. Give a
 box in a cell that scrolls `tabindex="-1"`: Chrome makes it a Tab stop
 otherwise, and the grid can't see from a stylesheet that it scrolls.
+For an `iframe`, `embed` or `object` in a cell, the grid sets `tabindex="-1"` on the embedding element and the embedded
+document controls its own Tab stops.
 
 Tab enters the last used row, or the first row on a new grid. Up/Down and
 Home/End move among visible rows. Right opens a closed parent or enters
@@ -134,6 +139,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Context menu | The `contextmenu` event with its default prevented (`open`), a `longpress` gesture (`hold`), every `pointerdown` on the page (`press`), and once the open menu is measured, `fit` with its size and the window's. In the stylesheet, turn off text selection and `-webkit-touch-callout` in the area, or a long press starts those as well |
 | Combobox, number field, time picker | The text of the box after each edit (`type_text`), and focus going out (`leave`). A key they do not take is the text box's own: leave its default alone |
 | Date picker | Today's date, the words of the user's language (`calendar::Words`), and `calendar().turn(±1)` for a click on the buttons beside the title |
+| Date range picker | The same as the date picker; `range` gives the chosen start and end |
 | Colour picker | The text of the box, and `drag` with the value under the pointer |
 | Navigation menu | `leave` when focus or a click goes outside it, or a link is followed |
 | Sidebar | The same, and the width of the window when it changes, with whether focus is in the sidebar |
@@ -145,6 +151,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | File drop | `drag_over` when a drag enters, `leave` or `cancel` when it leaves, and `drop` or `choose` with the files; `remove` for the button on a chosen file |
 | Resizable panels | `drag` with the position of the pointer, and `resize` with the room for the panels, without the dividers |
 | Carousel | Pointer and focus going in and out, the time that passed (`tick`), whether the user asks for less motion, and clicks: `press_play`, `previous`, `next`, `show` |
+| Lightbox | The page and where it sits, the picture to show and the path of each small picture (`open`); `key` for Tab, Shift+Tab, Escape and arrows; `previous`, `next` or `show` for the buttons |
 | Tree view | A click on a name (`click`) or beside it, where the stylesheet draws the open or closed mark (`toggle`) |
 | Tags input | The text of the box after each edit (`type_text`); `leave` when focus leaves the whole field (not when it moves from the box to a tag); keys pressed on a tag (Backspace removes it) |
 
@@ -194,6 +201,7 @@ bridge finishes the draft before choosing what to undo. Redo also finishes
 the draft. These commands repaint the document after settling a draft, even
 when there is no history step to apply. A changed draft replaces the old redo history.
 Browser drop inserts at the pointed-to caret. Lists have one level.
+An empty paragraph immediately before a nested list adds no list item.
 
 ## Right to left
 
