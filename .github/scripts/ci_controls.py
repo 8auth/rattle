@@ -872,6 +872,10 @@ CONTROLS = [
     ("scripts/tree_checks.py", '    Check("names follow Rust", script("naming.py", "--check")),\n', "",
      "test_tree_checks.OneList.test_a_lesson_that_names_the_step_has_its_program_in_the_list",
      "test_a_lesson_that_names_the_step_has_its_program_in_the_list"),
+    # The page is published inside the lock, and every other landing waits for it.
+    ("../tools/maintainer/land-pr.sh", 'if [ -n "${LAND_SITE_LATER:-}" ]; then', "if false; then",
+     "test_land_pr.Landing.test_the_page_is_published_at_once_or_left_to_the_caller",
+     "test_the_page_is_published_at_once_or_left_to_the_caller"),
     # The landing asks nothing when main moved while it waited for the checks.
     ("../tools/maintainer/land-pr.sh", 'if [ "$(git rev-parse origin/main)" != "$main_before" ] &&', "if false &&",
      "test_land_pr.Landing.test_main_that_moved_while_the_checks_ran_is_checked_with_the_pull_request",
@@ -1121,6 +1125,10 @@ CONTROLS = [
     # The pump starts a run the box holds, line or no line.
     (S, 'return pr_box.problem(pr) is None and pr_box.waits(pr) is None', 'return True',
      "test_ci_slots", "test_a_run_held_by_the_box_starts_once_the_description_is_right"),
+    # The merge bot's own reading of CODEOWNERS knows fewer forms than trusted_base.py's.
+    (G, "return any(form.match(pat) for form in trusted_base.FORMS) and",
+     "return any(form.match(pat) for form in trusted_base.FORMS[:-1]) and",
+     "test_automerge_gate", "test_the_licence_files_never_count_as_ownerless"),
     # A licence file is the owner's only where its name is LICENSE and nothing more.
     ("scripts/trusted_base.py", 'if ("/" + path).find("/" + part[:-1]) >= 0:', 'if path.endswith("/" + part[:-1]):',
      "test_trusted_base", "test_the_licence_files_are_the_owners_everywhere"),

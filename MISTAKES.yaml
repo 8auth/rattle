@@ -53,6 +53,10 @@ enforcement:
   a-run-on-a-mac-kept-a-test-slot:
   - test:.github/scripts/test_ci_slots.py::test_a_run_with_only_mac_jobs_left_takes_no_slot
   - test:.github/scripts/test_ci_slots.py::test_the_pump_fills_the_slot_of_a_run_with_only_a_mac_left
+  a-silent-panic-in-stds-own-file:
+  - test:.github/scripts/test_unwinding_twins.py::test_a_twin_in_std_panics_so_that_it_can_be_caught
+  a-slow-page-held-every-landing:
+  - test:.github/scripts/test_land_pr.py::test_the_page_is_published_at_once_or_left_to_the_caller
   a-test-that-gave-no-verdict-caught-a-planted-bug:
   - test:.github/scripts/test_stack_controls.py::test_a_test_that_came_to_no_verdict_catches_no_bug
   - test:.github/scripts/test_stack_controls.py::test_a_test_runs_in_the_process_group_of_its_run
@@ -334,6 +338,8 @@ enforcement:
   pair-of-changes-merged-untested:
   - test:.github/scripts/test_automerge_bot.py::test_two_changes_that_only_break_together_are_held
   - gate:tools/maintainer/land-pr.sh
+  panic-checks-made-programs-three-times-slower:
+  - test:rattle/tests/unproved/BUILD.bazel::unwinding_size_test
   plan-in-three-places-and-rows-on-closed-issues:
   - test:.github/scripts/test_plan.py::test_the_real_files_pass
   - test:.github/scripts/test_plan.py::test_a_pull_request_that_closes_an_issue_settles_its_rows
@@ -378,6 +384,8 @@ enforcement:
   - test:.github/scripts/test_ci_queue.py::test_no_merge_waits_for_a_mac
   required-job-fetches-once:
   - test:.github/scripts/test_ci_queue.py::test_the_required_checks_try_a_download_again
+  rfc-and-code-disagreed-on-destructors:
+  - test:rattle/tests/unproved/BUILD.bazel::unwinding_std_test
   run-status-queued-read-as-not-started:
   - test:.github/scripts/test_ci_queue.py::test_queued_does_not_mean_not_started
   - test:.github/scripts/test_ci_queue.py::test_past_the_job_read_limit_a_run_counts_as_started
@@ -601,6 +609,14 @@ lessons:
     cause: 'A run gave its test slot back while its last job waited for a Mac and took it again when the Mac started, and it kept the slot while only ci-ok was left; so on 24 Dec 2026 three runs that held no Linux machine took three of the four slots, and 15 runs waited'
     prevention: 'A run takes a slot only while a job other than ci-ok that runs on no Mac is unfinished; the admit step, the pump and the cancelling of the sweep all count with in_the_way of ci_slots.py, which reads the labels of the jobs'
     guards: [.github/scripts/test_ci_slots.py and its planted bugs in ci_controls.py in the repo checks job]
+  a-silent-panic-in-stds-own-file:
+    cause: 'Two files of std that stand in for others in an unwinding build wrote a bare panic!, which inside std is core''s macro. That one ends the program without a message and can''t be caught, so a scope with a failed thread and a poisoned Once stopped the program instead of panicking.'
+    prevention: 'In a NAME.unwind.rt of std write crate::panic!. A test reads those files and refuses the bare macros.'
+    guards: [test]
+  a-slow-page-held-every-landing:
+    cause: 'After a merge the landing script published the web page while it still held the lock that lets one landing run at a time. The page''s fork table asks GitHub about every fork, so for eight minutes and more no approved pull request could land (28 Dec 2026)'
+    prevention: 'Work that comes after the merge and that no later landing needs runs after the lock is given back. The caller that holds a lock names a file in LAND_SITE_LATER, and publishes when it has let go'
+    guards: [.github/scripts/ci_controls.py, '#2138']
   a-test-that-gave-no-verdict-caught-a-planted-bug:
     cause: 'With Rattle as the judge of a planted bug, a test that ran out of time or was stopped by the system counted as a test that saw the bug, and the tests ran in process groups of their own, where the memory watch of controls.py did not see them. A reviewer found both on the pull request (26 Dec 2026, #2062).'
     prevention: 'Only the ways in which a test itself says no (a panic, an error, no panic where one is due) count as caught; any other end leaves the judgement to rustc. A test stays in the process group of its run.'
@@ -885,6 +901,10 @@ lessons:
     cause: A pull request was green on its own base and merged after main had moved a file it linked to, so main failed on a broken link that neither change had alone
     prevention: The merge bot runs the quick checks of the whole tree on what the merge would make, with main's own scripts, and holds the pull request when one fails; land-pr.sh does the same for a maintainer
     guards: [test_automerge_bot.py and its planted bug in ci_controls.py, tools/maintainer/land-pr.sh]
+  panic-checks-made-programs-three-times-slower:
+    cause: 'Unwinding added a test and a way out after each call that may panic. Its design gave no number for what that may cost, and it was built without comparing an optimized program with and without it. Functions with such code were no longer inlined, so programs ran about three times as slow, which was found only in a large program.'
+    prevention: 'A change that adds code to each call gets a limit in numbers and a small program measured with and without it, in the same change.'
+    guards: [rattle/tests/unproved/unwinding_size.sh refuses a program more than 1.3 times as large as without unwinding]
   plan-in-three-places-and-rows-on-closed-issues:
     cause: 'The order of work was written in three places that no check compared: PLAN.yaml, the now-next-8-weeks table of ROADMAP.yaml and the Start here issue. On 22 Dec 2026 they disagreed, and two of them named closed issues. In the same way thirteen open checklist rows pointed at closed issues: the work landed or was dropped, the issue was closed, and the row still said No, so the support tables undercounted and nobody could tell what was left. On 24 Dec 2026 seven more rows lost their issue: the closing words stood in the messages of four commits, and only the pull request''s description was read.'
     prevention: 'One place for each thing: issues say what to build, checklist rows say whether it is done, PLAN.yaml alone orders it. A pull request that closes an issue settles what points at it in the same pull request.'
@@ -941,6 +961,10 @@ lessons:
     cause: The required repo checks download a tool and fetch the original repository with one try each, so one failed download turns every open pull request red
     prevention: A download in a required job is tried again, with a wait between the tries
     guards: [test_ci_queue.py]
+  rfc-and-code-disagreed-on-destructors:
+    cause: 'The design of unwinding said that a panic in a destructor ends the program only if another panic runs the destructor, as in Rust. The compiler ended it for every panic that leaves a destructor. Nothing compared the two, and the test accepted any message and any signal, so the difference was found only by reading the code.'
+    prevention: 'What a design says about behaviour that differs from Rust is written down as a difference, with a test that names the exact status and message, in the same change as the code.'
+    guards: [rattle/tests/unproved/unwinding_std.sh wants status 132 and the type's name after a panic that leaves a destructor]
   run-status-queued-read-as-not-started:
     cause: A workflow run reads queued again each time its next job waits for a runner, so a rule that cancels queued runs of main would have cancelled runs that were half done, and the merge bot needs finished runs of main
     prevention: Decide whether a run started from its jobs, never from the run's status, and when the jobs cannot be read count the run as started
