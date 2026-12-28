@@ -620,7 +620,7 @@ alone, and this is package data beside it. Each entry names the `package`, the e
   entry of the lock's `packages` — the transitive dependencies too, which is the point: a
   vulnerability one package deep still reaches the program. A version the advisory does not
   name is not a match, even when it is the `fixed` one.
-- **What it is not.** `audit`, planned in [rfcs/0000-package-index.md](../../rfcs/0000-package-index.md),
+- **What it is not.** `audit`, planned in [rfcs/0554-package-index.md](../../rfcs/0554-package-index.md),
   compares the lock with the index (yanks and hashes); this command never asks the index.
 
 ## Vendor
