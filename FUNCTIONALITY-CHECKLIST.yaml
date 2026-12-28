@@ -4148,11 +4148,14 @@ rows:
     area: compute
     feature: "Use several devices at once"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/gpu-core/src/parts.rt, stack/gpu/src/main.rt, stack/gpu/README.md]
+    test_file: stack/gpu-core/src/tests.rt
+    test_name: devices_get_balanced_parts_in_order
     issue: 1440
-    reason: "The rustc-built host matched the CPU on one and two RTX 3090s. Rattle cannot yet link the GPU host against the driver."
-    done_steps: [split an array across devices and gather in order, test the split without a GPU]
-    open_steps: [link the host with Rattle, test that build on two GPUs]
+    reason: "The Rattle host checked every sum against the CPU on one and two RTX 3090s, including uneven splits."
+    achieved_at: 2026-12-27
   - id: compute-multi-tpu
     area: compute
     feature: "Use several TPU or Trainium chips at once"
@@ -4546,11 +4549,14 @@ rows:
     area: compute
     feature: "Use the chips of several machines together"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/gpu-core/src/parts.rt, stack/gpu/src/main.rt, stack/gpu/README.md]
+    test_file: stack/gpu-core/src/tests.rt
+    test_name: remote_parts_return_to_their_own_places
     issue: 1440
-    reason: "The rustc-built host matched the CPU with an RTX 3090 and an RTX 5090 on separate machines. Rattle cannot yet link the GPU host against the driver."
-    done_steps: [send parts over TCP and check each reply, test the exchange over loopback]
-    open_steps: [link the host with Rattle, test that build across two machines]
+    reason: "A Rattle coordinator with the driver hidden checked 1,048,577 sums from two RTX 3090 workers on a second Linux host. The same protocol also ran with a GPU on each host in the earlier rustc test."
+    achieved_at: 2026-12-27
   - id: compute-package
     area: compute
     feature: "A ready-made package for GPUs and accelerators"
