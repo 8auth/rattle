@@ -49,7 +49,9 @@
 //! - A copy left unfinished is aborted with `CopyFail` when its guard is
 //!   dropped, the way a dropped transaction rolls back.
 //!
-//! Not done: binary format, `COPY BOTH`, parameters in COPY statements.
+//! Not done: binary format, `COPY BOTH`, server-side parameters in COPY
+//! statements (the server has none). Use [`quote_literal`] to embed values in
+//! the SQL safely.
 //!
 //! Like the rest of the crate: Rattle's Rust dialect, plain `std`.
 
@@ -181,6 +183,103 @@ pub fn copy_fail(text: &str) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();
     message(&mut out, b'f', |b| cstr(b, text))?;
     Ok(out)
+}
+
+/// A value that can be written as a SQL literal inside a `COPY` statement.
+///
+/// The server does not accept bind parameters for `COPY`, so a value that
+/// belongs in the SQL must be quoted by the client. This does that quoting
+/// for a few types: `None` becomes `NULL`, text becomes an `E'...'` string
+/// literal with every `'` and `\` doubled (safe regardless of
+/// `standard_conforming_strings`), and numbers and booleans become their
+/// plain SQL form. A NUL byte is refused, because PostgreSQL SQL cannot
+/// contain one.
+pub trait ToLiteral {
+    /// The SQL literal, or an error when the value cannot be written as one.
+    fn to_literal(&self) -> Result<String, Error>;
+}
+
+/// Quotes `value` as a SQL literal for a `COPY` statement.
+pub fn quote_literal(value: &dyn ToLiteral) -> Result<String, Error> {
+    value.to_literal()
+}
+
+fn quote_text(text: &str) -> Result<String, Error> {
+    if text.as_bytes().contains(&0) {
+        return Err(Error::BadRequest("the value has a NUL byte"));
+    }
+    let mut out = String::with_capacity(text.len() + 3);
+    out.push('E');
+    out.push('\'');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("''"),
+            _ => out.push(c),
+        }
+    }
+    out.push('\'');
+    Ok(out)
+}
+
+impl ToLiteral for str {
+    fn to_literal(&self) -> Result<String, Error> {
+        quote_text(self)
+    }
+}
+
+impl ToLiteral for String {
+    fn to_literal(&self) -> Result<String, Error> {
+        quote_text(self)
+    }
+}
+
+impl ToLiteral for bool {
+    fn to_literal(&self) -> Result<String, Error> {
+        Ok(if *self { "TRUE" } else { "FALSE" }.to_string())
+    }
+}
+
+macro_rules! literal_integers {
+    ($($t:ty)*) => {$(
+        impl ToLiteral for $t {
+            fn to_literal(&self) -> Result<String, Error> {
+                Ok(self.to_string())
+            }
+        }
+    )*};
+}
+literal_integers!(i8 i16 i32 i64 u8 u16 u32 u64);
+
+// A reference to a sized value, and the two unsized ones a caller passes:
+// `&str` and `&dyn ToLiteral`. They are written out, since the Rattle
+// compiler cannot use a `?Sized` type parameter here with `T = str`, so
+// `&"x"` would not be a literal.
+impl<T: ToLiteral> ToLiteral for &T {
+    fn to_literal(&self) -> Result<String, Error> {
+        (**self).to_literal()
+    }
+}
+
+impl ToLiteral for &str {
+    fn to_literal(&self) -> Result<String, Error> {
+        quote_text(self)
+    }
+}
+
+impl ToLiteral for &dyn ToLiteral {
+    fn to_literal(&self) -> Result<String, Error> {
+        (**self).to_literal()
+    }
+}
+
+impl<T: ToLiteral> ToLiteral for Option<T> {
+    fn to_literal(&self) -> Result<String, Error> {
+        match self {
+            None => Ok("NULL".to_string()),
+            Some(value) => value.to_literal(),
+        }
+    }
 }
 
 /// The format codes of a `CopyInResponse` or `CopyOutResponse` body: an
