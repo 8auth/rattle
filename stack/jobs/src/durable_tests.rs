@@ -684,6 +684,10 @@ fn compaction_refuses_hard_linked_read_only_scratch() {
     let other = dir.join("other.txt");
     std::fs::write(&other, b"do-not-overwrite").unwrap();
     std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o400)).unwrap();
+    // Under root or CAP_DAC_OVERRIDE, 0400 is still writable, bypassing the recovery-only guard.
+    if std::fs::OpenOptions::new().write(true).open(&other).is_ok() {
+        return;
+    }
     let mut name = path.as_os_str().to_os_string();
     name.push(".compact");
     let tmp = PathBuf::from(name);
@@ -719,4 +723,34 @@ fn compaction_allows_mismatched_group_other_bits_matching_journal() {
     std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o604)).unwrap();
     q.compact().unwrap();
     assert_eq!(q.pending(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn compaction_refuses_recovery_of_broader_read_only_scratch() {
+    use crate::durable::recovery_mode_allowed;
+    use std::os::unix::fs::PermissionsExt;
+    assert!(recovery_mode_allowed(0o400, 0o600));
+    assert!(!recovery_mode_allowed(0o404, 0o600));
+    assert!(!recovery_mode_allowed(0o440, 0o600));
+    assert!(!recovery_mode_allowed(0o404, 0o660));
+    assert!(recovery_mode_allowed(0o404, 0o644));
+    assert!(recovery_mode_allowed(0o440, 0o640));
+    let dir = tempdir("compact-broader-ro");
+    let path = dir.join("queue.log");
+    let mut q = Durable::open(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    q.enqueue("a", b"secret", 1).unwrap();
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".compact");
+    let tmp = PathBuf::from(name);
+    std::fs::write(&tmp, b"stale").unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o404)).unwrap();
+    // Skip the permission-dependent chmod assertion under root / CAP_DAC_OVERRIDE.
+    if std::fs::OpenOptions::new().write(true).open(&tmp).is_ok() {
+        return;
+    }
+    assert!(q.compact().is_err());
+    assert_eq!(std::fs::symlink_metadata(&tmp).unwrap().permissions().mode() & 0o777, 0o404);
+    assert_eq!(std::fs::read(&tmp).unwrap(), b"stale");
 }

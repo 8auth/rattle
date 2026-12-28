@@ -485,13 +485,22 @@ fn no_follow_flag() -> i32 {
 /// truncating an unrelated file before refusing it.
 /// If opening a leftover file for write fails with `PermissionDenied` on Unix
 /// (e.g. mode `0400`), a no-follow read-only handle verifies it is a safe
-/// single-link regular file (`nlink() == 1`), adds owner-write (`0o200`) only,
+/// single-link regular file (`nlink() == 1`) with no group or `other` bits
+/// beyond the journal's own mode, adds owner-write (`0o200`) only,
 /// and reopens with matching `(dev, ino)` before truncating.
 ///
 /// Limitation: on Unix filesystems with POSIX access ACLs, group mode bits
 /// reflect the ACL mask rather than the owning group's grant; pure `std`
 /// metadata cannot inspect extended ACL entries, so callers relying on POSIX
 /// ACLs should keep the queue directory restricted to authorized principals.
+/// Returns whether a read-only leftover with `existing_mode` grants no group
+/// or `other` bits beyond the journal's `source_mode`, so adding owner-write
+/// for recovery cannot expose new payloads through an already-open descriptor.
+#[cfg(unix)]
+pub(crate) fn recovery_mode_allowed(existing_mode: u32, source_mode: u32) -> bool {
+    (existing_mode & 0o077 & !source_mode) == 0
+}
+
 /// Returns whether a reused scratch file with `existing_mode` is safe when its
 /// group differs from the journal's group: no group bits may be set, and no
 /// `other` bits beyond those already on the journal (`source_mode`).
@@ -556,6 +565,12 @@ fn open_compact(path: &Path, source: &File) -> std::io::Result<File> {
                         ));
                     }
                     let existing_mode = ro_meta.permissions().mode() & 0o777;
+                    if !recovery_mode_allowed(existing_mode, source_mode) {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "compact file grants access beyond journal",
+                        ));
+                    }
                     if source_mode & 0o070 != 0 && ro_meta.gid() != source_gid && !mismatched_mode_allowed(existing_mode, source_mode) {
                         return Err(std::io::Error::new(
                             std::io::ErrorKind::PermissionDenied,
