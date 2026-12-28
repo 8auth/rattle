@@ -198,11 +198,13 @@ impl<A: App> Session<A> {
                     let dy = if down { 1.0 } else { -1.0 } * WHEEL_ROWS as f64;
                     let mode = WheelMode::Line;
                     let wheel = Wheel { dx: 0.0, dy, dz: 0.0, mode, x: x as f64, y: y as f64, modifiers };
-                    if self.fire(&path, Event::Wheel(wheel))?.prevented {
+                    let fired = self.fire(&path, Event::Wheel(wheel))?;
+                    if fired.prevented {
                         return Ok(());
                     }
+                    let target = fired.path.unwrap_or(path);
                     // Scroll the part under the pointer when it can scroll.
-                    if let Some(container) = self.scroll_container(&path) {
+                    if let Some(container) = self.scrollable_container(&target, down) {
                         let offset = self.scrolls.get(&container).copied().unwrap_or(0);
                         let next = if down { offset.saturating_add(WHEEL_ROWS) } else { offset.saturating_sub(WHEEL_ROWS) };
                         self.scrolls.insert(container, next);
@@ -276,8 +278,8 @@ impl<A: App> Session<A> {
         self.reveal = false;
     }
 
-    /// The nearest ancestor (or the element itself) that is a scrolling part.
-    fn scroll_container(&self, path: &[usize]) -> Option<Path> {
+    /// Whether `path` is inside a part that can scroll.
+    fn scrolling_part(&self, path: &[usize]) -> bool {
         for end in (0..=path.len()).rev() {
             let at = &path[..end];
             if let Some(node) = self.node(at) {
@@ -285,7 +287,30 @@ impl<A: App> Session<A> {
                 if shape.height.is_some()
                     && matches!(shape.overflow, crate::style::Overflow::Auto | crate::style::Overflow::Scroll)
                 {
-                    return Some(at.to_vec());
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// The nearest ancestor (or the element itself) that can scroll in the
+    /// requested direction.
+    fn scrollable_container(&self, path: &[usize], down: bool) -> Option<Path> {
+        for end in (0..=path.len()).rev() {
+            let at = &path[..end];
+            if let Some(node) = self.node(at) {
+                let shape = crate::style::Box::of(node);
+                if shape.height.is_some()
+                    && matches!(shape.overflow, crate::style::Overflow::Auto | crate::style::Overflow::Scroll)
+                {
+                    let (content, view) = self.page.as_ref()?.scroll_parts.get(at).copied().unwrap_or((0, 1));
+                    let offset = self.scrolls.get(at).copied().unwrap_or(0);
+                    let max = content.saturating_sub(view);
+                    let can = if down { offset < max } else { offset > 0 };
+                    if can {
+                        return Some(at.to_vec());
+                    }
                 }
             }
         }
@@ -319,6 +344,16 @@ impl<A: App> Session<A> {
         for path in [&mut self.focus, &mut self.coming, &mut self.pressed] {
             *path = path.take().and_then(|path| follow(&path, patches));
         }
+        // Follow scrolling parts through patches, dropping removed ones.
+        let mut next_scrolls = std::collections::BTreeMap::new();
+        for (path, offset) in std::mem::take(&mut self.scrolls) {
+            if let Some(new_path) = follow(&path, patches)
+                && self.node(&new_path).is_some()
+            {
+                next_scrolls.insert(new_path, offset);
+            }
+        }
+        self.scrolls = next_scrolls;
         for (path, draft) in std::mem::take(&mut self.drafts) {
             if let Some(path) = follow(&path, patches)
                 && self.node(&path).is_some_and(|node| !draft.stale(node))
@@ -386,7 +421,11 @@ impl<A: App> Session<A> {
             // What takes no cell, as in a closed dialog, can't be seen to have focus.
             order.retain(|path| {
                 let after = drawn.partition_point(|other| *other < path);
-                drawn.get(after).is_some_and(|other| other.starts_with(path))
+                if drawn.get(after).is_some_and(|other| other.starts_with(path)) {
+                    return true;
+                }
+                // A control scrolled out of a scrolling part is still reachable.
+                self.scrolling_part(path)
             });
             let next = next_focus(&order, self.focus.as_ref(), modifiers.shift);
             return self.set_focus(next);
@@ -398,26 +437,24 @@ impl<A: App> Session<A> {
             return Ok(());
         }
         let screen = self.lines.saturating_sub(1).max(1);
-        // Scroll the part that has the focus when it can scroll; otherwise the page.
-        let container = self.focus.as_deref().and_then(|path| self.scroll_container(path));
-        if let Some(container) = container {
-            let rows = match key {
-                "ArrowUp" => Some((1usize, false)),
-                "ArrowDown" => Some((1, true)),
-                "PageUp" => Some((screen, false)),
-                "PageDown" | " " => Some((screen, true)),
-                "Home" => Some((usize::MAX, false)),
-                "End" => Some((usize::MAX, true)),
-                _ => None,
-            };
-            if let Some((rows, down)) = rows {
-                let offset = self.scrolls.get(&container).copied().unwrap_or(0);
-                let next = if down { offset.saturating_add(rows) } else { offset.saturating_sub(rows) };
-                self.scrolls.insert(container, next);
-                self.page = None;
-                self.reveal = false;
-                return Ok(());
-            }
+        let rows = match key {
+            "ArrowUp" => Some((1usize, false)),
+            "ArrowDown" => Some((1, true)),
+            "PageUp" => Some((screen, false)),
+            "PageDown" | " " => Some((screen, true)),
+            "Home" => Some((usize::MAX, false)),
+            "End" => Some((usize::MAX, true)),
+            _ => None,
+        };
+        if let Some((rows, down)) = rows
+            && let Some(container) = self.focus.as_deref().and_then(|path| self.scrollable_container(path, down))
+        {
+            let offset = self.scrolls.get(&container).copied().unwrap_or(0);
+            let next = if down { offset.saturating_add(rows) } else { offset.saturating_sub(rows) };
+            self.scrolls.insert(container, next);
+            self.page = None;
+            self.reveal = false;
+            return Ok(());
         }
         match key {
             "ArrowUp" => self.scroll_by(1, false),
