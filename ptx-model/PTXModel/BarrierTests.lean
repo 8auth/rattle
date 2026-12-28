@@ -222,6 +222,95 @@ private def atomicOn (device : Nat) (scope : AtomScope) : CtaAccessEvent :=
   | .error (.inCta 0 (.divergentBarrier 0)) => true
   | _ => false
 
+-- 10. The other 32-bit atomics. One thread, one cell: what it leaves there and what it gets back.
+private def atomOnce (instr : CtaInstr) (cell src : UInt32) (new : UInt32 := 0) : Option (AtomMem × Option UInt32) :=
+  let ts : CtaThreadState :=
+    { threadIdx := 0, regs := [(.gAddr, .u32 4), (.tmp0, .u32 src), (.tmp1, .u32 new)], pc := 0,
+      halted := false, waitingBarrier := none }
+  -- The cells around it must stay as they are.
+  match stepCta [instr] 0 ts [] [] [7, cell, 9] with
+  | some (ts', _, _, amem, some ev) =>
+      if ev.kind == .atomicReadWrite .gpu && ev.address == 4 && ts'.pc == 1 then
+        some (amem, getCtaU32 ts'.regs .old)
+      else none
+  | _ => none
+private def atomOp (op : AtomOp) (cell src : UInt32) : Option (AtomMem × Option UInt32) :=
+  atomOnce (.atomU32 op .gpu .global .old .gAddr .tmp0) cell src
+private def leaves (cell value : UInt32) : Option (AtomMem × Option UInt32) :=
+  some ([7, value, 9], some cell)
+
+#guard atomOp .add 0xFFFFFFFF 2 == leaves 0xFFFFFFFF 1
+#guard atomOp .exch 5 6 == leaves 5 6
+#guard atomOp .and 0xC 0xA == leaves 0xC 0x8
+#guard atomOp .or 0xC 0xA == leaves 0xC 0xE
+#guard atomOp .xor 0xC 0xA == leaves 0xC 0x6
+-- 0xFFFFFFFF is the largest `u32` and, as `s32`, −1. 0x80000000 is the smallest `s32`.
+#guard atomOp .minU 0xFFFFFFFF 1 == leaves 0xFFFFFFFF 1
+#guard atomOp .minU 1 0xFFFFFFFF == leaves 1 1
+#guard atomOp .maxU 0xFFFFFFFF 1 == leaves 0xFFFFFFFF 0xFFFFFFFF
+#guard atomOp .maxU 1 0xFFFFFFFF == leaves 1 0xFFFFFFFF
+#guard atomOp .minS 0xFFFFFFFF 1 == leaves 0xFFFFFFFF 0xFFFFFFFF
+#guard atomOp .minS 1 0x80000000 == leaves 1 0x80000000
+#guard atomOp .maxS 0xFFFFFFFF 1 == leaves 0xFFFFFFFF 1
+#guard atomOp .maxS 0x7FFFFFFF 0x80000000 == leaves 0x7FFFFFFF 0x7FFFFFFF
+-- Compare-and-exchange: the new value goes in only when the cell held the expected one.
+private def casOnce (cell expected new : UInt32) : Option (AtomMem × Option UInt32) :=
+  atomOnce (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) cell expected new
+#guard casOnce 5 5 6 == leaves 5 6
+#guard casOnce 5 4 6 == leaves 5 5
+-- An address that is not aligned, and one past the last cell.
+#guard atomOnce (.atomU32 .exch .gpu .global .old .tmp0 .tmp0) 0 2 == none
+#guard atomOnce (.atomCasU32 .gpu .global .old .tmp0 .tmp0 .tmp0) 0 12 == none
+
+-- Every thread of two CTAs applies one operation with its own number to the same cell.
+private def eachThread (op : AtomOp) (scope : AtomScope) (init : UInt32) : Option (AtomMem × Bool) :=
+  match runCtas
+      [ .mulU32Imm .tmp0 .ctaid 4, .addU32 .tmp0 .tmp0 .tid, .movU32 .gAddr 0
+      , .atomU32 op scope .global .old .gAddr .tmp0, .ret ] 2 4 [] [] [init] with
+  | .ok res => some (res.atomMem, checkPhaseRaceFree res.trace)
+  | .error _ => none
+#guard eachThread .maxU .gpu 3 == some ([7], true)
+#guard eachThread .minU .gpu 3 == some ([0], true)
+#guard eachThread .xor .gpu 1 == some ([1], true)
+#guard eachThread .or .gpu 0 == some ([7], true)
+#guard eachThread .maxU .cta 3 == some ([7], false)
+
+-- Count with compare-and-exchange: a thread tries again with the value that it found, as
+-- `exchanges_u32` in `rattle/tests/ptx/kernels/lib.rt` does. Each first guesses 0, so all but one
+-- thread go round twice.
+private def casCountCode (scope : AtomScope) : List CtaInstr :=
+  [ .movU32 .gAddr 0                  -- 0
+  , .movU32 .tmp0 0                   -- 1: seen = 0
+  , .movU32 .count 1                  -- 2
+  , .addU32 .tmp1 .tmp0 .count        -- 3: again: seen + 1
+  , .atomCasU32 scope .global .old .gAddr .tmp0 .tmp1 -- 4
+  , .setpLtU32 .p .tmp0 .old          -- 5: found more than was seen: try with that
+  , .mulU32Imm .tmp0 .old 1           -- 6: seen = found
+  , .braIf .p 3                       -- 7
+  , .ret ]                            -- 8
+#guard countedRaceFree (casCountCode .gpu) 4 == some ([8], true)
+#guard countedRaceFree (casCountCode .cta) 4 == some ([8], false)
+#guard match runCtas (casCountCode .gpu) 4 2 [] [] [0] with
+  | .ok res => res.trace.length == 15
+  | .error _ => false
+
+-- A compare-and-exchange that finds another value is still an atomic operation, so a plain read of
+-- the cell by another thread races with it.
+#guard match runCtaPhased
+    [ .movU32 .gAddr 0, .movU32 .count 1, .setpGeU32 .p .tid .count, .braIf .p 6
+    , .ldGlobalF32 .tmp1 .gAddr, .ret
+    , .atomCasU32 .gpu .global .old .gAddr .count .count, .ret ] 2 [0.0] [] [0] with
+  | .ok res => res.atomMem == [0] && !checkPhaseRaceFree res.trace
+  | .error _ => false
+
+-- Each CTA would need counters of its own for these.
+#guard match runCtas [.atomU32 .exch .cta .shared .old .gAddr .tid, .ret] 2 2 [] [] [0] with
+  | .error .sharedAtomic => true
+  | _ => false
+#guard match runCtas [.atomCasU32 .cta .shared .old .gAddr .tid .tid, .ret] 2 2 [] [] [0] with
+  | .error .sharedAtomic => true
+  | _ => false
+
 -- Count the lanes that take the true branch. The last lanes exit before
 -- voting, and the vote overwrites its own input predicate.
 private def voteCount (mode : VoteMode) (threads live yes : UInt32) : Option UInt32 :=
