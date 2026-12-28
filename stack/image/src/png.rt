@@ -2,10 +2,11 @@
 //! bit depth and interlacing, and writing the smallest layout that keeps
 //! every pixel.
 //!
-//! Reading checks each chunk's CRC-32 and the zlib stream's Adler-32, and
+//! Reading checks each chunk's CRC-32 and the zlib stream's Adler-32. `decode`
 //! gives 8-bit RGBA: 16-bit samples are rounded to the nearest 8-bit value,
-//! samples of 1, 2 and 4 bits are scaled to the full range, and `tRNS`
-//! gives alpha. An `iCCP` profile is kept with the picture.
+//! samples of 1, 2 and 4 bits are scaled to the full range, and `tRNS` gives
+//! alpha. `decode_native` keeps 16-bit samples when the file has them. An
+//! `iCCP` profile is kept with the picture.
 //!
 //! Not read, and `Unsupported`, so that a caller leaves the file as it is
 //! rather than change how it looks: an animated PNG (`acTL`), whose frames
@@ -215,8 +216,15 @@ fn profile(data: &[u8]) -> Result<Vec<u8>, Error> {
     })
 }
 
-/// The picture in `bytes`, a PNG file.
-pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
+struct Decoded {
+    head: Header,
+    colour: Colour,
+    palette: Option<Vec<u8>>,
+    transparency: Option<Vec<u8>>,
+    raw: Vec<u8>,
+}
+
+fn parse(bytes: &[u8]) -> Result<Decoded, Error> {
     if !bytes.starts_with(SIGNATURE) {
         return Err(Error::Invalid("no PNG signature"));
     }
@@ -321,26 +329,70 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     if raw.len() != expected {
         return Err(Error::Invalid("less pixel data than the picture holds"));
     }
+    Ok(Decoded {
+        head,
+        colour,
+        palette: palette.map(|p| p.to_vec()),
+        transparency: transparency.map(|t| t.to_vec()),
+        raw,
+    })
+}
+
+/// The picture in `bytes`, a PNG file, as 8-bit RGBA. 16-bit samples are
+/// rounded to the nearest 8-bit value.
+pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
+    let decoded = parse(bytes)?;
+    let head = decoded.head;
     let mut pixels = vec![0u8; head.width * head.height * 4];
     let mut at = 0;
-    for (x0, y0, dx, dy, w, h) in passes {
+    for (x0, y0, dx, dy, w, h) in head.passes() {
         if w == 0 || h == 0 {
             continue;
         }
         let len = head.row_bytes(w);
-        let rows = unfilter(&raw[at..at + h * (len + 1)], len, head.step())?;
+        let rows = unfilter(&decoded.raw[at..at + h * (len + 1)], len, head.step())?;
         at += h * (len + 1);
         for (row_index, row) in rows.chunks_exact(len).enumerate() {
             let y = y0 + row_index * dy;
             for i in 0..w {
                 let x = x0 + i * dx;
                 let out = &mut pixels[(y * head.width + x) * 4..][..4];
-                out.copy_from_slice(&pixel(&head, row, i, palette, transparency)?);
+                out.copy_from_slice(&pixel(&head, row, i, decoded.palette.as_deref(), decoded.transparency.as_deref())?);
             }
         }
     }
     let image = Image::new(head.width as u32, head.height as u32, pixels).ok_or(Error::TooLarge)?;
-    Ok(image.with_icc(colour.icc))
+    Ok(image.with_icc(decoded.colour.icc))
+}
+
+/// The picture in `bytes`, a PNG file, keeping 16-bit samples when the file
+/// has them. An 8-bit file reads as an 8-bit image.
+pub fn decode_native(bytes: &[u8]) -> Result<Image, Error> {
+    let decoded = parse(bytes)?;
+    let head = decoded.head;
+    if head.depth != 16 {
+        return decode(bytes);
+    }
+    let mut pixels = vec![0u8; head.width * head.height * 8];
+    let mut at = 0;
+    for (x0, y0, dx, dy, w, h) in head.passes() {
+        if w == 0 || h == 0 {
+            continue;
+        }
+        let len = head.row_bytes(w);
+        let rows = unfilter(&decoded.raw[at..at + h * (len + 1)], len, head.step())?;
+        at += h * (len + 1);
+        for (row_index, row) in rows.chunks_exact(len).enumerate() {
+            let y = y0 + row_index * dy;
+            for i in 0..w {
+                let x = x0 + i * dx;
+                let out = &mut pixels[(y * head.width + x) * 8..][..8];
+                out.copy_from_slice(&pixel_u16(&head, row, i, decoded.palette.as_deref(), decoded.transparency.as_deref())?);
+            }
+        }
+    }
+    let image = Image::new_u16(head.width as u32, head.height as u32, pixels).ok_or(Error::TooLarge)?;
+    Ok(image.with_icc(decoded.colour.icc))
 }
 
 /// The rows of one pass with their filters undone: `data` is each row's
@@ -404,7 +456,19 @@ fn to_8(value: u16, depth: u8) -> u8 {
     }
 }
 
-/// Pixel `i` of a row as RGBA.
+/// A sample of `depth` bits as a 16-bit value.
+fn to_16(value: u16, depth: u8) -> u16 {
+    match depth {
+        16 => value,
+        8 => value * 257,
+        _ => {
+            let max = (1u32 << depth) - 1;
+            ((value as u32 * 65_535 + max / 2) / max) as u16
+        }
+    }
+}
+
+/// Pixel `i` of a row as 8-bit RGBA.
 fn pixel(head: &Header, row: &[u8], i: usize, palette: Option<&[u8]>, trns: Option<&[u8]>) -> Result<[u8; 4], Error> {
     let d = head.depth;
     let c = head.channels();
@@ -438,6 +502,47 @@ fn pixel(head: &Header, row: &[u8], i: usize, palette: Option<&[u8]>, trns: Opti
     })
 }
 
+/// Pixel `i` of a row as 16-bit RGBA, eight bytes in big-endian order.
+fn pixel_u16(head: &Header, row: &[u8], i: usize, palette: Option<&[u8]>, trns: Option<&[u8]>) -> Result<[u8; 8], Error> {
+    let d = head.depth;
+    let c = head.channels();
+    let s = |k: usize| sample(row, i * c + k, d);
+    let key = |k: usize| trns.map(|t| u16::from_be_bytes([t[k * 2], t[k * 2 + 1]]));
+    let p = match head.colour {
+        GREY => {
+            let v = s(0);
+            let g = to_16(v, d);
+            let a = if key(0) == Some(v) { 0u16 } else { 65_535u16 };
+            [g, g, g, a]
+        }
+        RGB => {
+            let (r, g, b) = (s(0), s(1), s(2));
+            let clear = trns.is_some() && key(0) == Some(r) && key(1) == Some(g) && key(2) == Some(b);
+            [to_16(r, d), to_16(g, d), to_16(b, d), if clear { 0 } else { 65_535 }]
+        }
+        PALETTE => {
+            let index = s(0) as usize;
+            let entry = palette
+                .and_then(|p| p.get(index * 3..index * 3 + 3))
+                .ok_or(Error::Invalid("a palette index past the end of the palette"))?;
+            let alpha = trns.and_then(|t| t.get(index)).copied().unwrap_or(255);
+            [entry[0] as u16 * 257, entry[1] as u16 * 257, entry[2] as u16 * 257, alpha as u16 * 257]
+        }
+        GREY_ALPHA => {
+            let g = to_16(s(0), d);
+            [g, g, g, to_16(s(1), d)]
+        }
+        _ => [to_16(s(0), d), to_16(s(1), d), to_16(s(2), d), to_16(s(3), d)],
+    };
+    let mut out = [0u8; 8];
+    for (n, v) in p.iter().enumerate() {
+        let bytes = v.to_be_bytes();
+        out[n * 2] = bytes[0];
+        out[n * 2 + 1] = bytes[1];
+    }
+    Ok(out)
+}
+
 /// One chunk: its length, type, data and CRC-32.
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -465,6 +570,23 @@ fn direct(image: &Image, grey: bool, opaque: bool) -> Layout {
         (false, true) => RGB,
         (false, false) => RGBA,
     };
+    if image.depth() == 16 {
+        let rows = image
+            .pixels()
+            .chunks_exact(image.width() as usize * 8)
+            .map(|row| {
+                row.chunks_exact(8)
+                    .flat_map(|p| match colour {
+                        GREY => p[0..2].to_vec(),
+                        GREY_ALPHA => [p[0], p[1], p[6], p[7]].to_vec(),
+                        RGB => p[0..6].to_vec(),
+                        _ => p.to_vec(),
+                    })
+                    .collect()
+            })
+            .collect();
+        return Layout { colour, depth: 16, rows, palette: Vec::new(), transparency: Vec::new() };
+    }
     let rows = image
         .pixels()
         .chunks_exact(image.width() as usize * 4)
@@ -600,8 +722,16 @@ fn write(image: &Image, layout: &Layout) -> Vec<u8> {
 
 /// The bytes of a PNG file that reads back as exactly `image`: the smaller
 /// of its direct layout and, when it has at most 256 different pixels, its
-/// palette layout.
+/// palette layout. A 16-bit image is written as 16-bit.
 pub fn encode(image: &Image) -> Vec<u8> {
+    if image.depth() == 16 {
+        let grey = image
+            .pixels()
+            .chunks_exact(8)
+            .all(|p| p[0] == p[2] && p[1] == p[3] && p[2] == p[4] && p[3] == p[5]);
+        let opaque = image.is_opaque();
+        return write(image, &direct(image, grey, opaque));
+    }
     let pixels = image.pixels().chunks_exact(4);
     let grey = pixels.clone().all(|p| p[0] == p[1] && p[1] == p[2]);
     let opaque = image.is_opaque();

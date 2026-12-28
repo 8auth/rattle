@@ -14,8 +14,8 @@ let bytes = match format {
 
 | Module | Function | Notes |
 |---|---|---|
-| (root) | `Image`, `decode(bytes)`, `Format::of(bytes)` | 8-bit RGBA, colour not multiplied by alpha, with the file's ICC profile; at most `MAX_PIXELS` (8192 × 8192) |
-| `png` | `decode(bytes)`, `encode(&Image)` | Every colour type, bit depth and interlacing; writes the smallest of grey, colour and a palette of 1 to 8 bits |
+| (root) | `Image`, `decode(bytes)`, `Format::of(bytes)` | 8-bit or 16-bit RGBA, colour not multiplied by alpha, with the file's ICC profile; at most `MAX_PIXELS` (8192 × 8192) |
+| `png` | `decode(bytes)`, `decode_native(bytes)`, `encode(&Image)` | Every colour type, bit depth and interlacing; writes the smallest of grey, colour and a palette of 1 to 8 bits, or 16-bit when the image is 16-bit |
 | `jpeg` | `decode(bytes)`, `encode(&Image, quality)` | Baseline, extended and progressive with Huffman codes; writes baseline 4:2:0 with tables made for each picture |
 | `resize` | `resize(&Image, width, height)`, `height_for(&Image, width)` | Lanczos with three lobes, in linear light, colour weighted by alpha |
 | `icc` | `to_srgb(&Image)` | The colours of a picture with an ICC profile, such as Display P3, in sRGB; the picture has no profile afterwards |
@@ -55,7 +55,7 @@ let picture = match image::icc::to_srgb(&picture) {
 - **AVIF and WebP**: the next step of #323. An AV1 encoder is its own large piece of work.
 - **Animated GIFs**: only the first frame is read; the other frames of an animated PNG are not.
 - **Colour conversion** to anything but sRGB, and from profiles with tables or of grey.
-- **16-bit output**: 16-bit PNGs are read as 8 bits.
+- **16-bit colour management**: 16-bit PNGs keep their samples, but `icc::to_srgb` and `resize` work on 8-bit images.
 - **The smallest PNG**: `png::encode` compares its direct layout with a palette layout when one is available (for images with at most 256 distinct RGBA pixels), compressing each with `compress::zlib`. That encoder chooses the shortest stored, fixed-code or dynamic-code DEFLATE form, but the result is not guaranteed to be smaller than another encoder's PNG.
 
 ## Tests

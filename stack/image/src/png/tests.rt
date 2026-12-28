@@ -1,4 +1,4 @@
-use super::{SIGNATURE, chunk, decode, encode};
+use super::{SIGNATURE, chunk, decode, decode_native, encode};
 use crate::{Error, Image};
 
 /// A file and the pixels it holds, as 8-bit RGBA.
@@ -290,6 +290,33 @@ fn a_file_too_large_is_refused_before_its_pixels_are_kept() {
     let bomb = compress::zlib(&vec![0u8; 10_000_000]);
     let chunks = [(b"IHDR", ihdr(10, 10, 8, 0)), (b"IDAT", bomb), (b"IEND", Vec::new())];
     assert!(matches!(decode(&file(&chunks)), Err(Error::Invalid(_))));
+}
+
+
+#[test]
+fn a_16_bit_picture_comes_back_the_same_after_writing_and_reading() {
+    // A 16-bit RGBA picture with values that do not round to 8-bit steps.
+    let pixels: Vec<u8> = (0u32..(7 * 5))
+        .flat_map(|i| {
+            let r = ((i * 97 + 1) & 0xffff) as u16;
+            let g = ((i * 193 + 2) & 0xffff) as u16;
+            let b = ((i * 389 + 3) & 0xffff) as u16;
+            let a = if i % 7 == 0 { 0u16 } else { 65535u16 - (i as u16) * 13 };
+            [r.to_be_bytes()[0], r.to_be_bytes()[1], g.to_be_bytes()[0], g.to_be_bytes()[1], b.to_be_bytes()[0], b.to_be_bytes()[1], a.to_be_bytes()[0], a.to_be_bytes()[1]]
+        })
+        .collect();
+    let image = Image::new_u16(7, 5, pixels).unwrap();
+    let written = encode(&image);
+    let read = decode_native(&written).unwrap();
+    assert_eq!(read.depth(), 16);
+    assert_eq!(read, image);
+    assert_eq!(encode(&image), written);
+
+    // The default decode reads it as 8-bit.
+    let as_8 = decode(&written).unwrap();
+    assert_eq!(as_8.depth(), 8);
+    assert_eq!(as_8.width(), 7);
+    assert_eq!(as_8.height(), 5);
 }
 
 // BEGIN GENERATED FIXTURES
