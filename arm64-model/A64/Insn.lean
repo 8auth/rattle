@@ -258,6 +258,10 @@ inductive Instr
   | frinta (double : Bool) (rd rn : Fin 32)
   /-- `FCMP Fn, Fm`: sets NZCV. -/
   | fcmp (double : Bool) (rn rm : Fin 32)
+  /-- `FCMPE Fn, Fm`: as `FCMP`, but signals for a NaN. -/
+  | fcmpe (double : Bool) (rn rm : Fin 32)
+  /-- `FCSEL Fd, Fn, Fm, cond`: `Fn` when `cond` holds, otherwise `Fm`. -/
+  | fcsel (double : Bool) (rd rn rm : Fin 32) (cond : Fin 16)
   /-- `FCVT Dd, Sn`, or without `double` `FCVT Sd, Dn`: to the other precision. -/
   | fcvt (double : Bool) (rd rn : Fin 32)
   /-- `FMOV Dd, Xn` and `FMOV Sd, Wn`: the bits as they are. -/

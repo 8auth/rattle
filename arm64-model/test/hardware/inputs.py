@@ -318,6 +318,17 @@ def float_compare(base):
     return make
 
 
+def float_select(base):
+    def make(c):
+        double = c.r.randrange(2)
+        rd = c.target_register()
+        rn = c.float(double)
+        rm = c.float(double, near=rn)
+        cond = c.r.randrange(16)
+        return base | double << 22 | rm << 16 | cond << 12 | rn << 5 | rd
+    return make
+
+
 def float_convert(c):
     double = c.r.randrange(2)  # what it reads
     rn = c.float(double)
@@ -475,6 +486,8 @@ FORMS = {
     "frintz": float_two(0x1E25C000),
     "frinta": float_two(0x1E264000),
     "fcmp": float_compare(0x1E202000),
+    "fcmpe": float_compare(0x1E202010),
+    "fcsel": float_select(0x1E200C00),
     "fcvt": float_convert,
     "fmovTo": bits_to_float(0x1E270000),
     "fmovFrom": bits_from_float(0x1E260000),

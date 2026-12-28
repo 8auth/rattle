@@ -101,4 +101,11 @@ theorem cbnzDecodes : decode 0xB5000000 = some (.cbnz 0 0) := by decide
 theorem cbzBackAnchor : encode (.cbz 5 0x7FFFF) = 0xB4FFFFE5 := by decide -- cbz x5, .-4
 theorem cbzBackDecodes : decode 0xB4FFFFE5 = some (.cbz 5 0x7FFFF) := by decide
 
+-- fcmpe d1, d2
+theorem fcmpeAnchor : encode (.fcmpe true 1 2) = 0x1E622030 := by decide
+theorem fcmpeDecodes : decode 0x1E622030 = some (.fcmpe true 1 2) := by decide
+-- fcsel d1, d2, d3, eq
+theorem fcselAnchor : encode (.fcsel true 1 2 3 0) = 0x1E630C41 := by decide
+theorem fcselDecodes : decode 0x1E630C41 = some (.fcsel true 1 2 3 0) := by decide
+
 end A64Test

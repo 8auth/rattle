@@ -43,8 +43,9 @@ has no dependencies beyond Lean core. Tracking issue:
 
 - In double and single precision: `FADD`, `FSUB`, `FMUL`, `FDIV`, `FMADD`,
   `FMSUB`, `FNMADD`, `FMAX`/`FMIN`, `FMAXNM`/`FMINNM`, `FABS`, `FNEG`, `FSQRT`,
-  `FRINTN`/`FRINTP`/`FRINTM`/`FRINTZ`/`FRINTA`, `FCMP` of two registers,
-  `FCVT` between the two, `FMOV` to and from a general register, and
+  `FRINTN`/`FRINTP`/`FRINTM`/`FRINTZ`/`FRINTA`, `FCMP` and `FCMPE` of two
+  registers, `FCSEL` of three registers and a condition, `FCVT` between the
+  two, `FMOV` to and from a general register, and
   `FCVTZS`/`FCVTZU`/`SCVTF`/`UCVTF` with W and X registers
 - `CNT Vd.8B`, `ADDV Bd, Vn.8B` and `UMOV Wd, Vn.B[0]`, which together count
   the bits of a register
@@ -84,7 +85,7 @@ other loads and stores (`LDNP`/`STNP`, sign-extending loads, register
 offsets, pre- and post-index `LDR`/`STR`), exclusive loads and stores and
 `CLREX` (the state has no monitor), other orderings of the atomic forms, the
 rest of the system instructions, floating point in half precision and on
-vectors, `FCSEL`, `FCMPE` and the other floating-point and
+vectors, the other floating-point and
 SIMD forms not listed above, and faults, including
 the SP alignment fault and that of an atomic form at an unaligned address.
 

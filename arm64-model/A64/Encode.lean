@@ -175,6 +175,10 @@ def encode (i : Instr) : BitVec 32 :=
   | .frintz double rd rn => floatForm 0x1E25C000 false double rd rn 0
   | .frinta double rd rn => floatForm 0x1E264000 false double rd rn 0
   | .fcmp double rn rm => floatForm 0x1E202000 false double 0 rn rm
+  | .fcmpe double rn rm => floatForm 0x1E202010 false double 0 rn rm
+  | .fcsel double rd rn rm cond =>
+    BitVec.ofNat 32 (0x1E200C00 ||| (double.toNat <<< 22) ||| (rm.val <<< 16) ||| (cond.val <<< 12)
+      ||| (rn.val <<< 5) ||| rd.val)
   | .fcvt true rd rn => regForm 0x1E22C000 rd rn 0 0
   | .fcvt false rd rn => regForm 0x1E624000 rd rn 0 0
   | .fmovTo double rd rn => floatForm 0x1E270000 double double rd rn 0
