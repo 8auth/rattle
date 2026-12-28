@@ -125,8 +125,8 @@ pub from Rattle.resolve.crate.invariants.Headers.TypeDefinition {𝓁} use
     headers-type_definition-add_default_only, headers-type_definition-assume_for_layout,
     headers-type_definition-has_a_ghost, headers-type_definition-has_ghost_fields,
     headers-type_definition-impl-Variants-a-push, headers-type_definition-impl-Variants-a-push_all,
-    headers-type_definition-keys_of, headers-type_definition-other_bounds,
-    headers-type_definition-possible_keys
+    headers-type_definition-impl-Variants-a-push_union, headers-type_definition-keys_of,
+    headers-type_definition-other_bounds, headers-type_definition-possible_keys
 pub from Rattle.resolve.crate.invariants.Inferred.Arity {𝓁} use
     inferred-arity-are_in_scope, inferred-arity-are_on_parameters, inferred-arity-check_each,
     inferred-arity-has_its_bounds, inferred-arity-has_its_markers, inferred-arity-parameters_of
@@ -400,7 +400,8 @@ pub from Rattle.resolve.crate.invariants.Scope.NamedImpl {𝓁} use
 pub from Rattle.resolve.crate.invariants.Scope.Object {𝓁} use
     scope-object-binder_of, scope-object-impl-Scope-add_dyn_bound,
     scope-object-impl-Scope-has_open_type, scope-object-impl-Scope-inherits_open_type,
-    scope-object-impl-Scope-may_be_under_binder, scope-object-is_among
+    scope-object-impl-Scope-may_be_under_binder,
+    scope-object-impl-Scope-with_witnesses_in_scope, scope-object-is_among
 pub from Rattle.resolve.crate.invariants.Scope.Path.Arguments {𝓁} use
     scope-path-arguments-default_of, scope-path-arguments-impl-Scope-a-push_lifetimes,
     scope-path-arguments-impl-Scope-a-push_terms_and_names,
