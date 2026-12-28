@@ -387,12 +387,12 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
             b"acTL" => {
                 before_idat("an acTL chunk after IDAT")?;
                 if actl.is_some() || data.len() != 8 {
-                    return Err(Error::Invalid("a bad acTL chunk"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
                 let num_frames = be32(&data[0..4]);
                 let num_plays = be32(&data[4..8]);
                 if num_frames == 0 {
-                    return Err(Error::Invalid("an acTL chunk with no frames"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
                 if num_frames as usize > MAX_FRAMES {
                     return Err(Error::TooLarge);
@@ -402,7 +402,7 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
             b"fcTL" => {
                 let (seq, control) = parse_fctl(data, head.width, head.height)?;
                 if actl.is_none() {
-                    return Err(Error::Invalid("an fcTL chunk with no acTL chunk"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
                 if seq != next_seq {
                     return Err(Error::Invalid("frame chunks out of order"));
@@ -424,21 +424,21 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
                         // (or after previous fdAT finished)
                     }
                     if current_fctl.is_some() {
-                        return Err(Error::Invalid("two frame controls in a row"));
+                        return Err(Error::Unsupported("an animated PNG that is not well formed"));
                     }
                     current_fctl = Some(control);
                 }
                 seen_fctl_count += 1;
                 if seen_fctl_count > actl.unwrap().0 as usize {
-                    return Err(Error::Invalid("more frames than acTL declares"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
             }
             b"fdAT" => {
                 if actl.is_none() {
-                    return Err(Error::Invalid("an fdAT chunk with no acTL chunk"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
                 if data.len() < 4 {
-                    return Err(Error::Invalid("an fdAT chunk with no sequence number"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
                 let seq = be32(&data[0..4]);
                 if seq != next_seq {
@@ -446,7 +446,7 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
                 }
                 next_seq = next_seq.checked_add(1).ok_or(Error::Invalid("frame sequence overflow"))?;
                 if current_fctl.is_none() {
-                    return Err(Error::Invalid("fdAT data with no frame control"));
+                    return Err(Error::Unsupported("an animated PNG that is not well formed"));
                 }
                 in_fdat = true;
                 current_fdat.extend_from_slice(&data[4..]);
@@ -474,10 +474,10 @@ pub fn decode_frames(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
         let expected_frames = num_frames as usize;
         let actual = frames.len() + if default_is_frame { 1 } else { 0 };
         if actual != expected_frames {
-            return Err(Error::Invalid("frame count does not match acTL"));
+            return Err(Error::Unsupported("an animated PNG that is not well formed"));
         }
         if current_fctl.is_some() {
-            return Err(Error::Invalid("a frame control with no frame data"));
+            return Err(Error::Unsupported("an animated PNG that is not well formed"));
         }
         // Build animation frames.
         let mut out: Vec<Frame> = Vec::with_capacity(expected_frames);
