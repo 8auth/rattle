@@ -35,6 +35,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/toolbar.rt`](src/toolbar.rt) | Buttons and toggle groups in a row as one Tab stop: Left/Right go round all of them, Tab comes back to the last one used |
 | [`src/navigation_menu.rt`](src/navigation_menu.rt) | The links of a site, some behind buttons that open one panel at a time; the current page is marked, Escape goes back to the button |
 | [`src/sidebar.rt`](src/sidebar.rt) | Navigation beside the page that folds away in a narrow window and gives focus back to its button |
+| [`src/table_of_contents.rt`](src/table_of_contents.rt) | A table of contents: links to the headings of a long page, nested by level, marking the section in view as the page scrolls |
 | [`src/virtual_list.rt`](src/virtual_list.rt) | A list of any length that builds only the rows near the visible part and the focused one; rows of different heights, measured as they show |
 | [`src/scroll_area.rt`](src/scroll_area.rt) | A part that scrolls, with a scroll bar to style: the thumb is dragged, a press beside it moves a page, and the area takes the keys |
 | [`src/pull_to_refresh.rt`](src/pull_to_refresh.rt) | A list that loads again when a finger pulls it down from its top, or by its button |
