@@ -1156,6 +1156,88 @@ fn a_session_signs_in_with_scram_asks_and_ends_in_order() {
 }
 
 #[test]
+fn a_binary_query_reads_values_with_max_statements_zero() {
+    let fake = Fake::start(|p| {
+        p.startup();
+        p.send(&auth(10, b"SCRAM-SHA-256\0\0"));
+        assert!(p.scram("pencil", false));
+        p.send(&ready(b'I'));
+        let (sql, values) = p.query();
+        assert_eq!(sql, "SELECT $1::int4");
+        assert_eq!(values, vec![Some(b"7".to_vec())]);
+        // Binary row description (format 1) and binary int4 value.
+        let mut rd = (1i16).to_be_bytes().to_vec();
+        rd.extend(cstr("n"));
+        rd.extend_from_slice(&0i32.to_be_bytes());
+        rd.extend_from_slice(&0i16.to_be_bytes());
+        rd.extend_from_slice(&23u32.to_be_bytes()); // int4
+        rd.extend_from_slice(&4i16.to_be_bytes());
+        rd.extend_from_slice(&(-1i32).to_be_bytes());
+        rd.extend_from_slice(&1i16.to_be_bytes()); // binary
+        let mut out = frame(b'1', &[]);
+        out.extend(frame(b'2', &[]));
+        out.extend(frame(b'T', &rd));
+        out.extend(data_row(&[Some(&7i32.to_be_bytes())]));
+        out.extend(frame(b'C', &cstr("SELECT 1")));
+        out.extend(ready(b'I'));
+        p.send(&out);
+        assert_eq!(p.msg(), (b'X', vec![]));
+        assert!(p.closed());
+    });
+    let mut conn = connect(&fake);
+    let rows = conn.query_with_format("SELECT $1::int4", &[&7i32], Format::Binary).unwrap();
+    assert_eq!(rows.get(0).unwrap().get_i32(0).unwrap(), Some(7));
+    conn.close().unwrap();
+    fake.finish();
+}
+
+#[test]
+fn a_kept_statement_can_be_read_in_text_then_binary() {
+    let fake = Fake::start(|p| {
+        p.startup();
+        p.send(&auth(10, b"SCRAM-SHA-256\0\0"));
+        assert!(p.scram("pencil", false));
+        p.send(&ready(b'I'));
+
+        // First call: Parse/Bind/Describe/Execute/Sync, text result.
+        let (sql, _) = p.query();
+        assert_eq!(sql, "SELECT 7::int4");
+        p.answer(&[("n", 23)], &[vec![Some(&b"7"[..])]], "SELECT 1", b'I');
+
+        // Second call (same SQL, reused): Describe(S) Bind Execute Sync.
+        let frames: Vec<(u8, Vec<u8>)> = (0..4).map(|_| p.msg()).collect();
+        let types: Vec<u8> = frames.iter().map(|f| f.0).collect();
+        assert_eq!(types, b"DBES");
+        // ParameterDescription + RowDescription (text, from statement describe) + BindComplete + DataRow(binary) + CommandComplete + ReadyForQuery
+        let mut rd = (1i16).to_be_bytes().to_vec();
+        rd.extend(cstr("n"));
+        rd.extend_from_slice(&0i32.to_be_bytes());
+        rd.extend_from_slice(&0i16.to_be_bytes());
+        rd.extend_from_slice(&23u32.to_be_bytes()); // int4
+        rd.extend_from_slice(&4i16.to_be_bytes());
+        rd.extend_from_slice(&(-1i32).to_be_bytes());
+        rd.extend_from_slice(&0i16.to_be_bytes()); // statement describe reports text
+        let mut out = frame(b't', &0i16.to_be_bytes()); // ParameterDescription: 0 params
+        out.extend(frame(b'T', &rd));
+        out.extend(frame(b'2', &[]));
+        out.extend(data_row(&[Some(&7i32.to_be_bytes())])); // binary int4 bytes
+        out.extend(frame(b'C', &cstr("SELECT 1")));
+        out.extend(ready(b'I'));
+        p.send(&out);
+
+        assert_eq!(p.msg(), (b'X', vec![]));
+        assert!(p.closed());
+    });
+    let mut conn = Connection::connect(&fake.config(), &Options { nonce: fixed_nonce, connect_timeout: Duration::from_secs(5), timeout: Duration::from_secs(5), max_statements: 2, ..Options::default() }).unwrap();
+    let rows = conn.query("SELECT 7::int4", &[]).unwrap();
+    assert_eq!(rows.get(0).unwrap().get_i32(0).unwrap(), Some(7));
+    let rows = conn.query_with_format("SELECT 7::int4", &[], Format::Binary).unwrap();
+    assert_eq!(rows.get(0).unwrap().get_i32(0).unwrap(), Some(7));
+    conn.close().unwrap();
+    fake.finish();
+}
+
+#[test]
 fn a_wrong_password_is_the_servers_error_with_its_sqlstate() {
     let fake = Fake::start(|p| {
         p.startup();

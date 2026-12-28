@@ -1048,12 +1048,17 @@ impl Row {
             Some(bytes) => match self.format(i)? {
                 Format::Text => {
                     let text = std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?;
-                    let v = f64::from_text(text)?;
                     if self.type_oid(i)? == 700 {
-                        // float4: round through f32 so text/binary forms agree.
-                        Ok(Some((v as f32) as f64))
+                        // float4: parse at float4 precision to avoid double rounding.
+                        let v = match text {
+                            "NaN" => f32::NAN,
+                            "Infinity" => f32::INFINITY,
+                            "-Infinity" => f32::NEG_INFINITY,
+                            _ => text.parse().map_err(|_| Error::BadValue("not a float4"))?,
+                        };
+                        Ok(Some(v as f64))
                     } else {
-                        Ok(Some(v))
+                        Ok(Some(f64::from_text(text)?))
                     }
                 }
                 Format::Binary => match self.type_oid(i)? {

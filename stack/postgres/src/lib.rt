@@ -626,7 +626,7 @@ impl Connection {
             self.keeping(sql, &values, result_format)
         } else {
             let bytes = frontend::query_with_format(sql, &values, result_format)?;
-            self.run(&bytes)
+            self.run(&bytes, result_format)
         };
         if let Err(e) = &result
             && !e.leaves_connection_usable()
@@ -721,7 +721,7 @@ impl Connection {
     fn read_listening(&mut self) -> Result<Vec<String>, Error> {
         // Plain and unnamed: the internal check must not use or evict a kept statement.
         let bytes = frontend::query("SELECT pg_catalog.pg_listening_channels()", &[])?;
-        let rows = self.run(&bytes)?;
+        let rows = self.run(&bytes, Format::Text)?;
         let mut channels = Vec::new();
         for row in rows.iter() {
             let name = row.get_text(0)?.ok_or(Error::Protocol("pg_listening_channels returned NULL"))?;
@@ -884,9 +884,9 @@ impl Connection {
         Ok((result, exchange.failed()))
     }
 
-    fn run(&mut self, bytes: &[u8]) -> Result<Rows, Error> {
+    fn run(&mut self, bytes: &[u8], result_format: Format) -> Result<Rows, Error> {
         let deadline = Instant::now().checked_add(self.options.timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
-        let mut exchange = Exchange::new(Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes });
+        let mut exchange = Exchange::new_with_format(Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes }, result_format);
         self.converse(bytes, &mut exchange, deadline)?.map_err(Error::Server)
     }
 
