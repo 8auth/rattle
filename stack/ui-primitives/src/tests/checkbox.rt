@@ -1,7 +1,7 @@
 use super::{role_attr, with_role};
 use crate::checkbox::{Check, Checkbox};
 use crate::Key;
-use ui::a11y::Role;
+use ui::a11y::{Checked, Role};
 
 #[test]
 fn space_flips_it_and_mixed_becomes_checked() {
@@ -36,16 +36,17 @@ fn a_disabled_box_takes_no_key_and_says_so() {
 fn the_tree_has_a_named_checkbox_with_each_checked_state() {
     let off = Checkbox::new(Check::Off).view("Accept terms").unwrap();
     let found = with_role(&off, Role::CheckBox);
-    assert_eq!((found[0].name.as_str(), found[0].states.checked), ("Accept terms", Some(false)));
+    assert_eq!((found[0].name.as_str(), found[0].states.checked), ("Accept terms", Some(Checked::False)));
     assert_eq!(role_attr(&off, Role::CheckBox, "aria-checked"), Some("false".into()));
 
     let on = Checkbox::new(Check::On).view("Accept terms").unwrap();
     let found = with_role(&on, Role::CheckBox);
-    assert_eq!(found[0].states.checked, Some(true));
+    assert_eq!(found[0].states.checked, Some(Checked::True));
     assert_eq!(role_attr(&on, Role::CheckBox, "aria-checked"), Some("true".into()));
 
     let mixed = Checkbox::new(Check::Mixed).view("Accept terms").unwrap();
     let found = with_role(&mixed, Role::CheckBox);
     assert_eq!(found[0].name.as_str(), "Accept terms");
+    assert_eq!(found[0].states.checked, Some(Checked::Mixed));
     assert_eq!(role_attr(&mixed, Role::CheckBox, "aria-checked"), Some("mixed".into()));
 }
