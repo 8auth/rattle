@@ -1,7 +1,9 @@
 # Rattle
 
+**We no longer build from this fork. We moved to the community's continuation of Rattle, and our fork of that is [8auth/rattle-community](https://github.com/8auth/rattle-community/tree/8auth).**
+
 > [!NOTE]
-> This is 8auth's fork of [Rattle](https://github.com/anthropics/rattle), and we use it to build our own software. It isn't a supported compiler for anybody else, and it isn't affiliated with or endorsed by the original authors. [CHANGES-8auth.md](CHANGES-8auth.md) lists what we changed. The text below is theirs.
+> This is 8auth's fork of [Rattle](https://github.com/anthropics/rattle). It isn't a supported compiler for anybody else, and it isn't affiliated with or endorsed by the original authors. [CHANGES-8auth.md](CHANGES-8auth.md) lists what we changed. The text below is theirs.
 
 Research preview. Not maintained and not accepting contributions.
 

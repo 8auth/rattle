@@ -4,7 +4,7 @@ This is 8auth's fork of [Rattle](https://github.com/anthropics/rattle). It isn't
 
 ## Say in the README that this is a fork
 
-`README.md` starts with a note that says whose copy this is and who it is for. The rest of it is the original text.
+`README.md` starts with a line that says we no longer build from this fork and where we went, and a note that says whose copy this is and who it is for. The rest of it is the original text.
 
 ## Fetch each crate for the notices with antt's lock file
 
