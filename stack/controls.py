@@ -15455,7 +15455,7 @@ CONTROLS = [
      "base64_is_written_and_read_strictly"),
     ("cloud-db", "cloud-db/src/dynamodb.rt",
      "\"ConditionalCheckFailedException\" => Error::Changed,\n", "",
-     "a_write_fails_when_the_item_changed_meanwhile"),
+     ("a_write_fails_when_the_item_changed_meanwhile", "an_item_is_updated_in_place")),
     ("cloud-db", "cloud-db/src/dynamodb.rt",
      "\"attribute_not_exists({})\"", "\"attribute_exists({})\"",
      ("a_write_fails_when_the_item_changed_meanwhile", "no_name_or_value_is_a_part_of_an_expression")),
