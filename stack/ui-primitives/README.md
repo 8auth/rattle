@@ -53,6 +53,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/rich_text.rt`](src/rich_text.rt) and [`src/rich_text/`](src/rich_text/) | The document of a rich text editor: paragraphs, headings and lists with bold, italic and links, a selection, undo by the word, compositions, and pasted HTML read down to those. [Browser editing](#rich-text) |
 | [`src/toast.rt`](src/toast.rt) | Toasts in a polite region, errors in an assertive one, closing on time, by button or by Escape |
 | [`src/progress.rt`](src/progress.rt) | A read-only progress bar: a value in a range, or no value while it is indeterminate |
+| [`src/meter.rt`](src/meter.rt) | A read-only meter: a value in a range marked as low, good or high, named in text as well as colour |
 | [`src/loading.rt`](src/loading.rt) | A spinner and a skeleton: announced waits that take no focus |
 | [`src/avatar.rt`](src/avatar.rt) | An avatar: the image, or the name's initials when it fails |
 | [`src/badge.rt`](src/badge.rt) | A badge: a count that caps at its maximum and hides at zero |
