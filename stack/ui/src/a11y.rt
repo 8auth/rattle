@@ -400,7 +400,7 @@ fn states(node: &Node, role: &Role) -> States {
     let checked = match role {
         Role::CheckBox | Role::Radio | Role::Switch => Some(match attr(node, "aria-checked") {
             Some("true") => Checked::True,
-            Some("mixed") => Checked::Mixed,
+            Some("mixed") => if *role == Role::CheckBox { Checked::Mixed } else { Checked::False },
             Some("false") => Checked::False,
             _ => if flag(node, "checked") { Checked::True } else { Checked::False },
         }),
