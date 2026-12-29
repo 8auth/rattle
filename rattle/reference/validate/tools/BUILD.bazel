@@ -14,3 +14,10 @@ verdict_test(
     name = "nf_to_antt_verdict_test",
     program = ":nf_to_antt",
 )
+
+rattle_binary(
+    name = "text_to_antt",
+    root = "text_to_antt.rt",
+    srcs = ["text_to_antt.rt"],
+    deps = ["//library/std"],
+)
