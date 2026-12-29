@@ -2685,7 +2685,7 @@ rows:
     rust: "clippy"
     openrattle: "No"
     issue: 878
-    reason: "Besides the compiler's own lints (see compiler-warnings), `rattle lint` has eleven of Clippy's by the same names: eq_op, never_loop, self_assignment, collapsible_if, collapsible_else_if, needless_bool, needless_return, redundant_field_names, redundant_static_lifetimes, unused_unit and wildcard_in_or_patterns, and the groups clippy::all, style, complexity and correctness. Clippy has several hundred. It knows no types, so every lint that needs one is missing."
+    reason: "Besides the compiler's own lints (see compiler-warnings), `rattle lint` has eleven of Clippy's by the same names: eq_op, never_loop, self_assignment, collapsible_if, collapsible_else_if, needless_bool, needless_return, redundant_field_names, redundant_static_lifetimes, unused_unit and wildcard_in_or_patterns, and the groups clippy::all, style, complexity and correctness. Clippy has several hundred. It also suggests loop for while true. It knows no types, so every lint that needs one is missing."
   - id: tool-bench
     area: tooling
     feature: "Benchmarks"
