@@ -533,10 +533,17 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
     number_of = {c["run"]["id"]: c["pr"] for c in cands}
     base_ref_of = {p["number"]: p["base"]["ref"] for p in prs if (p.get("base") or {}).get("ref")}
 
+    pending = set(number_of)
+
     def may_start(run):
-        why = why_stopped(jobs_of(run["id"]))
+        jobs = jobs_of(run["id"])
+        why = why_stopped(jobs)
+        if why == "real":
+            if jobs:  # A failed read leaves the run in doubt.
+                pending.discard(run["id"])
+            return False
         if why != "box":
-            return why != "real"
+            return True
         num = number_of[run["id"]]
         return box_open(repo, num, run.get("created_at"), api, base_ref_of.get(num, "main"))
 
@@ -564,7 +571,8 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
     starts = fair(cands, going, core_shas, limits, may_start, limits["max_job_reads"], start)
     log(f"pump: {sum(map(is_active, tests))} test run(s) going, {sum(map(is_active, going))} of them in a slot, "
         f"{len(cands)} ended without a verdict or failed, started {len(starts)}")
-    for c in lanes(prs, tests, long_runs, len(cands) > len(starts), limits):
+    pending.difference_update(c["run"]["id"] for c in starts)
+    for c in lanes(prs, tests, long_runs, bool(pending), limits):
         log(f"pump: starting the long job of #{c['pr']} ({c['who']}), run {c['run']['id']}")
         post(f"repos/{repo}/actions/runs/{c['run']['id']}/rerun")
 

@@ -409,6 +409,35 @@ class Pump(unittest.TestCase):
         # GitHub may answer 201 for it and start nothing, so it would stay first in line for ever.
         self.assertEqual(self.started(conflicting=[1]), [2, 3])
 
+    def test_failed_tests_do_not_hold_back_long_jobs(self):
+        limits = dict(L, long_jobs=2, long_jobs_idle=4, pr_runs=1, contributor_runs=0)
+        prs = [pr(n, f"sha{n}") for n in range(1, 6)]
+        passed = [done(n, "success") for n in range(1, 5)]
+        lanes = [done(n + 10, "skipped", sha=f"sha{n}") for n in range(1, 5)]
+
+        def api(path, *args, check=True):
+            if "-X" in args:
+                started.append(int(path.split("/")[-2]))
+                return {}
+            if "/pulls?" in path:
+                return prs
+            if "/jobs?" in path:
+                return {"jobs": jobs}
+            if path.endswith("&page=1") and "branch=main" not in path:
+                if S.TESTS in path:
+                    return {"workflow_runs": passed + tests}
+                if S.LANE in path:
+                    return {"workflow_runs": lanes}
+            return {"workflow_runs": []}
+
+        for tests, jobs, expected in (([done(5, "failure")], FAILED, [11, 12, 13, 14]),
+                                      ([done(5, "failure")], [], [11, 12]),
+                                      ([done(5, "cancelled"), run(6)], [], [11, 12])):
+            started = []
+            with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(S, "load_budget", return_value=(limits, KINDS)):
+                S.pump("o/r", False, now=NOW, api=api)
+            self.assertEqual(started, expected)
+
     def test_a_landing_run_below_the_first_page_still_starts(self):
         # Every antt push leaves a skipped landing run, so an older pull request's
         # newest one falls below the first page; its gate must still be found.

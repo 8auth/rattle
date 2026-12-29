@@ -1122,7 +1122,8 @@ CONTROLS = [
     (S, 'return bool(left) and all(', 'return all(',
      "test_ci_slots", ("test_a_run_whose_jobs_cannot_be_read_takes_a_slot",
                        "test_a_mac_job_beside_a_linux_job_takes_a_slot",
-                       "test_the_pump_fills_the_slot_of_a_run_with_only_a_mac_left")),
+                       "test_the_pump_fills_the_slot_of_a_run_with_only_a_mac_left",
+                       "test_failed_tests_do_not_hold_back_long_jobs")),
     # The admit step counts by a rule of its own.
     (S, 'in_the_way(runs["workflow_runs"], jobs_of), limits)', 'runs["workflow_runs"], limits)',
      "test_ci_slots", "test_a_run_with_only_mac_jobs_left_takes_no_slot"),
@@ -1139,7 +1140,7 @@ CONTROLS = [
      "test_ci_slots", "test_the_hold_label_stops_merging_and_nothing_else"),
     # Two long jobs run while test runs wait for a machine.
     (S, '(limits["long_jobs"] if tests_wait else limits["long_jobs_idle"])', 'limits["long_jobs_idle"]',
-     "test_ci_slots", "test_one_long_job_while_tests_wait"),
+     "test_ci_slots", ("test_one_long_job_while_tests_wait", "test_failed_tests_do_not_hold_back_long_jobs")),
     # A run of main that got no machine is taken for a verdict, so main waits for the next merge.
     (S, 'verdict(jobs_of(newest["id"])) is not None or', 'verdict(jobs_of(newest["id"])) is None or',
      "test_ci_slots", "test_main_gets_a_run_when_its_newest_commit_has_no_verdict"),
