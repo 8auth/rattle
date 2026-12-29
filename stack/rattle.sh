@@ -316,6 +316,29 @@ run_test() {
   if [ -z "$reason" ]; then echo "ok $test"; else echo "FAILED $test: $reason"; fi > "$log.$id.result"
 }
 
+# Compile Scope::arg's example with and without the early read. Neither run needs a driver.
+check_gpu_borrow() {
+  local dir=$out/tests/borrow
+  local opts=()
+  mkdir -p "$dir" || return
+  mapfile -t opts < <(interfaces gpu "$out/lib")
+  opts+=(--interface "$out/tests/gpu.rti" --codegen-interface "$out/tests/gpu.rtc")
+  local compiler=("$rattle" bodies --library-crates "$libraries" --crate-name borrow "${opts[@]}")
+  sed -n '/^    \/\/\/ ```compile_fail$/,/^    \/\/\/ ```$/ {
+    /```/d
+    s|^    /// # ||
+    s|^    /// ||
+    p
+  }' "$here/gpu/src/stream.rt" > "$dir/early.rt" || return
+  sed '/out\.read(/d' "$dir/early.rt" > "$dir/valid.rt" || return
+  "${compiler[@]}" --output "$dir/valid.rtb" "$dir/valid.rt" || return
+  if "${compiler[@]}" --output "$dir/early.rtb" "$dir/early.rt" > "$dir/error" 2>&1; then
+    echo "the host could read the output before the stream waited"
+    return 1
+  fi
+  grep -Fxq 'error: this is borrowed while it is mutably borrowed' "$dir/error" || { cat "$dir/error"; return 1; }
+}
+
 run_crate() {
   local folder=$1 name=$2 deps=$3 id test expected text
   local log=$out/log/$name
@@ -344,6 +367,13 @@ run_crate() {
   while read -r id test expected text; do
     [ "$expected" = ignored ] || cat "$log.$id.result" 2> /dev/null || echo "FAILED $test: no word from it"
   done < "$log.list" >> "$log.results"
+  if [ "$name" = gpu ]; then
+    if check_gpu_borrow > "$log.borrow.log" 2>&1; then
+      echo "ok gpu::scope_borrow" >> "$log.results"
+    else
+      echo "FAILED gpu::scope_borrow: see $log.borrow.log" >> "$log.results"
+    fi
+  fi
   echo ran > "$log.tests"
 }
 

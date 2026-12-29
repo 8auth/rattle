@@ -101,14 +101,14 @@ fn add(ptx: &str, device: u32, a: &[f32], b: &[f32], out: &mut [f32]) -> Result<
     let count = a.len() as u32;
     let gpu = gpu::Gpu::new(device)?;
     let module = gpu.load(ptx)?;
-    let (mut left, mut right) = (gpu.buffer_from(a)?, gpu.buffer_from(b)?);
+    let (left, right) = (gpu.buffer_from(a)?, gpu.buffer_from(b)?);
     let mut sums = gpu.buffer::<f32>(a.len())?;
     let (before, after) = (gpu.event()?, gpu.event()?);
     let stream = gpu.stream()?;
     stream.scope(|scope| {
         stream.record(&before)?;
         if let Some(launch) = Launch::over(count, 256) {
-            let arguments = [scope.arg(&mut left)?, scope.arg(&mut right)?, scope.arg(&mut sums)?, Arg::U32(count)];
+            let arguments = [scope.input(&left)?, scope.input(&right)?, scope.arg(&mut sums)?, Arg::U32(count)];
             // SAFETY: vector_add reads and writes only the first count elements of these equal-length parts.
             unsafe { scope.launch(&module, "vector_add", &launch, &arguments)? };
         }
