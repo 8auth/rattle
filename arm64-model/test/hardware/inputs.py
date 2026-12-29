@@ -210,7 +210,7 @@ def reg_offset(base, sizes, fixed_size=None):
         rt = c.reg()
         rm = c.r.randrange(31)
         c.x.setdefault(rm, c.value())
-        option = c.r.randrange(8)
+        option = c.r.choice([2, 3, 6, 7])
         s = c.r.randrange(2)
         amount = size if s else 0
         if option >= 4:

@@ -192,11 +192,17 @@ def decodeSized (x : Nat) : Option Instr :=
       else if x &&& 0x3FC00000 == 0x39000000 then some (.strPart part rt rn (f 21 10))
       else if x &&& 0x3FE00C00 == 0x38600800 then
         match mkFin (f 20 16) 32, mkFin (f 15 13) 8 with
-        | some rm, some option => some (.ldrPartReg part rt rn rm option (f 12 12 == 1))
+        | some rm, some option =>
+          if option.val == 0b010 || option.val == 0b011 || option.val == 0b110 || option.val == 0b111 then
+            some (.ldrPartReg part rt rn rm option (f 12 12 == 1))
+          else none
         | _, _ => none
       else if x &&& 0x3FE00C00 == 0x38200800 then
         match mkFin (f 20 16) 32, mkFin (f 15 13) 8 with
-        | some rm, some option => some (.strPartReg part rt rn rm option (f 12 12 == 1))
+        | some rm, some option =>
+          if option.val == 0b010 || option.val == 0b011 || option.val == 0b110 || option.val == 0b111 then
+            some (.strPartReg part rt rn rm option (f 12 12 == 1))
+          else none
         | _, _ => none
       else none
 
@@ -347,8 +353,10 @@ def decode (w : BitVec 32) : Option Instr :=
     match mkFin (f 4 0) 32, mkFin (f 9 5) 32, mkFin (f 20 16) 32, mkFin (f 15 13) 8 with
     | some rt, some rn, some rm, some option =>
       let s := f 12 12 == 1
-      if f 23 22 == 0b01 then some (.ldrReg rt rn rm option s)
-      else if f 23 22 == 0b00 then some (.strReg rt rn rm option s)
+      if option.val == 0b010 || option.val == 0b011 || option.val == 0b110 || option.val == 0b111 then
+        if f 23 22 == 0b01 then some (.ldrReg rt rn rm option s)
+        else if f 23 22 == 0b00 then some (.strReg rt rn rm option s)
+        else none
       else none
     | _, _, _, _ => none
   -- Return: 1101011001011111 in bits 31..16, zero fields elsewhere.

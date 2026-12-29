@@ -14,57 +14,41 @@ hand from `A64/Exec.lean`. -/
 open A64
 
 -- 64-bit LDR, all extensions, without shift (S = 0).
-theorem ldrRegUxtbAnchor : encode (.ldrReg 0 1 2 0 false) = 0xF8620820 := by decide
 -- ldr x0, [x1, w2, uxth]
-theorem ldrRegUxthAnchor : encode (.ldrReg 0 1 2 1 false) = 0xF8622820 := by decide
 -- ldr x0, [x1, w2, uxtw]
 theorem ldrRegUxtwAnchor : encode (.ldrReg 0 1 2 2 false) = 0xF8624820 := by decide
 -- ldr x0, [x1, x2]
 theorem ldrRegLslAnchor : encode (.ldrReg 0 1 2 3 false) = 0xF8626820 := by decide
 -- ldr x0, [x1, w2, sxtb]
-theorem ldrRegSxtbAnchor : encode (.ldrReg 0 1 2 4 false) = 0xF8628820 := by decide
 -- ldr x0, [x1, w2, sxth]
-theorem ldrRegSxthAnchor : encode (.ldrReg 0 1 2 5 false) = 0xF862A820 := by decide
 -- ldr x0, [x1, w2, sxtw]
 theorem ldrRegSxtwAnchor : encode (.ldrReg 0 1 2 6 false) = 0xF862C820 := by decide
 -- ldr x0, [x1, x2, sxtx]
 theorem ldrRegSxtxAnchor : encode (.ldrReg 0 1 2 7 false) = 0xF862E820 := by decide
 
 -- 64-bit LDR, all extensions, with shift (S = 1, amount 3).
-theorem ldrRegUxtbShiftAnchor : encode (.ldrReg 0 1 2 0 true) = 0xF8621820 := by decide
 -- ldr x0, [x1, w2, uxth #3]
-theorem ldrRegUxthShiftAnchor : encode (.ldrReg 0 1 2 1 true) = 0xF8623820 := by decide
 -- ldr x0, [x1, w2, uxtw #3]
 theorem ldrRegUxtwShiftAnchor : encode (.ldrReg 0 1 2 2 true) = 0xF8625820 := by decide
 -- ldr x0, [x1, x2, lsl #3]
 theorem ldrRegLslShiftAnchor : encode (.ldrReg 0 1 2 3 true) = 0xF8627820 := by decide
 -- ldr x0, [x1, w2, sxtb #3]
-theorem ldrRegSxtbShiftAnchor : encode (.ldrReg 0 1 2 4 true) = 0xF8629820 := by decide
 -- ldr x0, [x1, w2, sxth #3]
-theorem ldrRegSxthShiftAnchor : encode (.ldrReg 0 1 2 5 true) = 0xF862B820 := by decide
 -- ldr x0, [x1, w2, sxtw #3]
 theorem ldrRegSxtwShiftAnchor : encode (.ldrReg 0 1 2 6 true) = 0xF862D820 := by decide
 -- ldr x0, [x1, x2, sxtx #3]
 theorem ldrRegSxtxShiftAnchor : encode (.ldrReg 0 1 2 7 true) = 0xF862F820 := by decide
 
 -- 64-bit STR, all extensions, without shift (S = 0).
-theorem strRegUxtbAnchor : encode (.strReg 0 1 2 0 false) = 0xF8220820 := by decide
-theorem strRegUxthAnchor : encode (.strReg 0 1 2 1 false) = 0xF8222820 := by decide
 theorem strRegUxtwAnchor : encode (.strReg 0 1 2 2 false) = 0xF8224820 := by decide
 theorem strRegLslAnchor : encode (.strReg 0 1 2 3 false) = 0xF8226820 := by decide
-theorem strRegSxtbAnchor : encode (.strReg 0 1 2 4 false) = 0xF8228820 := by decide
-theorem strRegSxthAnchor : encode (.strReg 0 1 2 5 false) = 0xF822A820 := by decide
 theorem strRegSxtwAnchor : encode (.strReg 0 1 2 6 false) = 0xF822C820 := by decide
 theorem strRegSxtxAnchor : encode (.strReg 0 1 2 7 false) = 0xF822E820 := by decide
 
 -- 64-bit STR, all extensions, with shift (S = 1, amount 3).
-theorem strRegUxtbShiftAnchor : encode (.strReg 0 1 2 0 true) = 0xF8221820 := by decide
-theorem strRegUxthShiftAnchor : encode (.strReg 0 1 2 1 true) = 0xF8223820 := by decide
 theorem strRegUxtwShiftAnchor : encode (.strReg 0 1 2 2 true) = 0xF8225820 := by decide
 -- str x0, [x1, x2, lsl #3]
 theorem strRegLslShiftAnchor : encode (.strReg 0 1 2 3 true) = 0xF8227820 := by decide
-theorem strRegSxtbShiftAnchor : encode (.strReg 0 1 2 4 true) = 0xF8229820 := by decide
-theorem strRegSxthShiftAnchor : encode (.strReg 0 1 2 5 true) = 0xF822B820 := by decide
 theorem strRegSxtwShiftAnchor : encode (.strReg 0 1 2 6 true) = 0xF822D820 := by decide
 theorem strRegSxtxShiftAnchor : encode (.strReg 0 1 2 7 true) = 0xF822F820 := by decide
 
@@ -82,19 +66,14 @@ theorem ldrwRegUxtwShiftAnchor : encode (.ldrPartReg 2 0 1 2 2 true) = 0xB862582
 -- ldr w0, [x1, x2, lsl #2]
 theorem ldrwRegLslShiftAnchor : encode (.ldrPartReg 2 0 1 2 3 true) = 0xB8627820 := by decide
 -- ldr w0, [x1, w2, sxtb]
-theorem ldrwRegSxtbAnchor : encode (.ldrPartReg 2 0 1 2 4 false) = 0xB8628820 := by decide
 -- ldr w0, [x1, w2, uxth]
-theorem ldrwRegUxthAnchor : encode (.ldrPartReg 2 0 1 2 1 false) = 0xB8622820 := by decide
 
 -- Sized stores, all extensions, without and with shift.
 -- strb w0, [x1, w2, uxtb]
-theorem strbRegUxtbAnchor : encode (.strPartReg 0 0 1 2 0 false) = 0x38220820 := by decide
 -- strb w0, [x1, w2, sxtb #0]
-theorem strbRegSxtbShiftAnchor : encode (.strPartReg 0 0 1 2 4 true) = 0x38229820 := by decide
 -- strh w0, [x1, x2, lsl #1]
 theorem strhRegLslShiftAnchor : encode (.strPartReg 1 0 1 2 3 true) = 0x78227820 := by decide
 -- strh w0, [x1, w2, uxth]
-theorem strhRegUxthAnchor : encode (.strPartReg 1 0 1 2 1 false) = 0x78222820 := by decide
 -- str w0, [x1, w2, uxtw #2]
 theorem strwRegUxtwShiftAnchor : encode (.strPartReg 2 0 1 2 2 true) = 0xB8225820 := by decide
 -- str w0, [x1, x2, sxtx #2]
@@ -102,19 +81,21 @@ theorem strwRegSxtxShiftAnchor : encode (.strPartReg 2 0 1 2 7 true) = 0xB822F82
 -- str w0, [x1, w2, sxtw]
 theorem strwRegSxtwAnchor : encode (.strPartReg 2 0 1 2 6 false) = 0xB822C820 := by decide
 -- str w0, [x1, w2, sxth #2]
-theorem strwRegSxthShiftAnchor : encode (.strPartReg 2 0 1 2 5 true) = 0xB822B820 := by decide
 
 theorem ldrRegDecodes : decode 0xF8627820 = some (.ldrReg 0 1 2 3 true) := by decide
 theorem strRegDecodes : decode 0xF8226820 = some (.strReg 0 1 2 3 false) := by decide
 theorem ldrwRegDecodes : decode 0xB8627820 = some (.ldrPartReg 2 0 1 2 3 true) := by decide
-theorem strbRegDecodes : decode 0x38220820 = some (.strPartReg 0 0 1 2 0 false) := by decide
+theorem strwRegDecodes : decode 0xB8225820 = some (.strPartReg 2 0 1 2 2 true) := by decide
+
+theorem ldrRegInvalidOptionIsNone : decode 0xF8620820 = none := by decide
+theorem strPartRegInvalidOptionIsNone : decode 0x38220820 = none := by decide
 
 theorem ldrRegRoundTrip :
     decode (encode (.ldrReg 30 31 29 6 true)) = some (.ldrReg 30 31 29 6 true) := by decide
 theorem strRegRoundTrip :
     decode (encode (.strReg 0 31 31 2 false)) = some (.strReg 0 31 31 2 false) := by decide
 theorem ldrPartRegRoundTrip :
-    decode (encode (.ldrPartReg 1 5 6 7 4 true)) = some (.ldrPartReg 1 5 6 7 4 true) := by decide
+    decode (encode (.ldrPartReg 1 5 6 7 6 true)) = some (.ldrPartReg 1 5 6 7 6 true) := by decide
 theorem strPartRegRoundTrip :
     decode (encode (.strPartReg 2 31 0 1 7 false)) = some (.strPartReg 2 31 0 1 7 false) := by decide
 
