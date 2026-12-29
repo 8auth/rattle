@@ -4,7 +4,9 @@ module
 
 public import PTXModel.Barrier
 public import PTXModel.Emitted
+public import PTXModel.EmittedLaunch
 import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 Runs what `emit_ptx` writes for kernels whose threads work together: memory that a block shares, `bar.sync`, and
@@ -187,7 +189,9 @@ def read (text entry : String) (args : List Argument) : Except String (Array Ins
   unless (regs.map Prod.fst).eraseDups.length == regs.length do throw "duplicate register declaration"
   let code := whole.drop decls.length
   let labels := labelsOf code 0
-  unless (labels.map Prod.fst).eraseDups.length == labels.length do throw "duplicate label"
+  let names := labels.map Prod.fst
+  unless names.all PTXModel.EmittedLaunch.identifier && names.eraseDups.length == names.length do
+    throw "invalid or duplicate label"
   let code := code.filter (!·.endsWith ":")
   if code.any fun l => (words l).contains "rattle_shared" then
     unless rest.contains ".extern .shared .align 16 .b8 rattle_shared[];" do throw "no declaration of rattle_shared"
@@ -374,9 +378,12 @@ private def release (block : Array Thread) : Except String (Array Thread × Bool
 
 /-- The first pair of accesses that race. Accesses of different cells never do, so each cell is looked at alone. -/
 def race (trace : Array CtaAccessEvent) : Option (CtaAccessEvent × CtaAccessEvent) :=
-  let cells : Std.HashMap UInt32 (List CtaAccessEvent) := trace.foldr (init := {}) fun e cells =>
+  -- A thread that does the same to a cell again in the same phase adds no new pair. Without this a loop of n loads costs n² checks.
+  let (events, _) := trace.foldl (init := (#[], ({} : Std.HashSet CtaAccessEvent))) fun (events, seen) e =>
+    if seen.contains e then (events, seen) else (events.push e, seen.insert e)
+  let cells : Std.HashMap UInt32 (List CtaAccessEvent) := events.foldr (init := {}) fun e cells =>
     cells.insert e.address (e :: cells.getD e.address [])
-  (trace.toList.map (·.address)).eraseDups.findSome? fun address => findPhaseDataRace (cells.getD address [])
+  (events.toList.map (·.address)).eraseDups.findSome? fun address => findPhaseDataRace (cells.getD address [])
 
 private def mapBuffers (buffers : Array Buffer) : Except String (Std.HashMap Nat UInt32) := do
   let mut memory : Std.HashMap Nat UInt32 := {}

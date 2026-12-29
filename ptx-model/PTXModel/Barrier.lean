@@ -12,14 +12,14 @@ namespace PTXModel
 inductive MemSpace
   | global
   | shared
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- PTX memory ordering scope for scoped atomic operations. -/
 inductive AtomScope
   | cta
   | gpu
   | sys
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- Registers used by the CTA-level barrier, shared-memory, and atomic model. -/
 inductive CtaReg
@@ -206,7 +206,7 @@ inductive CtaAccessKind
   | read
   | write
   | atomicReadWrite (scope : AtomScope)
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 def CtaAccessKind.isRead : CtaAccessKind → Bool
   | .read => true
@@ -226,7 +226,7 @@ structure CtaAccessEvent where
   phase : Nat
   cta : UInt32 := 0
   device : Nat := 0
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- Errors raised by phase-locked CTA execution. -/
 inductive CtaError

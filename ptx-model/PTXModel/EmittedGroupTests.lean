@@ -119,6 +119,12 @@ private def tries (turn : Nat × Bool) : Nat :=
     "    ld.u32 %r11, [%rd1];\n    st.u32 [%rd1], %r10;\n") "exchanges_u32" (exchanges 12 (1, false)))
   "race at address 8192"
 
+-- 50,000 equal loads and one store of another thread: found at once, and no race when the phases differ.
+private def loads (storePhase : Nat) : Array CtaAccessEvent :=
+  (Array.replicate 50000 { threadIdx := 0, space := .global, address := 64, kind := .read, phase := 0 }).push
+    { threadIdx := 1, space := .global, address := 64, kind := .write, phase := storePhase }
+#guard (race (loads 0)).isSome && (race (loads 1)).isNone
+
 /-! ## What the reader refuses -/
 
 private def refuses (old new start : String) : Bool :=
@@ -135,7 +141,10 @@ private def refuses (old new start : String) : Bool :=
 #guard refuses ".param .u64 block_sums_param_1" ".param .u32 block_sums_param_1" "wrong parameters"
 #guard refuses ".extern .shared .align 16 .b8 rattle_shared[];" "" "no declaration of rattle_shared"
 #guard refuses ".target sm_70" ".target sm_60" "unsupported module directives"
-#guard refuses "L5:" "L2:" "duplicate label"
+#guard refuses "L5:" "L2:" "invalid or duplicate label"
+-- An instruction in front of a label is not dropped with it.
+#guard refuses "st.u32 [%rd20], %r13;" "st.u32 [%rd20], %r13; Lhidden:" "invalid or duplicate label"
+#guard refuses "L5:" "5L:" "invalid or duplicate label"
 #guard refuses "bra L5;" "bra L9;" "unsupported instruction"
 #guard failsWith (run (saved.replace "atom.add.u32" "atom.cta.add.u32") "atomics_u32" (changes 12 (1, false)))
   "unsupported instruction"

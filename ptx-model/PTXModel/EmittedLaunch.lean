@@ -43,7 +43,7 @@ private def Argument.ptxType : Argument → String
   | .u32 _ => "u32"
   | .f32 _ => "f32"
 
-private def identifier (s : String) : Bool :=
+def identifier (s : String) : Bool :=
   match s.toList with
   | [] => false
   | c :: cs => (c.isAlpha || c == '_' || c == '$') &&
