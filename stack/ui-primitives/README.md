@@ -17,6 +17,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/slider.rt`](src/slider.rt) | A whole-number slider: arrows, Page Up/Down, Home/End, clamped and snapped to steps |
 | [`src/range_slider.rt`](src/range_slider.rt) | Two slider thumbs for a low and a high value: each has its own label and limits, they can meet but not cross |
 | [`src/switch.rt`](src/switch.rt) | An on/off switch: Space or Enter flips it |
+| [`src/checkbox.rt`](src/checkbox.rt) | A checkbox: on, off or mixed; Space flips it, a mixed box becomes checked |
 | [`src/tooltip.rt`](src/tooltip.rt) | A tip shown on focus or hover that describes its trigger; Escape hides it |
 | [`src/hover_card.rt`](src/hover_card.rt) | A link with a panel about where it leads: opens on hover after a rest or on focus at once, stays while the pointer or focus is on it, Escape closes it |
 | [`src/select.rt`](src/select.rt) | A combobox over a listbox: opens on the choice, Up/Down, typeahead, Enter chooses, Escape cancels |
