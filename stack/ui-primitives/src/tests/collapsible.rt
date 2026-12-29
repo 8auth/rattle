@@ -15,7 +15,9 @@ fn enter_and_space_toggle_it() {
     assert!(section.is_open(), "Space opens it");
     section.key(Key::Space);
     assert!(!section.is_open(), "Space closes it");
-    assert!(!section.key(Key::Down).focus.is_some(), "other keys do nothing");
+    let reply = section.key(Key::Down);
+    assert!(!reply.focus.is_some(), "other keys do nothing");
+    assert!(!section.is_open(), "an unrelated key leaves it closed");
 }
 
 #[test]
