@@ -233,6 +233,8 @@ inductive CtaError
   | divergentBarrier (phase : Nat)
   | outOfFuel
   | trap (threadIdx : UInt32)
+  /-- The kernel has atomics on `.global` and on `.shared` memory. `AtomMem` is one memory for both. -/
+  | mixedAtomics
 deriving DecidableEq, Repr
 
 /-- Per-thread execution state inside a CTA. -/
@@ -514,14 +516,25 @@ def runCtaPhasesLoop (code : List CtaInstr) (phaseFuel : Nat)
       | .divergent =>
           .error (.divergentBarrier phase)
 
+def CtaInstr.isSharedAtomic : CtaInstr → Bool
+  | .atomU32 _ _ .shared .. => true
+  | .atomCasU32 _ .shared .. => true
+  | _ => false
+
+def CtaInstr.isGlobalAtomic : CtaInstr → Bool
+  | .atomU32 _ _ .global .. => true
+  | .atomCasU32 _ .global .. => true
+  | _ => false
+
 /-- Phase-locked CTA execution starting all `blockDimX` threads at `pc = 0`, `phase = 0`.
-Rejects `blockDimX == 0` with `.trap 0` and checks barrier uniformity at every phase boundary.
+Rejects `blockDimX == 0` with `.trap 0` and atomics on both memory spaces with `.mixedAtomics`, and checks barrier uniformity at every phase boundary.
 Both `phaseFuel` and `maxPhases` are recursion budgets for interpretability, not threat-model
 assumptions or hardware guarantees. -/
 def runCtaPhased (code : List CtaInstr) (blockDimX : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel : Nat := 64) (maxPhases : Nat := 64) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
+  else if code.any (·.isSharedAtomic) && code.any (·.isGlobalAtomic) then .error .mixedAtomics
   else
     let threads := mkCtaThreads blockDimX.toNat 0
     runCtaPhasesLoop code phaseFuel 0 threads globalMem sharedMem atomMem [] maxPhases
@@ -658,11 +671,6 @@ structure CtaLaunchResult where
   globalMem : Memory
   atomMem : AtomMem
   trace : List CtaAccessEvent
-
-def CtaInstr.isSharedAtomic : CtaInstr → Bool
-  | .atomU32 _ _ .shared .. => true
-  | .atomCasU32 _ .shared .. => true
-  | _ => false
 
 /-- Run CTA `ctaId` like `runCtaPhased`, with its number in `.ctaid` and on every event. -/
 def runCtaAt (code : List CtaInstr) (blockDimX ctaId : UInt32)

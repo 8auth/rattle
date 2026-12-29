@@ -259,8 +259,25 @@ private def casOnce (cell expected new : UInt32) : Option (AtomMem × Option UIn
 #guard casOnce 5 5 6 == leaves 5 6
 #guard casOnce 5 4 6 == leaves 5 5
 -- An address that is not aligned, and one past the last cell.
-#guard atomOnce (.atomU32 .exch .gpu .global .old .tmp0 .tmp0) 0 2 == none
-#guard atomOnce (.atomCasU32 .gpu .global .old .tmp0 .tmp0 .tmp0) 0 12 == none
+private def atomFaults (instr : CtaInstr) (address : UInt32) : Bool :=
+  let ts : CtaThreadState :=
+    { threadIdx := 0, regs := [(.gAddr, .u32 address)], pc := 0, halted := false, waitingBarrier := none }
+  (stepCta [instr] 0 ts [] [] [7, 8, 9]).isNone
+#guard [2, 12].all fun address =>
+  atomFaults (.atomU32 .exch .gpu .global .old .gAddr .tmp0) address &&
+  atomFaults (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) address
+#guard !atomFaults (.atomU32 .exch .gpu .global .old .gAddr .tmp0) 8 &&
+  !atomFaults (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) 8
+-- One CTA can count in either memory, but not in both: they would be the same cells here.
+private def countsIn (spaces : List MemSpace) : Except CtaError AtomMem :=
+  (runCtaPhased ([.movU32 .gAddr 0, .movU32 .tmp0 1] ++
+    spaces.map (.atomU32 .add .cta · .old .gAddr .tmp0) ++ [.ret]) 4 [] [] [0]).map (·.atomMem)
+#guard match countsIn [.global], countsIn [.shared] with
+  | .ok g, .ok s => g == [4] && s == [4]
+  | _, _ => false
+#guard match countsIn [.global, .shared], countsIn [.shared, .global] with
+  | .error .mixedAtomics, .error .mixedAtomics => true
+  | _, _ => false
 
 -- Every thread of two CTAs applies one operation with its own number to the same cell.
 private def eachThread (op : AtomOp) (scope : AtomScope) (init : UInt32) : Option (AtomMem × Bool) :=

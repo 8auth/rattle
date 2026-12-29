@@ -165,6 +165,22 @@ Neither kernel has a data race. `PTXModel/EmittedRaceProof.lean` has a theorem f
 `EmittedAccessTrace.lean` says what counts as a conflict and records the loads and stores of a run without changing the
 run. `EmittedConflictTests.lean` and `EmittedRaceTests.lean` have examples of both.
 
+### Kernels whose threads work together
+
+`emitted/group.ptx` has three kernels of `rattle/tests/ptx/kernels/lib.rt` as `emit_ptx` wrote them, cut out of the
+module with its first lines: `block_sums` adds up each block's numbers in shared memory with `bar.sync`, `atomics_u32`
+has every thread change the same six cells, and `exchanges_u32` counts with compare-and-exchange and passes numbers on
+with exchange. `PTXModel/EmittedGroup.lean` reads such a text and runs it. The threads of all blocks take turns of a
+chosen length, from either end, and a launch with a data race is refused, by the rules of `Barrier.lean`.
+`PTXModel/EmittedGroupTests.lean` compares the results with plain sums and folds, and has launches that must be refused:
+a missing barrier, a load and a store in place of an atomic operation, and too little shared memory.
+
+These are runs, not theorems, and the model is stricter than PTX in two places. A thread that ends while others of its
+block wait at a barrier is an error, and so is reading shared memory that no thread of the block wrote. It is also
+simpler: memory has one order for all threads, so it can't judge a kernel that uses an atomic operation to tell another
+thread that other cells are ready. An atomic operation without a scope in its name has the scope `.gpu`, as the PTX
+manual says. Cells of 64 bits are missing.
+
 `lake` doesn't watch the `.ptx` file, so build from clean after changing it. Nothing yet checks that the files are still
 what `emit_ptx` writes: those kernels are not on `main`.
 
