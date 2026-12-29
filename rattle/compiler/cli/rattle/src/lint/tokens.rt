@@ -18,6 +18,7 @@ pub struct Token<'a> {
 #[derive(Drop)]
 pub struct Tokens<'a> {
     all: Vec<Token<'a>>,
+    is_rs: bool,
 }
 
 impl<'a> Tokens<'a> {
@@ -58,10 +59,15 @@ impl<'a> Tokens<'a> {
             }
         }
         if open.is_empty() {
-            Some(Tokens { all })
+            Some(Tokens { all, is_rs })
         } else {
             None
         }
+    }
+
+    #[never_panics]
+    pub fn is_rs(&self) -> bool {
+        self.is_rs
     }
 
     #[never_panics]
@@ -124,6 +130,23 @@ impl<'a> Tokens<'a> {
 #[never_panics]
 pub fn bare(text: &str) -> &str {
     text.strip_prefix("r#").unwrap_or(text)
+}
+
+#[never_panics]
+pub fn is_keyword_name(name: &str, is_rs: bool) -> bool {
+    let kind = syntax::first_token(name.as_bytes()).0;
+    !matches!(kind, syntax::TokenKind::Identifier) && !(is_rs && kind.is_name_in_rs(name))
+}
+
+/// Keeps `r#match` distinct from the keyword `match`, while still pairing `r#count` with `count`
+/// (and in `.rs` files, pairing `r#ghost` with contract words that are ordinary names there).
+#[never_panics]
+pub fn matches_name(token: &str, raw_name: &str, name: &str, is_rs: bool) -> bool {
+    if raw_name.starts_with("r#") && is_keyword_name(name, is_rs) {
+        token == raw_name
+    } else {
+        bare(token) == name
+    }
 }
 
 /// A keyword counts too, but not a literal.

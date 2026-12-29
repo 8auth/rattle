@@ -903,7 +903,17 @@ pub fn raw_idents(flag: bool) -> u32 {
         false => badVar + 1,
     }
 }
+#[must_use]
+pub fn r#match() -> u32 { 1 }
+pub fn call_raw_match(flag: bool) -> u32 {
+    r#match();
+    match flag {
+        true => 1,
+        false => 2,
+    }
+}
 END
 finds raw_idents.rs \
     'raw_idents.rs:6:13 warning: variable `match` doesn'"'"'t need to be `mut` [unused_mut]' \
-    'raw_idents.rs:7:9 warning: variable `badVar` should have a name `like_this` [non_snake_case]'
+    'raw_idents.rs:7:9 warning: variable `badVar` should have a name `like_this` [non_snake_case]' \
+    'raw_idents.rs:16:5 warning: unused result of `match`, which is `#[must_use]` [unused_must_use]'

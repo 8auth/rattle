@@ -6,7 +6,7 @@
 
 use super::levels::Lint;
 use super::page::Page;
-use super::tokens::{Tokens, bare, is_name};
+use super::tokens::{Tokens, bare, is_name, matches_name};
 use super::{Doubt, Finding, may_be_variable, span_of};
 
 /// A `mut` that may be unused, though it is no finding, is a doubt.
@@ -64,23 +64,6 @@ fn binds(tokens: &Tokens<'_>, index: usize) -> bool {
         && is_name(tokens.text(index.saturating_add(1)))
         && !matches!(before, "&" | "&&" | "*" | "pin" | "raw" | "ref" | "static")
         && !before.starts_with('\'')
-}
-
-#[never_panics]
-fn is_keyword_name(name: &str, is_rs: bool) -> bool {
-    let kind = syntax::first_token(name.as_bytes()).0;
-    !matches!(kind, syntax::TokenKind::Identifier) && !(is_rs && kind.is_name_in_rs(name))
-}
-
-/// Keeps `r#match` distinct from the keyword `match`, while still pairing `r#count` with `count`
-/// (and in `.rs` files, pairing `r#ghost` with contract words that are ordinary names there).
-#[never_panics]
-fn matches_name(token: &str, raw_name: &str, name: &str, is_rs: bool) -> bool {
-    if raw_name.starts_with("r#") && is_keyword_name(name, is_rs) {
-        token == raw_name
-    } else {
-        bare(token) == name
-    }
 }
 
 #[never_panics]
