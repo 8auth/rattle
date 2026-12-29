@@ -39,6 +39,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/table_of_contents.rt`](src/table_of_contents.rt) | A table of contents: links to the headings of a long page, nested by level, marking the section in view as the page scrolls |
 | [`src/virtual_list.rt`](src/virtual_list.rt) | A list of any length that builds only the rows near the visible part and the focused one; rows of different heights, measured as they show |
 | [`src/feed.rt`](src/feed.rt) | A growing list of articles with paging keys, load announcements and a retry button |
+| [`src/sortable_list.rt`](src/sortable_list.rt) | Reorder a list with a keyboard or pointer, with a preview and spoken positions |
 | [`src/scroll_area.rt`](src/scroll_area.rt) | A part that scrolls, with a scroll bar to style: the thumb is dragged, a press beside it moves a page, and the area takes the keys |
 | [`src/pull_to_refresh.rt`](src/pull_to_refresh.rt) | A list that loads again when a finger pulls it down from its top, or by its button |
 | [`src/file_drop.rt`](src/file_drop.rt) | A drop zone with a real file button: drag or choose files, checked against type, count and size limits, with a remove button for each chosen file |
@@ -148,6 +149,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Data table | A click on a column name (`press`), and the text of a filter after each edit (`filter`); `shown` says which of its rows are shown |
 | Virtual list | How far it is scrolled (`scroll`), the height of the visible part (`set_view`) and of each row built (`measured`); after each change, scroll to `top` |
 | Feed | Which post received focus (`focus_post`), the last visible post when the page scrolls and after each render (`visible_through`), and each load's result |
+| Sortable list | Keys, handle focus and button activation, measured row heights and pointer positions, and cancellation on focus loss or pointer cancel. Apply a returned move to the app's rows after the drop. |
 | Scroll area | The lengths of the content and the view (`resize`), the position when it scrolls (`scroll`), and the pointer on the bar: `press`, `drag`, `release`; after each change, scroll to `position` |
 | Pull to refresh | The position when it scrolls (`scroll`), and the first finger: `press`, `drag`, `release`, or `cancel` when the platform takes the touch over. Load when `release` or `refresh` (the button) returns true, then call `done` |
 | File drop | `drag_over` when a drag enters, `leave` or `cancel` when it leaves, and `drop` or `choose` with the files; `remove` for the button on a chosen file |
@@ -204,6 +206,53 @@ the last article, or to the feed when it is empty. After `ended` the
 status announces the end, with a separate app-supplied message when
 there were no posts. The [example](examples/feed.rt) renders these
 states for the [Chrome check](test_tree_grid.py).
+
+## Sortable lists
+
+Give `SortableList::new` the row names in the app's order. `view` builds a
+named list and a polite live region. Give its row callback display content
+without focusable elements so the list has one Tab stop. Use `ENGLISH` or
+supply a `Words` formatter for the handle labels and announcements. The
+formatter receives a one-based place. When a move is canceled, it receives
+the original place and row count, even if the app removed the row.
+
+Up, Down, Home and End focus handles. Space or Enter picks up the focused
+row and sets the handle's pressed state. `ENGLISH` includes the move keys in
+the pickup announcement. A custom `Words` formatter supplies its own
+announcement. Up and Down preview the previous and next place in either
+text direction. Left and Right are aliases while lifted. Home and End preview
+the first and last place. Space or Enter drops the row. Escape or loss of focus cancels the move.
+Move focus according to `Reply::focus`,
+keep the handle visible, and prevent the key's default when `Reply::handled`
+is true. Prevent the default on repeated Space and Enter keydowns at the
+handle and skip passing them to `key`. Pass repeated arrow keys through.
+Route button activation without a key or pointer event through the same
+action. Pass a new handle's focus to `focus` and call `cancel` when focus
+leaves a lifted handle.
+
+For a pointer, pass a press on a handle and the primary pointer coordinates
+relative to the viewport. Pass the row heights in the app's order, including
+spacing, and the current scroll position to `drag`. The first movement past
+the threshold lifts the row and previews its current place. Feed each tick's
+`edge` result to the host's scroller, then pass the actual scroll position and
+pointer back to `drag`. On pointer up call
+`release`, and on pointer cancellation call `cancel`. Escape also cancels
+a press before it reaches the drag threshold.
+
+A returned `Move` supplies two zero-based indices. Remove the row at `from`,
+insert it at `to`, then update the names with `set_names`. A change to the
+names or row count during a lift cancels the move. Before replacing or
+reordering rows with the same names in the same order, call `cancel` so
+the pending move cannot apply to a different row. The preview does not
+change the app's order. This component builds all its rows. Moving between
+lists, moving several rows, and combining it with `virtual_list` are outside
+its scope.
+
+Run `python3 -B stack/ui-primitives/test_tree_grid.py --adapter` to check the
+example's event adapter and its planted faults in Chrome without building the app.
+Without `--adapter` the command runs that check and those of the tree grid and
+the feed. Once Rattle supports the browser target, it also checks the compiled
+example's keyboard, mouse and touch input, including a drag that scrolls.
 
 ## One-time codes
 

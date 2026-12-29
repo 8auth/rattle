@@ -42,6 +42,7 @@ mod separator;
 mod sheet;
 mod sidebar;
 mod slider;
+mod sortable_list;
 mod table_of_contents;
 mod switch;
 mod tabs;
