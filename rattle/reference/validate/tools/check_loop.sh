@@ -7,7 +7,9 @@
 set -euo pipefail
 ANTT=${ANTT:-antt}
 cd "$(dirname "$0")/.."
-cache=$(cd "$(mktemp -d)" && pwd -P); export ANTT_CACHE_DIR=$cache
+cache=$(mktemp -d)
+cache=$(CDPATH= cd "$cache" && pwd -P)
+export ANTT_CACHE_DIR=$cache
 probe=src/CheckParse.antt
 [ ! -e "$probe" ] || { echo "$probe is in the way: remove it" >&2; exit 1; }
 cp src/Lib.antt "$cache/Lib.antt"
