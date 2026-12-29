@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use super::{attr, role_attr, with_role};
 use crate::meter::{Meter, Range};
 use ui::a11y::Role;
@@ -60,4 +62,11 @@ fn the_tree_has_a_named_meter_with_its_range_and_value() {
     assert_eq!(attr(&at_edge, &with_role(&at_edge, Role::Meter)[0].path, "data-state").as_deref(), Some("good"), "the low threshold counts as good");
     let at_high = Meter::new(0, 10, 3, 7, 7).view("Level", "7 of 10 (good)").unwrap();
     assert_eq!(attr(&at_high, &with_role(&at_high, Role::Meter)[0].path, "data-state").as_deref(), Some("good"), "the high threshold counts as good");
+}
+
+#[test]
+fn empty_value_text_is_rejected() {
+    let meter = Meter::new(0, 100, 25, 75, 40);
+    assert!(meter.view("Disk", "").is_err(), "empty text is not readable");
+    assert!(meter.view("Disk", "   ").is_err(), "whitespace-only text is not readable");
 }
