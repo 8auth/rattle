@@ -551,6 +551,13 @@ impl Checker<'_> {
             let mut lifetimes = self.cx.lifetimes(part).iter();
             let has_higher_ranked =
                 lifetimes.any(|it| matches!(it, Lifetime::HigherRanked { .. }));
+            let passes_on = match head {
+                Head::Named(id) => is_all_covariant(self.cx.definition(id).1.variances()),
+                head => matches!(
+                    head,
+                    Head::Reference(Access::Shared) | Head::Array | Head::Tuple | Head::Dyn
+                ),
+            };
             // A function pointer is covariant in its result and contravariant in its parameters.
             if !has_higher_ranked
                 && matches!(head, Head::Function { .. })
@@ -560,16 +567,7 @@ impl Checker<'_> {
                     return false;
                 }
                 parts.push(*result);
-                continue;
-            }
-            let passes_on = match head {
-                Head::Named(id) => is_all_covariant(self.cx.definition(id).1.variances()),
-                head => matches!(
-                    head,
-                    Head::Reference(Access::Shared) | Head::Array | Head::Tuple | Head::Dyn
-                ),
-            };
-            if passes_on && !has_higher_ranked {
+            } else if passes_on && !has_higher_ranked {
                 parts.enter(self.cx.children(part));
             } else if self.has_lifetime(part) {
                 return false;
