@@ -1207,6 +1207,9 @@ fn a_kept_statement_can_be_read_in_text_then_binary() {
         // Second call (same SQL, reused): Describe(S) Bind Execute Sync.
         let frames: Vec<(u8, Vec<u8>)> = (0..4).map(|_| p.msg()).collect();
         assert_eq!(frames.iter().map(|f| f.0).collect::<Vec<u8>>(), b"DBES");
+        // Bind asks for binary result format (one result format code = 1).
+        let bind = &frames[1].1;
+        assert_eq!(&bind[bind.len() - 4..], &[0, 1, 0, 1]);
         // ParameterDescription + RowDescription (text, from statement describe) + BindComplete + DataRow(binary) + CommandComplete + ReadyForQuery
         let mut rd = (1i16).to_be_bytes().to_vec();
         rd.extend(cstr("n"));

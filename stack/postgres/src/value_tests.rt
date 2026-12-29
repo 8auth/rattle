@@ -127,7 +127,7 @@ fn timestamptz_text_form_and_its_limits() {
     assert!(TimestampTz::new(2024, 1, 15, 8, 30, 0, 1_000_000, 0).is_err());
     assert!(TimestampTz::new(2024, 1, 15, 8, 30, 0, 0, 86_400).is_err());
     assert!(TimestampTz::new(2024, 1, 15, 8, 30, 0, 0, -86_400).is_err());
-    assert!(TimestampTz::new(0, 1, 15, 8, 30, 0, 0, 0).is_ok(), "year zero (1 BC) is now read");
+    assert!(TimestampTz::new(0, 1, 15, 8, 30, 0, 0, 0).is_err(), "BC is not read");
     assert!(TimestampTz::new(2024, 2, 30, 8, 30, 0, 0, 0).is_err());
 }
 
@@ -175,7 +175,7 @@ fn timestamptz_reads_the_servers_output_and_refuses_the_rest() {
         "2024-01-15 08:30:00+5", "2024-01-15 08:30:00.+00", "2024-01-15 08:30:00.1234567+00",
         "2024-01-15 25:00:00+00", "2024-01-15 08:60:00+00", "2024-01-15 08:30:60+00",
         "2024-01-15 08:30:00+24:00", "2024-01-15 08:30:00+05:75", "2024-01-15 08:30:00+05:30:75",
-        "0001-01-01 BC 00:00:00+00", "2024-01-15 08:30:00+00 extra",
+        "0001-01-01 00:00:00+00 BC", "0001-01-01 BC 00:00:00+00", "2024-01-15 08:30:00+00 extra",
         "2024-01-15  08:30:00+00", "Infinity",
     ] {
         assert!(refused(TimestampTz::from_text(text)), "{text:?}");
@@ -184,7 +184,6 @@ fn timestamptz_reads_the_servers_output_and_refuses_the_rest() {
     for ts in [
         TimestampTz::new(2024, 1, 15, 8, 30, 0, 123456, 19800).unwrap(),
         TimestampTz::new(10000, 12, 31, 23, 59, 59, 999999, -19800).unwrap(),
-        TimestampTz::new(0, 1, 1, 0, 0, 0, 0, 0).unwrap(),
         TimestampTz::Infinity,
         TimestampTz::NegInfinity,
     ] {
@@ -348,7 +347,7 @@ fn timestamptz_keeps_postgresqls_own_year_range() {
     assert!(TimestampTz::new(294_277, 1, 1, 0, 0, 0, 0, 0).is_err(), "after 294276 AD");
     assert!(TimestampTz::new(300_000, 1, 1, 0, 0, 0, 0, 0).is_err(), "the server refuses this year");
     assert!(TimestampTz::new(5_874_897, 12, 31, 0, 0, 0, 0, 0).is_err(), "`date`'s ceiling is not `timestamptz`'s");
-    assert!(TimestampTz::new(0, 1, 1, 0, 0, 0, 0, 0).is_ok(), "year zero (1 BC) is now read");
+    assert!(TimestampTz::new(0, 1, 1, 0, 0, 0, 0, 0).is_err(), "BC is not read");
     // What the constructor blesses is text the server accepts, and the reader
     // refuses the years the server cannot write.
     assert_eq!(
@@ -401,8 +400,8 @@ fn unix_micros_at_the_edges_of_what_i64_can_hold() {
     let first = TimestampTz::new(1, 1, 1, 0, 0, 0, 0, 0).unwrap();
     let first_micros = first.unix_micros().unwrap();
     assert_eq!(TimestampTz::from_unix_micros(first_micros).unwrap(), first);
-    // One microsecond before it is year zero (1 BC), which the constructor now accepts.
-    assert!(TimestampTz::from_unix_micros(first_micros - 1).is_ok());
+    // One microsecond before it is BC, which the constructor refuses.
+    assert!(TimestampTz::from_unix_micros(first_micros - 1).is_err());
     // i64::MAX microseconds after the epoch is a date the constructor
     // accepts, and it round-trips.
     let top = TimestampTz::from_unix_micros(i64::MAX).unwrap();
@@ -735,3 +734,30 @@ fn binary_timestamptz_gives_the_same_value_and_wrong_length_is_an_error() {
         assert!(refused(row.get_timestamptz(0)), "len {}", bad.len());
     }
 }
+
+#[test]
+fn binary_getters_reject_wrong_type_oid_or_wrong_length() {
+    use crate::message::Format;
+    // int8 value as timestamptz / timestamp oid -> rejected by type.
+    let int8 = 5i64.to_be_bytes().to_vec();
+    let row = Row::with_meta(vec![Some(int8.clone())], vec![Format::Binary], vec![20]);
+    assert!(refused(row.get_timestamptz(0)));
+    let row = Row::with_meta(vec![Some(int8.clone())], vec![Format::Binary], vec![1114]);
+    assert!(refused(row.get_timestamptz(0)));
+    // int4 as bytea
+    let row = Row::with_meta(vec![Some(7i32.to_be_bytes().to_vec())], vec![Format::Binary], vec![23]);
+    assert!(refused(row.get_bytea(0)));
+    // text as uuid
+    let row = Row::with_meta(vec![Some(b"hello".to_vec())], vec![Format::Binary], vec![25]);
+    assert!(refused(row.get_uuid(0)));
+    // get_text on a text column in binary form is allowed.
+    let row = Row::with_meta(vec![Some(b"hello".to_vec())], vec![Format::Binary], vec![25]);
+    assert_eq!(row.get_text(0).unwrap(), Some("hello"));
+    // float4 overflow text is rejected (not infinity).
+    let row = Row::with_meta(vec![Some(b"1e400".to_vec())], vec![Format::Text], vec![700]);
+    assert!(refused(row.get_f64(0)));
+    // integer column with wrong length in binary get_f64.
+    let row = Row::with_meta(vec![Some(vec![0u8; 3])], vec![Format::Binary], vec![23]);
+    assert!(refused(row.get_f64(0)));
+}
+
