@@ -563,13 +563,13 @@ impl Connection {
         result
     }
 
-    /// Commands that leave session state behind. A connection that ran one is
-    /// closed when it comes back to the pool, so the next caller gets a clean
-    /// session.
+    /// Commands that leave session state behind, or end the connection. A
+    /// connection that ran one is closed when it comes back to the pool, so the
+    /// next caller gets a clean session.
     fn taints_state(args: &[&[u8]]) -> bool {
         let Some(cmd) = args.first() else { return false; };
         let is = |name: &[u8]| cmd.len() == name.len() && cmd.iter().zip(name.iter()).all(|(a, b)| a.to_ascii_uppercase() == *b);
-        if is(b"SELECT") || is(b"MULTI") || is(b"WATCH") || is(b"AUTH") || is(b"HELLO") || is(b"RESET") || is(b"MONITOR") || is(b"SUBSCRIBE") || is(b"PSUBSCRIBE") || is(b"UNSUBSCRIBE") || is(b"PUNSUBSCRIBE") || is(b"SSUBSCRIBE") || is(b"SUNSUBSCRIBE") || is(b"DISCARD") {
+        if is(b"SELECT") || is(b"MULTI") || is(b"WATCH") || is(b"AUTH") || is(b"HELLO") || is(b"RESET") || is(b"MONITOR") || is(b"SUBSCRIBE") || is(b"PSUBSCRIBE") || is(b"UNSUBSCRIBE") || is(b"PUNSUBSCRIBE") || is(b"SSUBSCRIBE") || is(b"SUNSUBSCRIBE") || is(b"DISCARD") || is(b"QUIT") {
             return true;
         }
         if is(b"CLIENT") {
@@ -729,9 +729,9 @@ impl Connection {
 
     /// Whether the connection still has the state the pool gave it. A command
     /// that changes session state (`SELECT`, `MULTI`, `WATCH`, `AUTH`,
-    /// `SUBSCRIBE`/`PSUBSCRIBE`/`UNSUBSCRIBE`/`PUNSUBSCRIBE`, `CLIENT REPLY`
-    /// ...) marks it not reusable, so the pool closes it instead of handing the
-    /// changed session to the next caller.
+    /// `SUBSCRIBE`/`PSUBSCRIBE`/`UNSUBSCRIBE`/`PUNSUBSCRIBE`, `CLIENT REPLY`,
+    /// `QUIT` ...) marks it not reusable, so the pool closes it instead of
+    /// handing the changed session to the next caller.
     pub fn is_reusable(&self) -> bool {
         !self.unusable && !self.tainted
     }
