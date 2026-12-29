@@ -92,6 +92,10 @@ pub fn stops(how: u32) -> u32 {
             std::thread::park();
             0
         }
+        7 => {
+            eprint!("{}TAIL_MARKER", "x".repeat(5000));
+            0
+        }
         _ => deeper(how) as u32,
     }
 }
