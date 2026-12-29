@@ -47,6 +47,8 @@ pub enum Error {
     LostTest,
     /// Ghost code counts as one.
     ContractInRsFile,
+    /// Of a `.rt` file that can leave anything out.
+    ContractBesideConditions,
     DialectInRsFile,
     /// A constant's body stopped inside these functions, of which the innermost is first.
     Computing(Stop, Vec<String>),
@@ -168,6 +170,15 @@ impl Error {
         match self {
             Error::Elaborate(error, _) => error.is_at_limit(),
             _ => matches!(self, Error::Borrows(borrowck::Error::EndlessType)),
+        }
+    }
+
+    /// The name that `rattle --explain` takes for it, if it has one.
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Error::Borrows(error) => error.code(),
+            Error::Elaborate(elaborate::Error::LosesLinear, _) => Some("lost-value"),
+            _ => None,
         }
     }
 

@@ -142,7 +142,7 @@ class Handler(SimpleHTTPRequestHandler):
 def run(directory):
     site = directory / "site"
     site.mkdir()
-    build(HERE / "examples/heavy.rs", site / "heavy.wasm")
+    build(HERE / "examples/heavy.rt", site / "heavy.wasm")
     if os.fsencode(HERE.parent) in (site / "heavy.wasm").read_bytes():
         raise SystemExit("heavy.wasm includes the local checkout path")
     shutil.copyfile(HERE / "src/ui.js", site / "ui.js")
@@ -169,5 +169,5 @@ def run(directory):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
         run(Path(work))

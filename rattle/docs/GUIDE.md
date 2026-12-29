@@ -47,6 +47,13 @@ fn normalize(word: &str) -> String {
 
 This only shows that the program is safe, so it may still panic, run forever or print the wrong answer. The two dialects can call each other, and [the dialect's README](../tests/dialect/README.md) describes how it differs from Rust. The rest of this guide is about plain Rattle.
 
+## Checking warnings
+
+Run `rattle lint ROOT --crate-name NAME --output FILE` to check a crate without
+building it. For example, `while_true` recommends `loop` in place of
+`while true`; `#[allow(while_true)]` suppresses it where needed. See
+[Warnings](REFERENCE.md#warnings) for the other lints and how to set their levels.
+
 ## Contracts
 
 A contract states what a function assumes and what it guarantees.
@@ -106,6 +113,32 @@ pub fn push(&mut self, value: T)
 A contract never rules out running out of stack, and only [a special limit](../compiler/proving/statements/README.md#what-a-call-may-do) rules out running out of heap. A generic function's contract assumes that the trait methods it calls behave too. [The reference](REFERENCE.md#contracts) has the other limits, including for threads, `async` and IO.
 
 Contracts can also describe [IO](../tests/programs/cat/src/main.rt), [locks](../tests/programs/counter/src/main.rt) and [cancellation](../tests/programs/cancel/src/main.rt). See [the notation table](../library/core/README.md#reading-a-contract) for how to read these, and [the contract reference](../compiler/proving/statements/README.md) for the other clauses.
+
+### Checking what a contract leaves out
+
+Two reviewers approve a request. Each cites either the standard rule or an
+exception. Knowing that both approved isn't enough for the caller to decide
+which rule to apply. If the reasons differ, the request needs another review.
+
+| First reason (`x`) | Second reason (`y`) | Required result |
+|---|---|---|
+| Standard | Standard | Standard |
+| Standard | Exception | Review |
+| Exception | Standard | Review |
+| Exception | Exception | Exception |
+
+Suppose the only `ensures` clause says "if the reasons agree, return that
+reason." A function that always returns the first reason satisfies this clause,
+even though it gives the wrong answer in both middle rows. Add a guarantee that
+the result is `Review` when the reasons differ.
+
+Now try adding `requires { x ≡ y }`. Each verified caller would have to prove
+agreement before the call. That excludes both middle rows, so always
+returning the first reason satisfies even the stronger guarantee.
+
+When reviewing a contract, pick a case like `(Standard, Exception)` and ask
+two questions. Does `requires` admit the call? Does `ensures` rule out every
+wrong result for that call?
 
 ### Invariants and models
 

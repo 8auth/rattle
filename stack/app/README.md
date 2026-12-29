@@ -1,9 +1,10 @@
 # app
 
 The `app` command creates, serves and bundles a web app (issue #264), and
-packages a desktop program as a macOS app or a Linux `.deb` or `.rpm` (issue #355). It
-uses `files` to serve, `server` for the socket and `assets` for the hashed
-names, and `compress` and `crypto` for a Linux package. Standard library only.
+packages a desktop program as a macOS app, a Linux `.deb` or `.rpm`, or a Windows
+`.msi` (issue #355). It uses `files` to serve, `server` for the socket and `assets`
+for the hashed names, `compress` and `crypto` for a Linux or Windows package, and
+`image` for a Windows icon. Standard library only.
 
 ```
 app new shop                # writes shop/: index.html, assets/, README.md
@@ -14,6 +15,7 @@ app bundle shop --out site
 app package target/shop --dmg   # writes dist/Shop.app and dist/Shop-1.0.dmg
 app package target/shop --deb   # writes dist/com.example.shop_1.0_amd64.deb
 app package target/shop --rpm   # writes dist/com.example.shop-1.0-1.x86_64.rpm
+app package shop.exe --msi      # writes dist/Shop-1.0-x64.msi
 app completions zsh         # the script that completes all this in a shell
 app doctor                  # looks for the tools a build with ui needs
 ```
@@ -44,14 +46,12 @@ An app's folder has its pages at the top (`index.html` and any other
   `eval "$(app completions bash)"` to `~/.bashrc`. For zsh, add
   `eval "$(app completions zsh)"` to `~/.zshrc` after `compinit`. For fish,
   write it to `~/.config/fish/completions/app.fish`.
-- `doctor` looks for what an app written with `ui` needs to be compiled to
-  WebAssembly: rustc, a linker, rustc's WebAssembly library and Python. It
-  compiles two empty programs to be sure, in a temporary folder it deletes.
-  Under each missing tool is the way to get it; it installs nothing itself.
-  Chrome, which only the browser tests use, may be missing. The exit status
-  is 1 when a needed tool is missing. An app of plain pages needs none of
-  them. `doctor` itself has to be built with rustc: a program built with
-  Rattle can't start others yet, and says so.
+- `doctor` looks for what an app written with `ui` needs: the Rattle compiler
+  and Python. Under each missing tool is the way to get it; it installs nothing
+  itself. Chrome, which only the browser tests use, may be missing. The exit
+  status is 1 when a needed tool is missing. An app of plain pages needs none of
+  them. A program built with Rattle can't start others yet, so today `doctor`
+  says that and ends.
 
 ## A macOS app
 
@@ -85,8 +85,8 @@ the user:
 | `microphone` | `NSMicrophoneUsageDescription`, and the audio input entitlement |
 
 Without the key macOS does not ask: it ends a program that tries. A component asks and
-looks at the answer with [`ui_desktop::native`](../ui-desktop/README.md). A `.deb` or
-`.rpm` has no such permissions, so there the two keys do nothing.
+looks at the answer with [`ui_desktop::native`](../ui-desktop/README.md). A `.deb`,
+`.rpm` or `.msi` has no such permissions, so there the two keys do nothing.
 
 | Option | What |
 |---|---|
@@ -156,7 +156,35 @@ release is always 1. `rpm` from version 4.14 checks the package's SHA-256 digest
 or SHA-1 one for older versions. The package is not signed, so a system set
 to install only signed packages refuses it.
 
-Windows, Android and iOS packages are still to come.
+## A Windows package
+
+`app package PROGRAM --msi` makes a package that Windows Installer installs, for
+everyone who uses the computer. It works on any system, runs no other tool and
+downloads nothing. It reads the same `app.json` and asks for `maintainer`, whose name
+without the e-mail address Windows shows as the publisher; `description` is shown too
+if it is there. The program's name has to end in `.exe`, and its processor (x64, arm64
+or x86) is read from it.
+
+| Where | What |
+|---|---|
+| `Program Files\NAME\bin\PROGRAM.exe` | The program |
+| `Program Files\NAME\Resources\` | The files of `resources`: `..\Resources` from the program's own folder, as on macOS |
+| The Start menu | A shortcut, with the icon |
+| The list of installed apps | Its name, version, publisher and icon, and the way to remove it |
+
+To install into another folder: `msiexec /i Shop-1.0-x64.msi INSTALLDIR="D:\Shop"`.
+
+- A package replaces the one with the same `id` that is installed: an older version, or
+  another build of the same one. Over a newer version it refuses to install.
+- Windows compares three numbers, the first two up to 255 and the third up to 65535; a
+  larger number is an error.
+- A name or path that Windows can't hold is an error: `aux.txt`, `a:b`, a name that ends
+  in a dot, two files whose names differ only in capitals, or a path that is too long.
+- No program or script of the package runs when it is installed or removed. The same
+  input gives the same bytes, dated 1 January 2000.
+- The package is not signed, so Windows warns that it does not know the publisher.
+
+Android and iOS packages are still to come.
 
 ## A GitHub release
 
@@ -191,11 +219,13 @@ for `gh`, and `stack/test.sh` runs that too.
 
 ## Library API
 
-The public modules declared in [`src/lib.rs`](src/lib.rs) are
-[`args`](src/args.rs), [`complete`](src/complete.rs), [`deb`](src/deb.rs),
-[`doctor`](src/doctor.rs), [`package`](src/package.rs), [`page`](src/page.rs),
-[`rpm`](src/rpm.rs), [`run`](src/run.rs),
-[`template`](src/template.rs), and [`watch`](src/watch.rs). The CLI is one
+The public modules declared in [`src/lib.rt`](src/lib.rt) are
+[`args`](src/args.rt), [`cabinet`](src/cabinet.rt),
+[`complete`](src/complete.rt), [`compound`](src/compound.rt), [`deb`](src/deb.rt),
+[`doctor`](src/doctor.rt), [`msi`](src/msi.rt),
+[`package`](src/package.rt), [`page`](src/page.rt),
+[`rpm`](src/rpm.rt), [`run`](src/run.rs),
+[`template`](src/template.rt), and [`watch`](src/watch.rt). The CLI is one
 caller; these modules can also be used directly. A small pure starting point
 is `args::parse`/`Command` and `template::valid_name`:
 
@@ -212,16 +242,21 @@ fn main() {
 }
 ```
 
-See [`args::parse` and `Command`](src/args.rs) for command parsing and
-[`template::valid_name`](src/template.rs) for name validation.
+See [`args::parse` and `Command`](src/args.rt) for command parsing and
+[`template::valid_name`](src/template.rt) for name validation.
 [`run::create`](src/run.rs) is the filesystem entry point for `new`.
 
 Build and test: `stack/test.sh app`. Negative controls: `stack/controls.py app`.
-In a real browser: `python3 -B stack/app/test.py` serves a new app to
-headless Chrome, clicks its counter, then edits the page's text (the counter
+In a real browser, once Rattle builds for it: `python3 -B stack/app/test.py` serves a new app to
+headless Chrome, sees that its button takes no click before its script listens,
+edits the page before it has asked for changes (the edit shows),
+clicks its counter, then edits the page's text (the counter
 keeps its clicks, nothing reloads), its style sheet (swapped in place) and
 its shape (the page reloads).
-On a Mac: `python3 -B stack/app/package.py` packages a program, asks `codesign`,
+On a Mac, once Rattle builds for it: `python3 -B stack/app/package.py` packages a program, asks `codesign`,
 `plutil` and `sips` about the app, and runs it from its mounted disk image.
 With `ar` and each `tar` of this machine: `python3 -B stack/app/deb.py` makes a `.deb`
 and reads it back; with `file` and `bsdtar`, `python3 -B stack/app/rpm.py` does so for a `.rpm`. On Debian and Ubuntu a test also has `dpkg-deb` unpack one and runs it, and on a Linux with `rpm` another asks it about a `.rpm`.
+With `msiinfo`, `msiextract` and `cabextract`, `python3 -B stack/app/msi.py` makes a `.msi` and
+reads it back. With `--install`, on Windows, it has Windows install, repair, replace and
+remove one; no runner does that until Rattle builds for Windows.

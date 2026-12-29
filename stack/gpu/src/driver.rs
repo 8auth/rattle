@@ -42,7 +42,8 @@ mod platform {
 mod platform {
     use std::ffi::{c_char, c_int, c_void};
 
-    #[link(name = "dl")]
+    // Rattle links libdl into the host image. rustc takes the library name here.
+    #[cfg_attr(not(target_env = ""), link(name = "dl"))]
     unsafe extern "C" {
         fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
         fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;

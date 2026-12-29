@@ -1,6 +1,6 @@
 # serverless
 
-Runs a stack app as a serverless function: on AWS Lambda, and on Google Cloud, Azure and Oracle Cloud ([below](#the-other-clouds)). On AWS it answers behind a Lambda function URL or an API Gateway HTTP API. You keep the `Router<Handler>` you pass to `server::serve` and hand it to `serverless::run`, which serves it at the runtime API that Lambda names in `AWS_LAMBDA_RUNTIME_API`. Tracking: [#287](https://github.com/openrattleorg/rattle/issues/287), [#1421](https://github.com/openrattleorg/rattle/issues/1421).
+Runs a stack app as a serverless function: on AWS Lambda, and on Google Cloud, Azure and Oracle Cloud ([below](#the-other-clouds)). On AWS it answers behind a Lambda function URL or an API Gateway HTTP API. You keep the `Router<Handler>` you pass to `server::serve` and hand it to `serverless::run`, which serves it at the runtime API that Lambda names in `AWS_LAMBDA_RUNTIME_API`. Issue: [#287](https://github.com/openrattleorg/rattle/issues/287), [#1421](https://github.com/openrattleorg/rattle/issues/1421).
 
 ```rust
 fn main() {
@@ -33,8 +33,8 @@ The router stays the same; only the loop differs. Each cloud has a module whose 
 | Cloud | Call | What the platform sends |
 |---|---|---|
 | Google Cloud (Cloud Run) | `google::run(router)` | The client's own request, or a CloudEvent, to the port in `PORT` |
-| Azure Functions (custom handler) | `azure::run(router)` | A POST with the request as JSON, to the port in `FUNCTIONS_CUSTOMHANDLER_PORT` |
-| Oracle Cloud Functions | `oracle::run(router)` | `POST /call` on the Unix socket in `FN_LISTENER`, the request in its headers |
+| Azure Functions (custom handler) | `azure::run(router)`, with other triggers `azure::run_with_calls(router, calls)` | A POST with the request as JSON, to the port in `FUNCTIONS_CUSTOMHANDLER_PORT` |
+| Oracle Cloud Functions | `oracle::run(router)`, with direct calls `oracle::run_with_calls(router, calls)` | `POST /call` on the Unix socket in `FN_LISTENER`, the request in its headers |
 
 On each, a method, URL or header that could end its line is refused before the app, a bad event gets a 400, and the next one is served. The loops are tested against stand-ins that send what each platform's public documentation describes. **None of them has run on the real service yet.**
 
@@ -78,18 +78,66 @@ The Functions host starts the program. `host.json` names it, and an empty route 
 
 In this form both bodies are JSON text. An answer that is not text, or that sets several cookies, does not fit: the client gets a 500 and the function's log says why. For those, set `enableForwardingHttpRequest` under `customHandler` and call `azure::run_forwarded(router)`; the host then sends the client's own request.
 
-A call of another trigger (a queue, a timer) reaches the router as the host sends it, `POST /FunctionName` with `Data` and `Metadata` in a JSON body, and the app answers it with `Outputs`, `Logs` and `ReturnValue`.
+A call of another trigger (a queue, a timer) comes as `POST /FunctionName` with `Data` and `Metadata` in a JSON body, and the app answers it with `Outputs`, `Logs` and `ReturnValue`. Give those handlers a router of their own:
+
+```rust
+let calls = Router::new().route("POST", "/QueueFunction", on_queue);
+serverless::azure::run_with_calls(router, calls)
+```
+
+The clients' requests go to `router` and the host's own calls to `calls`. `run(router)` answers a call of another trigger with 404.
+
+With `run_forwarded` the host sends both kinds to the one router. If the app has other triggers, keep the clients' paths and the functions' names apart: leave `routePrefix` at its default (`api`), or give the HTTP trigger a route such as `app/{*path}`.
 
 ### Oracle Cloud
 
-The function is a container whose entry point is the program. Behind an API gateway the router sees the client's request. A direct call, with no gateway, reaches it as `POST /call`. `Fn-Call-Id` and `Fn-Deadline` come from the platform; a client's header of such a name is dropped.
+The function is a container whose entry point is the program. Behind an API gateway `router` sees the client's request. A direct call, with no gateway, goes to `calls` as `POST /call`; `run(router)` answers it with 404. `Fn-Call-Id` and `Fn-Deadline` come from the platform; a client's header of such a name is dropped.
 
-### Limits
+## Lambda@Edge
+
+`edge` is a function that CloudFront calls beside its cache: with a request on its way in, or with an answer on its way back. It may change either, or answer by itself. The router of your app can give that answer.
+
+```rust
+use http::response::Response;
+use serverless::edge::{Edge, Next};
+
+fn main() {
+    let edge = Edge::new()
+        .on_request(|request| {
+            if request.headers.get("cookie").is_none() {
+                return Ok(Next::Answer(Response::text(401, "sign in first")));
+            }
+            if request.path == "/" {
+                request.path = "/index.html".to_owned();
+            }
+            Ok(Next::Forward)
+        })
+        .on_response(|_, answer| answer.headers.set("X-Content-Type-Options", "nosniff"));
+    serverless::edge::run(&edge).expect("the events ended early");
+}
+```
+
+Lambda@Edge runs only Node.js and Python. So the function that it starts is [`edge/index.mjs`](edge/index.mjs), which runs your program beside it and gives it each event as a line. Build the program for x86-64 Linux, name it `edge`, zip it with `index.mjs`, and make a Node.js function in `us-east-1` with the handler `index.handler`. CloudFront takes a numbered version of it, not `$LATEST`.
+
+| What it keeps | Why |
+|---|---|
+| A bad event, a function that fails and a program that ends are a 502, never "go on" | The function may be what checks who may enter |
+| A header, status or body that CloudFront would refuse is an error that names it, in the function's log | CloudFront's own 502 does not say which one it was |
+| What the function did not change goes back as it came | CloudFront may add fields that this crate does not know |
+| Each answer carries the number of its event | No answer can reach another person's request |
+| `request.ask(&router)` refuses a body that CloudFront cut, and a field that could end its line | The app would take half a body for a whole one |
+
+Your program's output carries the answers, so write to the log with `eprintln!`.
+
+The tests send events in the form that AWS documents, also through Node.js and the real `index.mjs`. **It has not run on the real service yet.** Not here: choosing a bucket as another origin (`send_to` takes a server), and the deploy file.
+
+## Limits
 
 | Limit | Meaning |
 |---|---|
 | A request body has at most 1 MiB, the limit of `server` | On Azure without forwarding, that is the whole JSON event |
 | An answer made from an event has at most 6 MiB | A larger one is a 500 |
+| At the edge an answer has at most 40 KB near the person and 1 MB near the origin, headers included | CloudFront takes no more |
 | A batch of CloudEvents is refused | Set the trigger to send one event per request |
 | JSON data inside a JSON CloudEvent is written anew, its numbers as 64-bit floats | A whole number over 2^53 can change; events with their attributes in headers keep every byte |
 | No loop acts on the platform's stop signal | A call that runs at that moment is cut |
