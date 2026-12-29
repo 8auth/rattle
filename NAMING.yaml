@@ -78,6 +78,7 @@ words:
   - {"word": "publish", "meaning": "Send files to the place where others get them, as in `cargo publish`"}
   - {"word": "pwa", "meaning": "Progressive web app"}
   - {"word": "rattle", "meaning": "Rattle, the language"}
+  - {"word": "rattledb", "meaning": "RattleDB, our own database, as a package name"}
   - {"word": "redis", "meaning": "The Redis key-value server, and clients for its protocol"}
   - {"word": "rpc", "meaning": "Remote procedure calls"}
   - {"word": "rules", "meaning": "Bazel rules"}
