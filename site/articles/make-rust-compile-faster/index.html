@@ -28,9 +28,9 @@
 <section>
   <div class="wrap">
     <h1>How to make Rust compile faster</h1>
-<h2>Measure first</h2><p>Run <code>cargo build --timings</code> and open the report. It shows which crates take the time and which block others.</p>
+<h2>Measure first</h2><p>Run your build with the <code>--timings</code> flag and open the report. It shows which crates take the time and which block others.</p>
 <h2>Cheap wins</h2><ul>
-<li>Use <code>cargo check</code> while editing; it skips code generation.</li>
+<li>Use Cargo's <code>check</code> command while editing; it skips code generation.</li>
 <li>Reduce debug information in the dev profile: <code>debug = "line-tables-only"</code>.</li>
 <li>Use a faster linker such as lld or mold on Linux.</li>
 <li>Turn off dependency features you do not use, and remove unused dependencies.</li>
