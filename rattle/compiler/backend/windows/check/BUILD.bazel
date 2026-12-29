@@ -1,7 +1,7 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_binary", "rattle_test")
+load("//bazel:rules.bzl", "rattle_binary")
 
 rattle_binary(
     name = "windows_imports",
@@ -13,9 +13,4 @@ rattle_binary(
         "//tests/unproved:__pkg__",
         "//tests/windows:__pkg__",
     ],
-)
-
-rattle_test(
-    name = "windows_imports_test",
-    crate = ":windows_imports",
 )

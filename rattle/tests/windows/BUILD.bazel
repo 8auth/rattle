@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("//bazel:logic.bzl", "logic_test")
+load("//bazel:rules.bzl", "rattle_test")
 
 # Links the programs of src/ for Windows with `link_windows`, reads each file back and checks the refusals. That they run
 # needs a Windows machine: see run.cmd.
@@ -29,4 +30,9 @@ logic_test(
         "//library/std:std_files",
     ],
     program = "build_check.sh",
+)
+
+rattle_test(
+    name = "windows_imports_test",
+    crate = "//compiler/backend/windows/check:windows_imports",
 )

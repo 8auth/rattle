@@ -137,10 +137,10 @@ fn functions(folder: &Path) -> Result<Vec<(String, String)>, String> {
     for entry in fs::read_dir(&source).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name();
-        let name = name.to_str().unwrap().to_string();
-        if name.ends_with(".rt") {
-            modules.push(name);
+        if !name.as_encoded_bytes().ends_with(b".rt") {
+            continue;
         }
+        modules.push(name.to_str().unwrap().to_string());
     }
     modules.sort();
 
@@ -330,7 +330,9 @@ mod tests {
     #[test]
     fn reads_pairs() {
         let found = pairs("x (\"b.dll\", \"Two\"), (\"a.dll\", \"One\")");
-        assert_eq!(found.len(), 2);
-        assert!(found.contains(&("a.dll".to_string(), "One".to_string())));
+        let mut expected = BTreeSet::new();
+        expected.insert(("a.dll".to_string(), "One".to_string()));
+        expected.insert(("b.dll".to_string(), "Two".to_string()));
+        assert_eq!(found, expected);
     }
 }
