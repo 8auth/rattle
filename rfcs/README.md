@@ -49,6 +49,7 @@ An RFC may be written by a person, an agent, or both. The rules in [CONTRIBUTING
 | [1542](1542-orm.md) | An ORM for the stack | Accepted |
 | [1598](1598-async-closure-captures.md) | Async closures that lend what they captured | Accepted |
 | [1599](1599-large-statics.md) | Proofs over large tables and strings | Accepted |
+| [1600](1600-build-scripts.md) | Generators, in place of build scripts | Accepted |
 | [1604](1604-process-spawn.md) | How a program starts another one | Accepted |
 | [2045](2045-explained-clauses.md) | Explain named clauses in doc comments | Accepted |
 | [2080](2080-unwinding.md) | Unwinding in programs built without a proof | Accepted |
