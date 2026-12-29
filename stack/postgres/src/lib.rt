@@ -91,14 +91,14 @@ pub mod value;
 
 pub use copy::{quote_literal, CopyIn, CopyOut, ToLiteral};
 pub use error::{Error, ServerError};
-pub use message::{Column, TxStatus};
+pub use message::{Column, Format, TxStatus};
 pub use notify::Notification;
 pub use param::ToParam;
 pub use pool::{Pool, PoolError, PooledConnection, Stats};
 pub use reuse::PoolOptions;
 pub use row::{Row, Rows};
 pub use x509::trust::Roots;
-pub use value::{Bytea, CivilTime, Date, DateDay, FromText, TimestampTz};
+pub use value::{Bytea, CivilTime, Date, DateDay, FromText, TimestampTz, Uuid};
 
 use exchange::{Exchange, Limits, Outcome, Stage};
 use statements::{Plan, Statements};
@@ -603,6 +603,12 @@ impl Connection {
     /// use `listen` and `unlisten` for the recorded channels; the pool also
     /// asks the server before keeping a connection that ran a statement.
     pub fn query(&mut self, sql: &str, params: &[&dyn ToParam]) -> Result<Rows, Error> {
+        self.query_with_format(sql, params, Format::Text)
+    }
+
+    /// Like `query`, but the result columns come in `result_format`.
+    /// Text stays the default; binary is chosen per query.
+    pub fn query_with_format(&mut self, sql: &str, params: &[&dyn ToParam], result_format: Format) -> Result<Rows, Error> {
         if self.unusable {
             return Err(Error::Unusable);
         }
@@ -610,20 +616,20 @@ impl Connection {
             return Err(Error::BadRequest("LISTEN and UNLISTEN go through listen and unlisten, so the pool can tell a listening connection"));
         }
         self.listen_stale = true;
-        self.statement(sql, params)
+        self.statement(sql, params, result_format)
     }
 
     /// `query` without the LISTEN refusal: `listen` and `unlisten` build
     /// those statements themselves and track them in `channels`. With
     /// `Options::max_statements` at 0 the bytes sent are those of
     /// `frontend::query`, as they always were.
-    fn statement(&mut self, sql: &str, params: &[&dyn ToParam]) -> Result<Rows, Error> {
+    fn statement(&mut self, sql: &str, params: &[&dyn ToParam], result_format: Format) -> Result<Rows, Error> {
         let values: Vec<Option<String>> = params.iter().map(|p| p.to_param()).collect();
         let result = if self.statements.is_on() {
-            self.keeping(sql, &values)
+            self.keeping(sql, &values, result_format)
         } else {
-            let bytes = frontend::query(sql, &values)?;
-            self.run(&bytes)
+            let bytes = frontend::query_with_format(sql, &values, result_format)?;
+            self.run(&bytes, result_format)
         };
         if let Err(e) = &result
             && !e.leaves_connection_usable()
@@ -652,7 +658,7 @@ impl Connection {
             return Err(Error::BadRequest("LISTEN is applied at commit and a rollback would undo it; listen outside a transaction"));
         }
         let sql = notify::listen(channel)?;
-        match self.statement(&sql, &[]) {
+        match self.statement(&sql, &[], Format::Text) {
             Ok(_) => {
                 self.remember_channel(channel);
                 Ok(())
@@ -687,7 +693,7 @@ impl Connection {
             return Err(Error::BadRequest("UNLISTEN is applied at commit and a rollback would leave the server listening; unlisten outside a transaction"));
         }
         let sql = notify::unlisten(channel)?;
-        self.statement(&sql, &[])?;
+        self.statement(&sql, &[], Format::Text)?;
         self.channels.retain(|c| c.as_str() != channel);
         if self.channels.is_empty() {
             self.notifications.clear();
@@ -720,7 +726,7 @@ impl Connection {
         let bytes = frontend::query("SELECT pg_catalog.pg_listening_channels()", &[])?;
         // No cancel: this check runs while the connection is being returned, so
         // a stuck server must not hold the caller for an extra cancel timeout.
-        let rows = self.run_with_timeout(&bytes, LISTENING_CHECK_TIMEOUT.min(self.options.timeout), false)?;
+        let rows = self.run_with_timeout(&bytes, Format::Text, LISTENING_CHECK_TIMEOUT.min(self.options.timeout), false)?;
         let mut channels = Vec::new();
         for row in rows.iter() {
             let name = row.get_text(0)?.ok_or(Error::Protocol("pg_listening_channels returned NULL"))?;
@@ -850,20 +856,20 @@ impl Connection {
     /// and the session is outside a transaction, so the server never read
     /// the `Bind` and the `Execute`. The second answer is the
     /// caller's, whatever it is.
-    fn keeping(&mut self, sql: &str, values: &[Option<String>]) -> Result<Rows, Error> {
+    fn keeping(&mut self, sql: &str, values: &[Option<String>], result_format: Format) -> Result<Rows, Error> {
         // Refused before the record of kept statements changes.
         frontend::check(sql, values.len())?;
         let deadline = Instant::now().checked_add(self.options.timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
         let before = self.tx;
         let plan = self.statements.plan(sql, before);
-        let (result, failed) = self.attempt(&plan, sql, values, deadline)?;
+        let (result, failed) = self.attempt(&plan, sql, values, result_format, deadline)?;
         let sqlstate = result.as_ref().err().map_or("", |e| e.sqlstate.as_str());
         if !statements::may_send_again(&plan, failed, sqlstate, before, self.tx) {
             return result.map_err(Error::Server);
         }
         // `settle` has dropped the statement, so this parses the SQL under a new name.
         let again = self.statements.plan(sql, self.tx);
-        let (result, _) = self.attempt(&again, sql, values, deadline)?;
+        let (result, _) = self.attempt(&again, sql, values, result_format, deadline)?;
         result.map_err(Error::Server)
     }
 
@@ -871,25 +877,25 @@ impl Connection {
     /// `statements` what the server acknowledged. `Err` is a failure of the
     /// connection; a server error that left it at `ReadyForQuery` comes back
     /// with the message it answered.
-    fn attempt(&mut self, plan: &Plan, sql: &str, values: &[Option<String>], deadline: Instant) -> Result<(Result<Rows, ServerError>, Option<Stage>), Error> {
+    fn attempt(&mut self, plan: &Plan, sql: &str, values: &[Option<String>], result_format: Format, deadline: Instant) -> Result<(Result<Rows, ServerError>, Option<Stage>), Error> {
         let limits = Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes };
         let (bytes, mut exchange) = match plan {
-            Plan::Plain => (frontend::query(sql, values)?, Exchange::new(limits)),
-            Plan::Prepare { name, close } => (frontend::prepare(close, name, sql, values)?, Exchange::named(limits, close.len())),
-            Plan::Reuse { name, close } => (frontend::reuse(close, name, values)?, Exchange::kept(limits, close.len())),
+            Plan::Plain => (frontend::query_with_format(sql, values, result_format)?, Exchange::new_with_format(limits, result_format)),
+            Plan::Prepare { name, close } => (frontend::prepare_with_format(close, name, sql, values, result_format)?, Exchange::named_with_format(limits, close.len(), result_format)),
+            Plan::Reuse { name, close } => (frontend::reuse_with_format(close, name, values, result_format)?, Exchange::kept_with_format(limits, close.len(), result_format)),
         };
         let result = self.converse(&bytes, &mut exchange, deadline, true)?;
         self.statements.settle(plan, sql, exchange.closed(), exchange.parsed(), exchange.failed());
         Ok((result, exchange.failed()))
     }
 
-    fn run(&mut self, bytes: &[u8]) -> Result<Rows, Error> {
-        self.run_with_timeout(bytes, self.options.timeout, true)
+    fn run(&mut self, bytes: &[u8], result_format: Format) -> Result<Rows, Error> {
+        self.run_with_timeout(bytes, result_format, self.options.timeout, true)
     }
 
-    fn run_with_timeout(&mut self, bytes: &[u8], timeout: Duration, cancel_on_timeout: bool) -> Result<Rows, Error> {
+    fn run_with_timeout(&mut self, bytes: &[u8], result_format: Format, timeout: Duration, cancel_on_timeout: bool) -> Result<Rows, Error> {
         let deadline = Instant::now().checked_add(timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
-        let mut exchange = Exchange::new(Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes });
+        let mut exchange = Exchange::new_with_format(Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes }, result_format);
         self.converse(bytes, &mut exchange, deadline, cancel_on_timeout)?.map_err(Error::Server)
     }
 
@@ -1025,6 +1031,11 @@ pub struct Transaction<'a> {
 impl Transaction<'_> {
     pub fn query(&mut self, sql: &str, params: &[&dyn ToParam]) -> Result<Rows, Error> {
         self.conn.query(sql, params)
+    }
+
+    /// Like `query`, but the result columns come in `result_format`.
+    pub fn query_with_format(&mut self, sql: &str, params: &[&dyn ToParam], result_format: Format) -> Result<Rows, Error> {
+        self.conn.query_with_format(sql, params, result_format)
     }
 
     pub fn execute(&mut self, sql: &str, params: &[&dyn ToParam]) -> Result<u64, Error> {
