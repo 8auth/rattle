@@ -61,6 +61,19 @@ The worker gives a request 60 seconds from accept through the last write. It exi
 
 `bash stack/test.sh gpu-core gpu` exercises the split, gather and loopback exchange without a GPU. The launch tests skip when there is no driver or device. The Rattle-built host ran on one and two RTX 3090s on Linux and also split the work from a separate Linux machine without a visible driver. Earlier tests covered Windows 11 with an RTX 5070 and a rustc build across two Linux hosts with an RTX 3090 and an RTX 5090.
 
+### Two streams on one GPU
+
+`two_streams_time_independent_launches` queues a sum on each stream before either scope returns and waits. Each launch takes its own output through `scope.arg(&mut out)`, so the host cannot read or drop that buffer until the wait finishes. A plain `Buffer::arg()` only gives an address. When using it with an unsafe launch, keep the buffer alive and prevent conflicting accesses yourself.
+
+Each pair of CUDA events measures one stream. To check that the kernels themselves ran together, each thread also reads `%globaltimer` around its sum. The test checks both sums on the host after both waits. On a machine that can run kernels concurrently, require a nonempty intersection of the two device intervals with:
+
+```sh
+RATTLE_GPU_REQUIRE_OVERLAP=1 STACK_OUT="$PWD/out" bash stack/test.sh gpu
+grep 'kernels overlapped' out/log/gpu.*.out
+```
+
+This passed on Linux with a Rattle-built host and an RTX 5090. With `CUDA_LAUNCH_BLOCKING=1` the intersection was zero and the strict check failed. By default a driver may serialize the launches, and a machine without a GPU skips the hardware test. The driver error tests use a stub on every machine to check the call and CUDA code returned by a failed launch, copy or wait.
+
 To check driver loading on Linux without a GPU, give the host a library that lacks the CUDA entry points. With the PTX file above, this should fail with a missing `cuInit` symbol. A missing driver error here would mean the loader never opened the library.
 
 ```sh
