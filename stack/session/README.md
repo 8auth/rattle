@@ -1,12 +1,12 @@
 # session
 
-Cookies and signed sessions for the Rattle back end. Read a `Cookie` field, write a `Set-Cookie` field, sign a small value so that a browser can carry it, and keep the list of live session ids on the server so a logout can forget a session. The time and the keys are arguments, so the cookie and signing code reads no clock or random source; only `store::create` reads `crypto::random`, for a session id. Tracking: [#277](https://github.com/openrattleorg/rattle/issues/277). It uses [`http`](../http/README.md) for `Request` and `Response`, [`crypto`](../crypto/README.md) for HMAC-SHA-256, the constant-time compare and the random source, and its end-to-end test runs through [`server`](../server/README.md).
+Cookies and signed sessions for the Rattle back end. Read a `Cookie` field, write a `Set-Cookie` field, sign a small value so that a browser can carry it, and keep the list of live session ids on the server so a logout can forget a session. The time and the keys are arguments, so the cookie and signing code reads no clock or random source; only `store::create` reads `crypto::random`, for a session id. Issue: [#277](https://github.com/openrattleorg/rattle/issues/277). It uses [`http`](../http/README.md) for `Request` and `Response`, [`crypto`](../crypto/README.md) for HMAC-SHA-256, the constant-time compare and the random source, and its end-to-end test runs through [`server`](../server/README.md).
 
 | Module | What it does |
 |---|---|
 | `cookie` | `Cookies::from_request(&request)` reads every `Cookie` field. `SetCookie::new(name, value).max_age(3600).build()` writes a `Set-Cookie` value, `.add_to(response)` puts it on a response, and `SetCookie::delete(name)` removes a cookie |
 | `signed` | `Keys::new(&[new, old])`, then `issue(&keys, "__Host-sid", payload, now, &Policy::new(3600))` makes the cookie and `read(&keys, "__Host-sid", &cookies, now, &policy)` checks it. `sign` and `verify` are the same on a bare value |
-| `base64url` | The URL alphabet of the crate [`base64`](../base64/README.md), without padding: the reader takes exactly what `encode` writes |
+| `base64url` | `encode` and `decode`: RFC 4648 section 5 with no padding, and a reader that takes exactly what `encode` writes |
 | `store` | The list of live session ids on the server, so a logout can forget a session. The `Store` trait (`create`, `create_with`, `get`, `renew`, `delete`, `delete_all`) and `Memory`, an in-memory store that is thread-safe, bounded and expiring, with the clock passed in |
 
 ```rust
@@ -116,7 +116,7 @@ stack/test.sh session
 python3 -B stack/controls.py session
 ```
 
-Tests cover each rule above, including every single flipped bit of a signed value, and send a session through `server`. The `store` tests cover create, look up, renew, delete one, delete all of one user, the bound, the expiry edge, malformed input and the logout flow through a signed cookie. Each control plants one bug (a dropped check on the name, the leeway, the expiry edge, the rotation, the key length, the compare cut short, the duplicate name, a `;` in a path, the `__Host-` rules, the size edge and the field name) and names the one test that must fail.
+Tests cover each rule above, including every single flipped bit of a signed value, and send a session through `server`. The `store` tests cover create, look up, renew, delete one, delete all of one user, the bound, the expiry edge, malformed input and the logout flow through a signed cookie. Each of 12 controls plants one bug (a lax base64 reader, a dropped check on the name, the leeway, the expiry edge, the rotation, the key length, the compare cut short, the duplicate name, a `;` in a path, the `__Host-` rules, the size edge and the field name) and names the one test that must fail.
 
 Completes the row `server-cookies-sessions` of `FUNCTIONALITY-CHECKLIST.yaml`.
 

@@ -89,6 +89,46 @@ theorem andsNegative :
       (fun s => readReg s 0 == 0x8000000000000001 && flagsAre s true false false false) = true :=
   by decide
 
+-- Shifting 3 left by one clears bits 1 and 2 of 15, leaving bits 0 and 3.
+theorem bicShiftsBeforeInverting :
+    check (runN 1 ({ initSt 0 with flags := { n := true, c := true } } |> withReg 1 15
+        |> withReg 2 3 |> withCode 0 (encode (.bicReg 0 1 2 1))))
+      (fun s => readReg s 0 == 9 && flagsAre s true false true false) = true := by decide
+-- Only the top bit survives the shift. Invert, then toggle bit 0.
+theorem eonMaxShift :
+    check (runN 1 ({ initSt 0 with flags := { z := true, v := true } } |> withReg 1 1
+        |> withReg 2 3 |> withCode 0 (encode (.eonReg 0 1 2 63))))
+      (fun s => readReg s 0 == 0x7FFFFFFFFFFFFFFE && flagsAre s false true false true) = true :=
+  by decide
+-- Clearing bit 1 leaves the sign bit and bit 0. C and V are cleared.
+theorem bicsNegative :
+    check (runN 1 ({ initSt 0 with flags := { c := true, v := true } }
+        |> withReg 1 0x8000000000000003 |> withReg 2 1 |> withCode 0 (encode (.bicsReg 0 1 2 1))))
+      (fun s => readReg s 0 == 0x8000000000000001 && flagsAre s true false false false) = true :=
+  by decide
+-- X2 has its top bit set, so the three right shifts differ. LSR fills with zeros.
+-- ORR X0, XZR, X2, LSR #4.
+theorem lsrFillsZeros :
+    check (runN 1 ((initSt 0) |> withReg 2 0x8000000000000008 |> withCode 0 (encode (.orrRegLsr 0 31 2 4))))
+      (fun s => readReg s 0 == 0x0800000000000000) = true := by decide
+-- ORR X0, XZR, X2, ASR #4: copies of the sign bit come in.
+theorem asrCopiesSign :
+    check (runN 1 ((initSt 0) |> withReg 2 0x8000000000000008 |> withCode 0 (encode (.orrRegAsr 0 31 2 4))))
+      (fun s => readReg s 0 == 0xF800000000000000) = true := by decide
+-- ORR X0, XZR, X2, ROR #4: the low four bits (8) come back at the top.
+theorem rorWrapsBits :
+    check (runN 1 ((initSt 0) |> withReg 2 0x8000000000000008 |> withCode 0 (encode (.orrRegRor 0 31 2 4))))
+      (fun s => readReg s 0 == 0x8800000000000000) = true := by decide
+-- SUBS X0, XZR, X2, ASR #63 subtracts -1 from 0: 1, with a borrow (C = 0).
+theorem subsAsrFlags :
+    check (runN 1 ((initSt 0) |> withReg 2 0x8000000000000008 |> withCode 0 (encode (.subsRegAsr 0 31 2 63))))
+      (fun s => readReg s 0 == 1 && flagsAre s false false false false) = true := by decide
+-- XZR discards the zero result, but the flags still change and SP is untouched.
+theorem bicsZeroToXzr :
+    check (runN 1 ({ initSt 0 with sp := 16, flags := { n := true, c := true, v := true } }
+        |> withReg 1 5 |> withCode 0 (encode (.bicsReg 31 1 1 0))))
+      (fun s => s.sp == 16 && s.pc == 4 && flagsAre s false true false false) = true := by decide
+
 /-! Condition codes: each test against a flag pattern. -/
 
 theorem condEq : condHolds { z := true } 0 = true := by decide

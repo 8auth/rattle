@@ -16,7 +16,7 @@ let answer = api.call("DynamoDB_20120810.GetItem", &asked)?;
 
 ## The properties it keeps
 
-Tested in `src/tests.rs`:
+Tested in `src/tests.rt`:
 
 - a key or a session token is never in `Debug` output or in an error. An
   error has the service's word for it (such as `ThrottlingException`), never
@@ -25,6 +25,7 @@ Tested in `src/tests.rs`:
 - each is signed with Signature Version 4, with its body and the session
   token;
 - an answer has a size limit, 1 MiB unless the crate above says otherwise;
+- base64 is read strictly.
 
 ## Limits
 

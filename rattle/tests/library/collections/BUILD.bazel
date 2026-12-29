@@ -17,7 +17,6 @@ load("//tests:defs.bzl", "program_test")
         "editing",
         "ends",
         "extracting",
-        "heap_allocators",
         "heap_batches",
         "impls",
         "lopsided",
@@ -26,6 +25,22 @@ load("//tests:defs.bzl", "program_test")
         "table_drops",
         "tables",
         "uneven_sets",
+    ]
+]
+
+# Their allocator has no proofs.
+[
+    program_test(
+        name = name,
+        srcs = [name + ".rt"],
+        output = name + ".stdout",
+        proved = False,
+        root = name + ".rt",
+        deps = ["//library/std"],
+    )
+    for name in [
+        "deque_allocators",
+        "heap_allocators",
     ]
 ]
 

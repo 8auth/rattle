@@ -54,6 +54,10 @@ def addFlags (a b : Word) (cin : Nat) : Flags :=
   { n := r.msb, z := r == 0, c := a.toNat + b.toNat + cin ≥ 2 ^ 64,
     v := a.msb == b.msb && r.msb != a.msb }
 
+/-- NZCV of ANDS and BICS. Both clear C and V. -/
+def logicalFlags (r : Word) : Flags :=
+  { n := r.msb, z := r == 0, c := false, v := false }
+
 /-- Whether a condition code holds of NZCV. Bits [3:1] pick the test and
 bit [0] inverts it, except for 1111 (NV), which holds like 1110 (AL). -/
 def condHolds (f : Flags) (cond : Fin 16) : Bool :=
@@ -188,8 +192,16 @@ def exec (s : State) (i : Instr) : State :=
   | .subImm rd rn imm => writeRegSP (nextPc s) rd (readRegSP s rn - BitVec.ofNat 64 imm)
   | .addReg rd rn rm amt =>
     writeReg (nextPc s) rd (readReg s rn + (readReg s rm <<< amt))
+  | .addRegLsr rd rn rm amt =>
+    writeReg (nextPc s) rd (readReg s rn + (readReg s rm >>> amt))
+  | .addRegAsr rd rn rm amt =>
+    writeReg (nextPc s) rd (readReg s rn + ((readReg s rm).sshiftRight amt))
   | .subReg rd rn rm amt =>
     writeReg (nextPc s) rd (readReg s rn - (readReg s rm <<< amt))
+  | .subRegLsr rd rn rm amt =>
+    writeReg (nextPc s) rd (readReg s rn - (readReg s rm >>> amt))
+  | .subRegAsr rd rn rm amt =>
+    writeReg (nextPc s) rd (readReg s rn - ((readReg s rm).sshiftRight amt))
   | .movZ rd imm hw =>
     writeReg (nextPc s) rd (BitVec.ofNat 64 (imm &&& 0xFFFF) <<< (hw.val * 16))
   | .movK rd imm hw =>
@@ -199,6 +211,9 @@ def exec (s : State) (i : Instr) : State :=
     writeReg (nextPc s) rd ((readReg s rd &&& ~~~msk) ||| ins)
   | .ldr rt rn imm =>
     writeReg (nextPc s) rt (load s 3 (dataAddress s rn (BitVec.ofNat 64 (imm * 8))))
+  | .ldrReg rt rn rm option scaled =>
+    let offset := extendReg (readReg s rm) option (if scaled then 3 else 0)
+    writeReg (nextPc s) rt (load s 3 (dataAddress s rn offset))
   | .addsImm rd rn imm =>
     let a := readRegSP s rn
     let b := BitVec.ofNat 64 imm
@@ -211,16 +226,50 @@ def exec (s : State) (i : Instr) : State :=
     let a := readReg s rn
     let b := readReg s rm <<< amt
     writeReg { nextPc s with flags := addFlags a b 0 } rd (a + b)
+  | .addsRegLsr rd rn rm amt =>
+    let a := readReg s rn
+    let b := readReg s rm >>> amt
+    writeReg { nextPc s with flags := addFlags a b 0 } rd (a + b)
+  | .addsRegAsr rd rn rm amt =>
+    let a := readReg s rn
+    let b := (readReg s rm).sshiftRight amt
+    writeReg { nextPc s with flags := addFlags a b 0 } rd (a + b)
   | .subsReg rd rn rm amt =>
     let a := readReg s rn
     let b := readReg s rm <<< amt
     writeReg { nextPc s with flags := addFlags a (~~~b) 1 } rd (a - b)
+  | .subsRegLsr rd rn rm amt =>
+    let a := readReg s rn
+    let b := readReg s rm >>> amt
+    writeReg { nextPc s with flags := addFlags a (~~~b) 1 } rd (a - b)
+  | .subsRegAsr rd rn rm amt =>
+    let a := readReg s rn
+    let b := (readReg s rm).sshiftRight amt
+    writeReg { nextPc s with flags := addFlags a (~~~b) 1 } rd (a - b)
   | .andReg rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& (readReg s rm <<< amt))
+  | .andRegLsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& (readReg s rm >>> amt))
+  | .andRegAsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& ((readReg s rm).sshiftRight amt))
+  | .andRegRor rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& ((readReg s rm).rotateRight amt))
   | .orrReg rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| (readReg s rm <<< amt))
+  | .orrRegLsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| (readReg s rm >>> amt))
+  | .orrRegAsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| ((readReg s rm).sshiftRight amt))
+  | .orrRegRor rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| ((readReg s rm).rotateRight amt))
   | .eorReg rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ (readReg s rm <<< amt))
+  | .eorRegLsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ (readReg s rm >>> amt))
+  | .eorRegAsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ ((readReg s rm).sshiftRight amt))
+  | .eorRegRor rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ ((readReg s rm).rotateRight amt))
   | .andsReg rd rn rm amt =>
     let r := readReg s rn &&& (readReg s rm <<< amt)
-    writeReg { nextPc s with flags := { n := r.msb, z := r == 0, c := false, v := false } } rd r
+    writeReg { nextPc s with flags := logicalFlags r } rd r
+  | .andsRegLsr rd rn rm amt =>
+    let r := readReg s rn &&& (readReg s rm >>> amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
+  | .andsRegAsr rd rn rm amt =>
+    let r := readReg s rn &&& ((readReg s rm).sshiftRight amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
+  | .andsRegRor rd rn rm amt =>
+    let r := readReg s rn &&& ((readReg s rm).rotateRight amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
   | .bCond cond imm =>
     if condHolds s.flags cond then { s with pc := branchTarget 19 s.pc imm } else nextPc s
   | .cbz rt imm =>
@@ -251,7 +300,7 @@ def exec (s : State) (i : Instr) : State :=
     writeRegSP (nextPc s) rd (readReg s rn ^^^ (bitMask n immr imms).getD 0)
   | .andsImm rd rn n immr imms =>
     let r := readReg s rn &&& (bitMask n immr imms).getD 0
-    writeReg { nextPc s with flags := { n := r.msb, z := r == 0, c := false, v := false } } rd r
+    writeReg { nextPc s with flags := logicalFlags r } rd r
   | .stp rt rt2 rn idx imm =>
     let offset := pairOffset imm
     let addr := dataAddress s rn (if idx.val == 1 then 0 else offset)
@@ -264,6 +313,9 @@ def exec (s : State) (i : Instr) : State :=
     if idx.val == 2 then s' else writeRegSP s' rn (readRegSP s rn + offset)
   | .str rt rn imm =>
     store (nextPc s) 3 (dataAddress s rn (BitVec.ofNat 64 (imm * 8))) (readReg s rt)
+  | .strReg rt rn rm option scaled =>
+    let offset := extendReg (readReg s rm) option (if scaled then 3 else 0)
+    store (nextPc s) 3 (dataAddress s rn offset) (readReg s rt)
   | .movN rd imm hw =>
     writeReg (nextPc s) rd (~~~(BitVec.ofNat 64 (imm &&& 0xFFFF) <<< (hw.val * 16)))
   | .addImmHigh rd rn imm =>
@@ -283,7 +335,30 @@ def exec (s : State) (i : Instr) : State :=
     let a := readReg s rn
     let b := ~~~(readReg s rm)
     writeReg { nextPc s with flags := addFlags a b (carry s) } rd (a + b + BitVec.ofNat 64 (carry s))
+  | .bicReg rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& ~~~(readReg s rm <<< amt))
+  | .bicRegLsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& ~~~(readReg s rm >>> amt))
+  | .bicRegAsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& ~~~((readReg s rm).sshiftRight amt))
+  | .bicRegRor rd rn rm amt => writeReg (nextPc s) rd (readReg s rn &&& ~~~((readReg s rm).rotateRight amt))
   | .ornReg rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| ~~~(readReg s rm <<< amt))
+  | .ornRegLsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| ~~~(readReg s rm >>> amt))
+  | .ornRegAsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| ~~~((readReg s rm).sshiftRight amt))
+  | .ornRegRor rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ||| ~~~((readReg s rm).rotateRight amt))
+  | .eonReg rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ ~~~(readReg s rm <<< amt))
+  | .eonRegLsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ ~~~(readReg s rm >>> amt))
+  | .eonRegAsr rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ ~~~((readReg s rm).sshiftRight amt))
+  | .eonRegRor rd rn rm amt => writeReg (nextPc s) rd (readReg s rn ^^^ ~~~((readReg s rm).rotateRight amt))
+  | .bicsReg rd rn rm amt =>
+    let r := readReg s rn &&& ~~~(readReg s rm <<< amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
+  | .bicsRegLsr rd rn rm amt =>
+    let r := readReg s rn &&& ~~~(readReg s rm >>> amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
+  | .bicsRegAsr rd rn rm amt =>
+    let r := readReg s rn &&& ~~~((readReg s rm).sshiftRight amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
+  | .bicsRegRor rd rn rm amt =>
+    let r := readReg s rn &&& ~~~((readReg s rm).rotateRight amt)
+    writeReg { nextPc s with flags := logicalFlags r } rd r
   | .lslv rd rn rm => writeReg (nextPc s) rd (readReg s rn <<< ((readReg s rm).toNat % 64))
   | .lsrv rd rn rm => writeReg (nextPc s) rd (readReg s rn >>> ((readReg s rm).toNat % 64))
   | .asrv rd rn rm =>
@@ -317,13 +392,50 @@ def exec (s : State) (i : Instr) : State :=
   | .ldrPart size rt rn imm =>
     let size := size.castSucc
     writeReg (nextPc s) rt (load s size (dataAddress s rn (BitVec.ofNat 64 (imm <<< size.val))))
+  | .ldrsb wide rt rn imm =>
+    let loaded := load s 0 (dataAddress s rn (BitVec.ofNat 64 imm))
+    let value := if wide then (loaded.setWidth 8).signExtend 64
+      else ((loaded.setWidth 8).signExtend 32).setWidth 64
+    writeReg (nextPc s) rt value
+  | .ldrsh wide rt rn imm =>
+    let loaded := load s 1 (dataAddress s rn (BitVec.ofNat 64 (imm <<< 1)))
+    let value := if wide then (loaded.setWidth 16).signExtend 64
+      else ((loaded.setWidth 16).signExtend 32).setWidth 64
+    writeReg (nextPc s) rt value
+  | .ldrsw rt rn imm =>
+    let loaded := load s 2 (dataAddress s rn (BitVec.ofNat 64 (imm <<< 2)))
+    writeReg (nextPc s) rt ((loaded.setWidth 32).signExtend 64)
   | .strPart size rt rn imm =>
     let size := size.castSucc
     store (nextPc s) size (dataAddress s rn (BitVec.ofNat 64 (imm <<< size.val))) (readReg s rt)
+  | .ldrPartReg size rt rn rm option scaled =>
+    let size := size.castSucc
+    let offset := extendReg (readReg s rm) option (if scaled then size.val else 0)
+    writeReg (nextPc s) rt (load s size (dataAddress s rn offset))
+  | .strPartReg size rt rn rm option scaled =>
+    let size := size.castSucc
+    let offset := extendReg (readReg s rm) option (if scaled then size.val else 0)
+    store (nextPc s) size (dataAddress s rn offset) (readReg s rt)
   | .ldur size rt rn imm =>
     writeReg (nextPc s) rt (load s size (dataAddress s rn (signedImm 9 imm)))
   | .stur size rt rn imm =>
     store (nextPc s) size (dataAddress s rn (signedImm 9 imm)) (readReg s rt)
+  | .ldrPost size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := writeReg (nextPc s) rt (load s size (dataAddress s rn 0))
+    writeRegSP s' rn (readRegSP s rn + offset)
+  | .strPost size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := store (nextPc s) size (dataAddress s rn 0) (readReg s rt)
+    writeRegSP s' rn (readRegSP s rn + offset)
+  | .ldrPre size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := writeReg (nextPc s) rt (load s size (dataAddress s rn offset))
+    writeRegSP s' rn (readRegSP s rn + offset)
+  | .strPre size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := store (nextPc s) size (dataAddress s rn offset) (readReg s rt)
+    writeRegSP s' rn (readRegSP s rn + offset)
   | .ldar size rt rn => writeReg (nextPc s) rt (load s size (dataAddress s rn 0))
   | .stlr size rt rn => store (nextPc s) size (dataAddress s rn 0) (readReg s rt)
   | .swpal size rs rt rn => atomic s size rs rt rn (fun _ w => w)
@@ -354,6 +466,12 @@ def exec (s : State) (i : Instr) : State :=
   | .fminnm double rd rn rm => float2 s double rd rn rm fun t => t.preferNumber t.min
   | .fmadd double rd rn rm ra =>
     float2 s double rd rn rm fun t => t.mulAdd (readFloat s (widthOf double) ra)
+  | .fmsub double rd rn rm ra =>
+    float2 s double rd rn rm fun t x y =>
+      t.mulAdd (readFloat s (widthOf double) ra) (t.negate x) y
+  | .fnmadd double rd rn rm ra =>
+    float2 s double rd rn rm fun t x y =>
+      t.mulAdd (t.negate (readFloat s (widthOf double) ra)) (t.negate x) y
   | .fabs double rd rn => float1 s double rd rn Format.magnitude
   | .fneg double rd rn => float1 s double rd rn Format.negate
   | .fsqrt double rd rn => float1 s double rd rn Format.sqrt
@@ -365,6 +483,12 @@ def exec (s : State) (i : Instr) : State :=
   | .fcmp double rn rm =>
     let read := readFloat s (widthOf double)
     { nextPc s with flags := compareFlags (format double) (read rn) (read rm) }
+  | .fcmpe double rn rm =>
+    let read := readFloat s (widthOf double)
+    { nextPc s with flags := compareFlags (format double) (read rn) (read rm) }
+  | .fcsel double rd rn rm cond =>
+    writeFloat (nextPc s) rd (if condHolds s.flags cond
+      then readFloat s (widthOf double) rn else readFloat s (widthOf double) rm)
   | .fcvt double rd rn => float1 s (!double) rd rn (·.convert (format double))
   | .fmovTo double rd rn => writeFloat (nextPc s) rd ((readReg s rn).toNat % (1 <<< widthOf double))
   | .fmovFrom double rd rn => writeReg (nextPc s) rd (BitVec.ofNat 64 (readFloat s (widthOf double) rn))
