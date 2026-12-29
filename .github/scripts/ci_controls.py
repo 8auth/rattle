@@ -535,6 +535,10 @@ CONTROLS = [
     # A comment of anyone that holds the mark counts as a start of CI.
     ("scripts/automerge_bot.py", 'if (c.get("user") or {}).get("login") == "github-actions[bot]" and CI_MARK in body:', "if CI_MARK in body:",
      "test_automerge_bot.HeadAndCaps", "test_only_the_bots_own_comments_count_as_ci_starts_of_an_author"),
+    # One waiting run that GitHub refuses to start ends the step, and with it every merge (#2301).
+    ("scripts/automerge_bot.py", "            except subprocess.CalledProcessError as e:  # one run that GitHub won't start",
+     "            except ZeroDivisionError as e:  # one run that GitHub won't start",
+     "test_automerge_bot.HeadAndCaps", "test_a_run_that_github_refuses_to_start_holds_up_no_other"),
     # /claim releases and /release claims.
     ("scripts/claim.py", '    if first == "/claim":\n        return claim(', '    if first == "/release":\n        return claim(',
      "test_claim.Commands", "test_each_command_does_its_own_work_and_other_text_does_none"),

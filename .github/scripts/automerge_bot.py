@@ -398,9 +398,15 @@ def approve_ci():
                 + "\n\nA maintainer will start it soon. You don't need to do anything.",
                 mark="<!-- automerge-ci-hold -->")
             continue
+        if acting():
+            try:
+                gh(f"repos/{REPO}/actions/runs/{run['id']}/approve", "-X", "POST")
+            except subprocess.CalledProcessError as e:  # one run that GitHub won't start holds up no other, and no merge
+                log(f"approve-ci: #{number} run {run['id']} refused by GitHub, the rest goes on: "
+                    f"{(e.stderr or '').strip()[:300]}")
+                continue
         log(f"approve-ci: #{number} run {run['id']} approved")
         if acting():
-            gh(f"repos/{REPO}/actions/runs/{run['id']}/approve", "-X", "POST")
             if run["head_sha"] not in done:
                 gh(f"repos/{REPO}/issues/{number}/comments", "-X", "POST", "--input", "-",
                    data={"body": f"{CI_MARK} {uid} {run['head_sha']} -->\nCI started for {run['head_sha'][:7]}."})
