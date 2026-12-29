@@ -29,6 +29,11 @@ theorem movkDecodes : decode 0xF2A00020 = some (.movK 0 1 1) := by decide
 theorem ldrAnchor : encode (.ldr 0 1 0) = 0xF9400020 := by decide
 theorem ldrDecodes : decode 0xF9400020 = some (.ldr 0 1 0) := by decide
 
+theorem ldrPostAnchor : encode (.ldrPost 3 0 1 8) = 0xF8408420 := by decide
+theorem ldrPostDecodes : decode 0xF8408420 = some (.ldrPost 3 0 1 8) := by decide
+theorem ldrPreAnchor : encode (.ldrPre 3 0 1 8) = 0xF8408C20 := by decide
+theorem ldrPreDecodes : decode 0xF8408C20 = some (.ldrPre 3 0 1 8) := by decide
+
 theorem ldrsbXAnchor : encode (.ldrsb true 0 1 0) = 0x39800020 := by decide
 theorem ldrsbXDecodes : decode 0x39800020 = some (.ldrsb true 0 1 0) := by decide
 theorem ldrsbWAnchor : encode (.ldrsb false 0 1 0) = 0x39C00020 := by decide
@@ -41,6 +46,11 @@ theorem ldrswAnchor : encode (.ldrsw 0 1 0) = 0xB9800020 := by decide
 theorem ldrswDecodes : decode 0xB9800020 = some (.ldrsw 0 1 0) := by decide
 theorem strAnchor : encode (.str 0 1 0) = 0xF9000020 := by decide
 theorem strDecodes : decode 0xF9000020 = some (.str 0 1 0) := by decide
+
+theorem strPostAnchor : encode (.strPost 3 0 1 8) = 0xF8008420 := by decide
+theorem strPostDecodes : decode 0xF8008420 = some (.strPost 3 0 1 8) := by decide
+theorem strPreAnchor : encode (.strPre 3 0 1 8) = 0xF8008C20 := by decide
+theorem strPreDecodes : decode 0xF8008C20 = some (.strPre 3 0 1 8) := by decide
 
 theorem bAnchor : encode (.b 0) = 0x14000000 := by decide
 theorem bDecodes : decode 0x14000000 = some (.b 0) := by decide
@@ -119,3 +129,14 @@ theorem fcselAnchor : encode (.fcsel true 1 2 3 0) = 0x1E630C41 := by decide
 theorem fcselDecodes : decode 0x1E630C41 = some (.fcsel true 1 2 3 0) := by decide
 
 end A64Test
+
+/-! Anchors for load/store writeback (pre-index and post-index). -/
+
+theorem ldrPostAnchor : encode (.ldrPost 3 0 1 1) = 0xF8401420 := by decide
+theorem ldrPostDecodes : decode 0xF8401420 = some (.ldrPost 3 0 1 1) := by decide
+theorem strPostAnchor : encode (.strPost 3 0 1 1) = 0xF8001420 := by decide
+theorem strPostDecodes : decode 0xF8001420 = some (.strPost 3 0 1 1) := by decide
+theorem ldrPreAnchor : encode (.ldrPre 3 0 1 1) = 0xF8401C20 := by decide
+theorem ldrPreDecodes : decode 0xF8401C20 = some (.ldrPre 3 0 1 1) := by decide
+theorem strPreAnchor : encode (.strPre 3 0 1 1) = 0xF8001C20 := by decide
+theorem strPreDecodes : decode 0xF8001C20 = some (.strPre 3 0 1 1) := by decide

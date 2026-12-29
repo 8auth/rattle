@@ -144,6 +144,14 @@ def encode (i : Instr) : BitVec 32 :=
     sizedForm 0x39800000 2 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldur size rt rn imm => sizedForm 0x38400000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .stur size rt rn imm => sizedForm 0x38000000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .ldrPost size rt rn imm => sizedForm 0x38400400 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .strPost size rt rn imm => sizedForm 0x38000400 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .ldrPre size rt rn imm => sizedForm 0x38400C00 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .strPre size rt rn imm => sizedForm 0x38000C00 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .ldrPost size rt rn imm => sizedForm 0x38400400 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .strPost size rt rn imm => sizedForm 0x38000400 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .ldrPre size rt rn imm => sizedForm 0x38400C00 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .strPre size rt rn imm => sizedForm 0x38000C00 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .ldar size rt rn => sizedForm 0x08DFFC00 size.val rt rn 0
   | .stlr size rt rn => sizedForm 0x089FFC00 size.val rt rn 0
   | .ldaddal size rs rt rn => sizedForm 0x38E00000 size.val rt rn (rs.val <<< 16)

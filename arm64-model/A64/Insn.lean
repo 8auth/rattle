@@ -190,6 +190,35 @@ inductive Instr
   | ldur (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
   /-- `STUR` of any width, as `ldur`. -/
   | stur (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP], #imm9` post-index: loads from the base, then adds the signed
+  byte offset to the base. When writeback would also target `rt` with a general-purpose `rn`, this
+  form does not decode. -/
+  | ldrPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP], #imm9` post-index, as `ldrPost`. -/
+  | strPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP, #imm9]!` pre-index: adds the signed byte offset to the base, then
+  loads from the updated base. When writeback would also target `rt` with a general-purpose `rn`,
+  this form does not decode. -/
+  | ldrPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP, #imm9]!` pre-index, as `ldrPre`. -/
+  | strPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP], #imm9` (post-index): imm9 signed bytes. The address is `Xn|SP`
+  before the offset is added, and `Xn|SP` takes the offset afterwards. 31 is XZR as `rt` and SP as
+  `rn`. When `rt` and `rn` name the same general-purpose register, this model does not decode the
+  word: the load and the base update would both write that register, so the result is not given one
+  meaning here. -/
+  | ldrPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP], #imm9` (post-index), as `ldrPost`. The same-register case
+  (`rt == rn`, a general-purpose register) is also left undecoded, so base-writeback forms have one
+  rule for loads and stores. -/
+  | strPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP, #imm9]!` (pre-index): the address is `Xn|SP` plus the signed
+  offset, and `Xn|SP` takes that address afterwards. Same-register writeback is undecoded as for
+  `ldrPost`. -/
+  | ldrPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP, #imm9]!` (pre-index), as `ldrPre`. Same-register writeback is
+  undecoded as for `strPost`. -/
+  | strPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
   /-- `LDAR` of any width, `[Xn|SP]`. On one thread it is a plain load, and the address is aligned. -/
   | ldar (size : Fin 4) (rt rn : Fin 32)
   /-- `STLR` of any width, `[Xn|SP]`, as `ldar`. -/
