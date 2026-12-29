@@ -12,10 +12,17 @@ public import PTXModel.RaceCheck
 public import PTXModel.Barrier
 public import PTXModel.BarrierTests
 public import PTXModel.Emitted
+public import PTXModel.EmittedLaunch
+public import PTXModel.EmittedLaunchTests
 public import PTXModel.EmittedVectorAdd
+public import PTXModel.EmittedVectorAddAnTT
 public import PTXModel.EmittedVectorAddProof
 public import PTXModel.EmittedVectorAddTests
 public import PTXModel.Elementwise
 public import PTXModel.EmittedSaxpy
 public import PTXModel.EmittedSaxpyProof
 public import PTXModel.EmittedSaxpyTests
+public import PTXModel.EmittedAccessTrace
+public import PTXModel.EmittedConflictTests
+public import PTXModel.EmittedRaceProof
+public import PTXModel.EmittedRaceTests
