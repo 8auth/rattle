@@ -10,7 +10,7 @@ import Std.Data.HashSet
 
 /-!
 Runs what `emit_ptx` writes for kernels whose threads work together: memory that a block shares, `bar.sync`, and
-atomic operations on 32-bit cells. `EmittedLaunch.lean` runs one thread after the other; here the threads of all blocks
+atomic operations on cells of 32 and 64 bits. `EmittedLaunch.lean` runs one thread after the other; here the threads of all blocks
 take turns, so that a compare-and-exchange can lose against another thread and a missing barrier shows.
 
 What an atomic operation does and which accesses are a data race are those of `Barrier.lean`. Memory has one order for
@@ -47,7 +47,7 @@ inductive Instr where
   | ldParam32 (d param : Nat)
   | movSpecial (d : Nat) (s : Special)
   | mov32 (d : Nat) (a : Source)
-  | mov64 (d a : Nat)
+  | mov64 (d : Nat) (a : Source)
   | movShared (d : Nat)
   | cvtaShared (d a : Nat)
   | add32 (d a : Nat) (b : Source)
@@ -57,12 +57,17 @@ inductive Instr where
   | mulLo64Imm (d a imm : Nat)
   | add64 (d a : Nat) (b : Source)
   | setp (c : Compare) (p a : Nat) (b : Source)
+  | setpEq64 (p a b : Nat)
   | bra (target : Nat)
   | braUnless (p target : Nat)
   | ld32 (d addr : Nat)
   | st32 (addr src : Nat)
   | atom (op : AtomOp) (d addr src : Nat)
   | cas (d addr expected new : Nat)
+  | ld64 (d addr : Nat)
+  | st64 (addr src : Nat)
+  | atom64 (op : AtomOp) (d addr src : Nat)
+  | cas64 (d addr expected new : Nat)
   | barSync (barrier : Nat)
   | ret
 deriving DecidableEq
@@ -79,6 +84,19 @@ private def atomNames : List (String × AtomOp) :=
     ("atom.min.u32", .minU), ("atom.max.u32", .maxU), ("atom.min.s32", .minS), ("atom.max.s32", .maxS),
     ("atom.and.b32", .and), ("atom.or.b32", .or), ("atom.xor.b32", .xor)]
 
+private def atomNames64 : List (String × AtomOp) :=
+  [("atom.add.u64", .add), ("atom.exch.b64", .exch),
+    ("atom.min.u64", .minU), ("atom.max.u64", .maxU), ("atom.min.s64", .minS), ("atom.max.s64", .maxS),
+    ("atom.and.b64", .and), ("atom.or.b64", .or), ("atom.xor.b64", .xor)]
+
+/-- Instructions that do the same to signed and to unsigned numbers. -/
+private def unsignedName (name : String) : String :=
+  if ["mov.s32", "add.s32", "setp.eq.s32", "ld.s32", "st.s32"].contains name then
+    (name.dropEnd 3).toString ++ "u32"
+  else if ["mov.s64", "add.s64", "setp.eq.s64", "ld.s64", "st.s64"].contains name then
+    (name.dropEnd 3).toString ++ "u64"
+  else name
+
 private def instruction (labels : List (String × Nat)) : List String → Option Instr
   | ["ld.param.u64", d, p] => do some (.ldParam64 (← register "%rd" d) (← parameter p))
   | ["ld.param.u32", d, p] => do some (.ldParam32 (← register "%r" d) (← parameter p))
@@ -88,7 +106,7 @@ private def instruction (labels : List (String × Nat)) : List String → Option
     | some s => some (.movSpecial d s)
     | none => do some (.mov32 d (← source "%r" a))
   | ["mov.u64", d, "rattle_shared"] => do some (.movShared (← register "%rd" d))
-  | ["mov.u64", d, a] => do some (.mov64 (← register "%rd" d) (← register "%rd" a))
+  | ["mov.u64", d, a] => do some (.mov64 (← register "%rd" d) (← source "%rd" a))
   | ["cvta.shared.u64", d, a] => do some (.cvtaShared (← register "%rd" d) (← register "%rd" a))
   | ["add.u32", d, a, b] => do some (.add32 (← register "%r" d) (← register "%r" a) (← source "%r" b))
   | ["mul.lo.u32", d, a, b] => do some (.mulLo32 (← register "%r" d) (← register "%r" a) (← register "%r" b))
@@ -99,6 +117,8 @@ private def instruction (labels : List (String × Nat)) : List String → Option
   | ["setp.lt.u32", p, a, b] => do some (.setp .lt (← register "%p" p) (← register "%r" a) (← source "%r" b))
   | ["setp.gt.u32", p, a, b] => do some (.setp .gt (← register "%p" p) (← register "%r" a) (← source "%r" b))
   | ["setp.eq.u32", p, a, b] => do some (.setp .eq (← register "%p" p) (← register "%r" a) (← source "%r" b))
+  | ["setp.eq.u64", p, a, b] => do
+    some (.setpEq64 (← register "%p" p) (← register "%rd" a) (← register "%rd" b))
   | [guard, "bra", l] =>
     if guard.startsWith "@!" then do
       some (.braUnless (← register "%p" (guard.drop 2).toString) (← labels.lookup l))
@@ -108,8 +128,15 @@ private def instruction (labels : List (String × Nat)) : List String → Option
   | ["st.u32", a, s] => do some (.st32 (← register "%rd" a) (← register "%r" s))
   | ["atom.cas.b32", d, a, e, n] => do
     some (.cas (← register "%r" d) (← register "%rd" a) (← register "%r" e) (← register "%r" n))
-  | [name, d, a, s] => do
-    some (.atom (← atomNames.lookup name) (← register "%r" d) (← register "%rd" a) (← register "%r" s))
+  | ["ld.u64", d, a] => do some (.ld64 (← register "%rd" d) (← register "%rd" a))
+  | ["st.u64", a, s] => do some (.st64 (← register "%rd" a) (← register "%rd" s))
+  | ["atom.cas.b64", d, a, e, n] => do
+    some (.cas64 (← register "%rd" d) (← register "%rd" a) (← register "%rd" e) (← register "%rd" n))
+  | [name, d, a, s] =>
+    match atomNames.lookup name with
+    | some op => do some (.atom op (← register "%r" d) (← register "%rd" a) (← register "%r" s))
+    | none => do
+      some (.atom64 (← atomNames64.lookup name) (← register "%rd" d) (← register "%rd" a) (← register "%rd" s))
   | ["bar.sync", n] => do some (.barSync (← n.toNat?))
   | ["ret"] => some .ret
   | _ => none
@@ -159,7 +186,7 @@ private def decode (entry : String) (args : List Argument) (regs : List (String 
     (labels : List (String × Nat)) (size : Nat) (line : String) : Except String Instr := do
   let ws := words line
   unless spelling ws == line && ws.all (wellNamed regs) do throw s!"unsupported instruction: {line}"
-  let some instr := instruction labels ws | throw s!"unsupported instruction: {line}"
+  let some instr := instruction labels (ws.modifyHead unsignedName) | throw s!"unsupported instruction: {line}"
   let fits : Bool := match instr with
     | .ldParam64 _ k => (args[k]?.map Argument.type) == some "u64" && ws.getLast? == some s!"{entry}_param_{k}"
     | .ldParam32 _ k => (args[k]?.map Argument.type) == some "u32" && ws.getLast? == some s!"{entry}_param_{k}"
@@ -215,9 +242,10 @@ structure Env where
 /-- What the next instruction of a thread asks for. -/
 inductive Act where
   | next (t : Thread)
-  | load (addr : Wide) (k : UInt32 → Thread)
-  | store (addr : Wide) (v : UInt32) (t : Thread)
-  | atom (addr : Wide) (change : UInt32 → UInt32) (k : UInt32 → Thread)
+  /-- `width` is 4 or 8 bytes. Of 4 bytes, the upper half of the value is 0 or is not looked at. -/
+  | load (width : Nat) (addr : Wide) (k : UInt64 → Thread)
+  | store (width : Nat) (addr : Wide) (v : UInt64) (t : Thread)
+  | atom (width : Nat) (addr : Wide) (change : UInt64 → UInt64) (k : UInt64 → Thread)
 
 private def set {α : Type} (file : Nat → α) (d : Nat) (v : α) : Nat → α := fun x => if x = d then v else file x
 
@@ -231,6 +259,18 @@ private def plus : Wide → Wide → Option Wide
   | .offset x, .num y | .num y, .offset x => some (.offset (x + y))
   | .shared x, .num y | .num y, .shared x => some (.shared (x + y))
   | _, _ => none
+
+private def Thread.number (t : Thread) (r : Nat) : Option UInt64 :=
+  match t.rd r with
+  | .num x => some (UInt64.ofBitVec x)
+  | _ => none
+
+/-- The thread after an instruction whose result is a number of 32 or 64 bits. -/
+private def Thread.gets32 (t : Thread) (d : Nat) (v : UInt64) : Thread :=
+  { t with pc := t.pc + 1, r := set t.r d v.toUInt32 }
+
+private def Thread.gets64 (t : Thread) (d : Nat) (v : UInt64) : Thread :=
+  { t with pc := t.pc + 1, rd := set t.rd d (.num v.toBitVec) }
 
 private def step (env : Env) (t : Thread) : Instr → Option Act
   | .ldParam64 d k => match env.args[k]? with
@@ -246,7 +286,11 @@ private def step (env : Env) (t : Thread) : Instr → Option Act
       | .tid => t.index
     some (.next { t with pc := t.pc + 1, r := set t.r d (UInt32.ofNat v) })
   | .mov32 d a => some (.next { t with pc := t.pc + 1, r := set t.r d (t.value a) })
-  | .mov64 d a => some (.next { t with pc := t.pc + 1, rd := set t.rd d (t.rd a) })
+  | .mov64 d a =>
+    let v := match a with
+      | .reg r => t.rd r
+      | .imm n => .num (BitVec.ofNat 64 n)
+    some (.next { t with pc := t.pc + 1, rd := set t.rd d v })
   | .movShared d => some (.next { t with pc := t.pc + 1, rd := set t.rd d (.offset 0) })
   | .cvtaShared d a => match t.rd a with
     | .offset x => some (.next { t with pc := t.pc + 1, rd := set t.rd d (.shared x) })
@@ -273,17 +317,29 @@ private def step (env : Env) (t : Thread) : Instr → Option Act
     some (.next { t with pc := t.pc + 1, p := set t.p p v })
   | .bra target => some (.next { t with pc := target })
   | .braUnless p target => some (.next { t with pc := if t.p p then t.pc + 1 else target })
-  | .ld32 d addr => some (.load (t.rd addr) fun v => { t with pc := t.pc + 1, r := set t.r d v })
-  | .st32 addr s => some (.store (t.rd addr) (t.r s) { t with pc := t.pc + 1 })
+  | .setpEq64 p a b => do
+    let v := (← t.number a) == (← t.number b)
+    some (.next { t with pc := t.pc + 1, p := set t.p p v })
+  | .ld32 d addr => some (.load 4 (t.rd addr) (t.gets32 d))
+  | .st32 addr s => some (.store 4 (t.rd addr) (t.r s).toUInt64 { t with pc := t.pc + 1 })
   | .atom op d addr s =>
-    some (.atom (t.rd addr) (op.apply · (t.r s)) fun v => { t with pc := t.pc + 1, r := set t.r d v })
+    some (.atom 4 (t.rd addr) (fun old => (op.apply old.toUInt32 (t.r s)).toUInt64) (t.gets32 d))
   | .cas d addr e n =>
-    some (.atom (t.rd addr) (atomCas · (t.r e) (t.r n)) fun v => { t with pc := t.pc + 1, r := set t.r d v })
+    some (.atom 4 (t.rd addr) (fun old => (atomCas old.toUInt32 (t.r e) (t.r n)).toUInt64) (t.gets32 d))
+  | .ld64 d addr => some (.load 8 (t.rd addr) (t.gets64 d))
+  | .st64 addr s => do some (.store 8 (t.rd addr) (← t.number s) { t with pc := t.pc + 1 })
+  | .atom64 op d addr s => do
+    let src ← t.number s
+    some (.atom 8 (t.rd addr) (op.apply64 · src) (t.gets64 d))
+  | .cas64 d addr e n => do
+    let (expected, new) := (← t.number e, ← t.number n)
+    some (.atom 8 (t.rd addr) (atomCas · expected new) (t.gets64 d))
   | .barSync n => some (.next { t with pc := t.pc + 1, waits := some n })
   | .ret => some (.next { t with done := true })
 
 /-! ## A launch -/
 
+/-- A buffer of the launch, as cells of 32 bits. A number of 64 bits has its lower half first. -/
 structure Buffer where
   base : Nat
   cells : Array UInt32
@@ -315,29 +371,41 @@ private structure State where
   trace : Array CtaAccessEvent := #[]
   steps : Nat
 
-private def access (cfg : Config) (t : Thread) (addr : Wide) (kind : CtaAccessKind) (s : State) :
+/-- The addresses of the 32-bit cells of an access. -/
+private def cells (width address : Nat) : List Nat :=
+  (List.range (width / 4)).map (address + 4 * ·)
+
+private def access (cfg : Config) (t : Thread) (width : Nat) (addr : Wide) (kind : CtaAccessKind) (s : State) :
     Except String (MemSpace × Nat × State) := do
   let (space, at_) ← match addr with
     | .num x =>
-      unless s.memory.contains x.toNat do throw s!"no buffer holds the address {x.toNat}"
-      pure (MemSpace.global, x.toNat)
+      let at_ := x.toNat
+      unless at_ % width == 0 do throw s!"the address {at_} is not aligned to {width} bytes"
+      unless (cells width at_).all s.memory.contains do throw s!"no buffer holds {width} bytes at {at_}"
+      pure (MemSpace.global, at_)
     | .shared x =>
-      unless x.toNat % 4 == 0 && x.toNat + 4 ≤ cfg.shared do throw s!"no shared memory at the offset {x.toNat}"
-      pure (MemSpace.shared, x.toNat)
+      let at_ := x.toNat
+      unless at_ % width == 0 do throw s!"the shared offset {at_} is not aligned to {width} bytes"
+      unless at_ + width ≤ cfg.shared do throw s!"no shared memory at the offset {at_}"
+      pure (MemSpace.shared, at_)
     | .offset _ => throw "an offset in shared memory is no address"
   let event : CtaAccessEvent :=
     { threadIdx := UInt32.ofNat t.index, space, address := UInt32.ofNat at_, kind,
-      phase := s.phases[t.block]!, cta := UInt32.ofNat t.block }
+      phase := s.phases[t.block]!, cta := UInt32.ofNat t.block, width }
   return (space, at_, { s with trace := s.trace.push event })
 
-private def load (t : Thread) (space : MemSpace) (at_ : Nat) (s : State) : Except String UInt32 := do
-  let some v := (if space == .global then s.memory[at_]? else s.shared[(t.block, at_)]?)
-    | throw s!"shared memory at the offset {at_} is read before it is written"
-  return v
+private def load (t : Thread) (width : Nat) (space : MemSpace) (at_ : Nat) (s : State) : Except String UInt64 := do
+  let mut value : UInt64 := 0
+  for cell in (cells width at_).reverse do
+    let some v := (if space == .global then s.memory[cell]? else s.shared[(t.block, cell)]?)
+      | throw s!"shared memory at the offset {cell} is read before it is written"
+    value := value <<< 32 ||| v.toUInt64
+  return value
 
-private def store (t : Thread) (space : MemSpace) (at_ : Nat) (v : UInt32) (s : State) : State :=
-  if space == .global then { s with memory := s.memory.insert at_ v }
-  else { s with shared := s.shared.insert (t.block, at_) v }
+private def store (t : Thread) (width : Nat) (space : MemSpace) (at_ : Nat) (v : UInt64) (s : State) : State :=
+  ((cells width at_).foldl (init := (s, v)) fun (s, v) cell =>
+    (if space == .global then { s with memory := s.memory.insert cell v.toUInt32 }
+      else { s with shared := s.shared.insert (t.block, cell) v.toUInt32 }, v >>> 32)).1
 
 /-- Runs one thread until its turn is over, it waits or it ends. -/
 private def takeTurn (cfg : Config) (code : Array Instr) (env : Env) :
@@ -351,17 +419,17 @@ private def takeTurn (cfg : Config) (code : Array Instr) (env : Env) :
     let some act := step env t instr | throw s!"fault at instruction {t.pc}"
     match act with
     | .next t => takeTurn cfg code env n t s
-    | .load addr k =>
-      let (space, at_, s) ← access cfg t addr .read s
-      takeTurn cfg code env n (k (← load t space at_ s)) s
-    | .store addr v t' =>
-      let (space, at_, s) ← access cfg t addr .write s
-      takeTurn cfg code env n t' (store t space at_ v s)
+    | .load width addr k =>
+      let (space, at_, s) ← access cfg t width addr .read s
+      takeTurn cfg code env n (k (← load t width space at_ s)) s
+    | .store width addr v t' =>
+      let (space, at_, s) ← access cfg t width addr .write s
+      takeTurn cfg code env n t' (store t width space at_ v s)
     -- Without a scope in its name, an atomic operation of PTX has the scope `.gpu`.
-    | .atom addr change k =>
-      let (space, at_, s) ← access cfg t addr (.atomicReadWrite .gpu) s
-      let old ← load t space at_ s
-      takeTurn cfg code env n (k old) (store t space at_ (change old) s)
+    | .atom width addr change k =>
+      let (space, at_, s) ← access cfg t width addr (.atomicReadWrite .gpu) s
+      let old ← load t width space at_ s
+      takeTurn cfg code env n (k old) (store t width space at_ (change old) s)
 
 /-- Lets a block go on when all its threads wait at one barrier. A thread that ended while others wait is an error,
 though PTX lets the others go on. -/
@@ -373,18 +441,19 @@ private def release (block : Array Thread) : Except String (Array Thread × Bool
   unless block.all (·.waits == first.waits) do throw "the threads of a block wait at different barriers"
   return (block.map ({ · with waits := none }), true)
 
-/-- The first pair of accesses that race. Accesses of different cells never do, so each cell is looked at alone. -/
+/-- A pair of accesses that race, if there is one. The two have a 32-bit cell in common, so each cell is looked at
+alone, with every access that touches it. -/
 def race (trace : Array CtaAccessEvent) : Option (CtaAccessEvent × CtaAccessEvent) :=
   -- A thread that does the same to a cell again in the same phase adds no new pair. Without this a loop of n loads
   -- costs n² checks.
-  let (events, _) := trace.foldl (init := (#[], ({} : Std.HashSet CtaAccessEvent))) fun (events, seen) e =>
-    if seen.contains e then (events, seen) else (events.push e, seen.insert e)
-  -- The events of each cell, and the cells in the order of their first event.
-  let (order, cells) := events.foldl (init := (#[], ({} : Std.HashMap UInt32 (List CtaAccessEvent))))
-    fun (order, cells) e => match cells[e.address]? with
-      | some before => (order, cells.insert e.address (e :: before))
-      | none => (order.push e.address, cells.insert e.address [e])
-  order.findSome? fun address => findPhaseDataRace (cells.getD address []).reverse
+  let (kept, _) := trace.foldl (init := (#[], ({} : Std.HashSet CtaAccessEvent))) fun (kept, seen) e =>
+    if seen.contains e then (kept, seen) else (kept.push e, seen.insert e)
+  -- The events that touch each cell, and the cells in the order of their first event.
+  let (order, events) := kept.foldl (init := (#[], ({} : Std.HashMap Nat (List CtaAccessEvent)))) fun found e =>
+    (cells e.width e.address.toNat).foldl (init := found) fun (order, events) cell => match events[cell]? with
+      | some before => (order, events.insert cell (e :: before))
+      | none => (order.push cell, events.insert cell [e])
+  order.findSome? fun cell => findPhaseDataRace (events.getD cell []).reverse
 
 private def mapBuffers (buffers : Array Buffer) : Except String (Std.HashMap Nat UInt32) := do
   let mut memory : Std.HashMap Nat UInt32 := {}
