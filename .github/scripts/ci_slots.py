@@ -448,15 +448,17 @@ def ask_again(prs: list[dict], gates: list[dict], others: list[dict], holds, lim
         if red_runs.file_of(run) not in REQUIRED and run.get("conclusion") != "skipped":
             ended[run["head_sha"]] = max(ended.get(run["head_sha"], ""), run["updated_at"])
     heads = {pr["head"]["sha"] for pr in prs if not parked(pr)}
-    out, seen = [], set()
+    out, seen, verdict = [], set(), {}
     for run in gates:
         sha = run.get("head_sha")
-        if sha not in heads or run["id"] in seen or run.get("conclusion") not in ("success", "failure") \
+        if sha not in heads or sha in seen or run.get("conclusion") not in ("success", "failure") \
                 or run.get("run_attempt", 1) >= limits["max_waits"] or ended.get(sha, "") <= run["run_started_at"]:
             continue
-        if holds(sha) == (1 if run["conclusion"] == "success" else 0):
+        if sha not in verdict:
+            verdict[sha] = holds(sha)
+        if verdict[sha] == (1 if run["conclusion"] == "success" else 0):
             out.append(run)
-            seen.add(run["id"])
+            seen.add(sha)  # one retry per head at a time; a new attempt can cancel the other
     return out
 
 
