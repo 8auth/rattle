@@ -50,6 +50,10 @@ The worker gives a request 60 seconds from accept through the last write. It exi
 
 `two_streams_time_independent_launches` queues a sum on each stream before either scope returns and waits. Each launch takes its own output through `scope.arg(&mut out)`, so the host cannot read or drop that buffer until the wait finishes. A plain `Buffer::arg()` only gives an address. When using it with an unsafe launch, keep the buffer alive and prevent conflicting accesses yourself.
 
+Use `scope.input(&input)` to share a read-only input across streams. It keeps the buffer alive through the wait. Since `Buffer::write` and `Scope::write` also accept shared references, the caller of the unsafe launch must prevent writes until all readers finish. The test `two_streams_can_read_one_input` runs two additions with separate outputs.
+
+`bash stack/test.sh gpu` also checks the `Scope::arg` example without a GPU. The example must fail with a borrow error and compile when the early read is removed.
+
 Each pair of CUDA events measures one stream. To check that the kernels themselves ran together, each thread also reads `%globaltimer` around its sum. The test checks both sums on the host after both waits. On a machine that can run kernels concurrently, require a nonempty intersection of the two device intervals with:
 
 ```sh
