@@ -206,7 +206,8 @@ def reg_offset(base, sizes, fixed_size=None):
     def make(c):
         size = fixed_size if fixed_size is not None else c.r.choice(sizes)
         rt = c.reg()
-        rm = c.reg()
+        rm = c.r.randrange(31)
+        c.x.setdefault(rm, c.value())
         option = c.r.randrange(8)
         s = c.r.randrange(2)
         amount = size if s else 0
