@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("//bazel:rules.bzl", "rattle_binary")
+load("//tests:defs.bzl", "verdict_test")
+
+rattle_binary(
+    name = "nf_to_antt",
+    root = "nf_to_antt.rt",
+    deps = ["//library/std"],
+)
+
+verdict_test(
+    name = "nf_to_antt_verdict_test",
+    program = ":nf_to_antt",
+)
 
 rattle_binary(
     name = "text_to_antt",
