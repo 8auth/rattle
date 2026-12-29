@@ -103,6 +103,9 @@ fn tokenize(text: &str) -> Vec<String> {
             tokens.push(token);
             continue;
         }
+        if ch == ']' {
+            fail("unexpected ]".to_string());
+        }
         let mut token = String::new();
         while i < chars.len() && !is_delim(chars[i]) {
             token.push(chars[i]);
@@ -439,7 +442,7 @@ fn main() {
     let mut output = String::new();
     output.push_str("-- Copyright 2026 Open Rattle contributors\n");
     output.push_str("-- SPDX-License-Identifier: Apache-2.0\n\n");
-    output.push_str("-- Written by tools/kernel_to_antt.rt from the compiler's own term. `tools/check_loop.sh` compares it again.\n");
+    output.push_str("-- Written by tools/kernel_to_antt/src/main.rt from the compiler's own term. `tools/check_loop.sh` compares it again.\n");
     output.push_str("use RattleLanguage.Syntax as Mir\n");
     output.push_str("from std.List use List, [], ◌∷◌\n\n");
     output.push_str(format!("abbrev pub {} : Mir.Function\n", name).as_str());
