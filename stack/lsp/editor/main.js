@@ -166,13 +166,7 @@ async function rename(document, {line, character}, newName) {
     });
     if (!found) return null;
     const edit = new vscode.WorkspaceEdit();
-    if (Array.isArray(found.documentChanges)) {
-        for (const change of found.documentChanges) {
-            if (!change.textDocument?.uri || !Array.isArray(change.edits)) continue;
-            const file = vscode.Uri.parse(change.textDocument.uri);
-            for (const {range: where, newText} of change.edits) edit.replace(file, range(where), newText);
-        }
-    } else if (found.changes) {
+    if (found.changes) {
         for (const [uri, edits] of Object.entries(found.changes)) {
             const file = vscode.Uri.parse(uri);
             for (const {range: where, newText} of edits) edit.replace(file, range(where), newText);
