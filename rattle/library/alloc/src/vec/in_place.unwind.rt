@@ -11,7 +11,7 @@ use core::mem::size_of;
 use core::unwinding::Unfinished;
 
 /// What a closure may take out of its place and give back.
-pub trait Replaced: Sized {
+pub trait Replaced {
     fn replace<F: FnOnce(Self) -> Self>(place: &mut Self, work: F);
 }
 
