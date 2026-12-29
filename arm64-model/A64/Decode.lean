@@ -198,6 +198,20 @@ def decodeSized (x : Nat) : Option Instr :=
     | some part =>
       if x &&& 0x3FC00000 == 0x39400000 then some (.ldrPart part rt rn (f 21 10))
       else if x &&& 0x3FC00000 == 0x39000000 then some (.strPart part rt rn (f 21 10))
+      else if x &&& 0x3FE00C00 == 0x38600800 then
+        match mkFin (f 20 16) 32, mkFin (f 15 13) 8 with
+        | some rm, some option =>
+          if option.val == 0b010 || option.val == 0b011 || option.val == 0b110 || option.val == 0b111 then
+            some (.ldrPartReg part rt rn rm option (f 12 12 == 1))
+          else none
+        | _, _ => none
+      else if x &&& 0x3FE00C00 == 0x38200800 then
+        match mkFin (f 20 16) 32, mkFin (f 15 13) 8 with
+        | some rm, some option =>
+          if option.val == 0b010 || option.val == 0b011 || option.val == 0b110 || option.val == 0b111 then
+            some (.strPartReg part rt rn rm option (f 12 12 == 1))
+          else none
+        | _, _ => none
       else none
 
 /-- Branches to a register and the words without operands. -/
@@ -341,6 +355,18 @@ def decode (w : BitVec 32) : Option Instr :=
       else if f 23 22 == 0b00 then some (.str rt rn (f 21 10))
       else none
     | _, _ => none
+  -- Load and store, 64-bit, register offset: size = 11, 111000, bit 21
+  -- set, and 10 in bits [11:10]; opc 01 is LDR and 00 is STR.
+  else if top6 == 0b111110 && f 29 24 == 0b111000 && f 21 21 == 1 && f 11 10 == 0b10 then
+    match mkFin (f 4 0) 32, mkFin (f 9 5) 32, mkFin (f 20 16) 32, mkFin (f 15 13) 8 with
+    | some rt, some rn, some rm, some option =>
+      let s := f 12 12 == 1
+      if option.val == 0b010 || option.val == 0b011 || option.val == 0b110 || option.val == 0b111 then
+        if f 23 22 == 0b01 then some (.ldrReg rt rn rm option s)
+        else if f 23 22 == 0b00 then some (.strReg rt rn rm option s)
+        else none
+      else none
+    | _, _, _, _ => none
   -- Return: 1101011001011111 in bits 31..16, zero fields elsewhere.
   else if f 31 16 == 0xD65F && f 15 10 == 0 && f 4 0 == 0 then
     match mkFin (f 9 5) 32 with

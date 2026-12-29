@@ -18,6 +18,7 @@ has no dependencies beyond Lean core. Tracking issue:
   `REV` and `REV16`
 - `CSEL`/`CSINC` (so `CSET`)
 - `LDR`/`STR` of 8, 16, 32 and 64 bits, unsigned offset scaled by the width,
+  register offset (`UXTW`, `LSL`, `SXTW`, `SXTX`, with and without the shift),
   and `LDUR`/`STUR` of the same widths; the narrow loads fill with zeros. The
   same widths have `LDR`/`STR` pre-index and post-index forms (imm9, signed);
   a writeback that would target the same general-purpose register as the data
