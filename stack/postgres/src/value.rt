@@ -498,8 +498,8 @@ impl TimestampTz {
     /// range, which the docs give as 4713 BC to 294276 AD, lower than
     /// `date`'s 5874897 AD) and the offset is less than a day.
     pub fn new(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32, microsecond: u32, offset_seconds: i32) -> Result<TimestampTz, Error> {
-        if year < 1 {
-            return Err(Error::BadValue("timestamptz BC is not supported"));
+        if year < 0 {
+            return Err(Error::BadValue("timestamptz year is before 1 BC"));
         }
         if year > TIMESTAMPTZ_MAX_YEAR {
             return Err(Error::BadValue("timestamptz year is outside PostgreSQL's range (1 to 294276 AD)"));
@@ -1050,7 +1050,13 @@ impl Row {
                                 "NaN" => f32::NAN,
                                 "Infinity" => f32::INFINITY,
                                 "-Infinity" => f32::NEG_INFINITY,
-                                _ => text.parse().map_err(|_| Error::BadValue("not a float4"))?,
+                                _ => {
+                                    let v: f32 = text.parse().map_err(|_| Error::BadValue("not a float4"))?;
+                                    if v.is_infinite() && !is_infinity_word(text) {
+                                        return Err(Error::BadValue("float4 value is out of range"));
+                                    }
+                                    v
+                                }
                             };
                             Ok(Some(v as f64))
                         }
