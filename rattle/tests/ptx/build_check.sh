@@ -48,10 +48,12 @@ check_kernel_line() {
     line=$(grep -n "fn $name(" "$here/kernels/lib.rt" | cut -d: -f1)
     PTX_FILE="$here/kernels/lib.rt" awk -v symbol="$name(" -v line="$line" '
         $1 == ".file" && $0 == (".file " $2 " \"" ENVIRON["PTX_FILE"] "\"") { files[$2] = 1 }
-        $1 == ".visible" { inside = ($3 == symbol) }
-        inside && $1 == ".loc" && files[$2] && $3 == line { found = 1 }
+        $1 == ".visible" { inside = ($3 == symbol); active = 0 }
+        inside && $1 == ".loc" { active = (files[$2] && $3 == line) }
+        # Declarations start with a dot. Stop at the first instruction, including a predicated one.
+        inside && $1 ~ /^[[:alpha:]@]/ && /;/ { found = active; exit }
         END { exit !found }
-    ' lines.ptx || { echo "no source position for $name"; exit 1; }
+    ' lines.ptx || { echo "wrong or missing source position at entry to $name"; exit 1; }
 }
 check_kernel_line vector_add
 check_kernel_line stops
