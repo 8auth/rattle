@@ -1,0 +1,7 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+files:
+  - {"path": "antt/crates/antt-elab/src/session/operators.rs", "change": "edited", "why": "short-circuit item.and_then and block/fixity guards before scanning rows to eliminate O(N^2) iteration in Said::ways, passed_on, and fixity_of (#1958)"}
+  - {"path": "antt/crates/antt-elab/src/session/tree.rs", "change": "edited", "why": "sort firsts before dedup in Tree::find_all so duplicate module prefixes are removed properly (#1958)"}
+  - {"path": "antt/crates/antt-elab/src/tests/qualified_operators.rs", "change": "edited", "why": "take min of two runs and mark the_formatter_reads_a_long_line_once with [needs a calm machine] for par_tests.py (#1958)"}

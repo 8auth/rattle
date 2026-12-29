@@ -177,21 +177,28 @@ fn the_formatter_reads_a_long_line_once() {
         Vec::from_iter((0..30_000).map(|k| format!("{lead}f{k}"))).join(between)
     };
     let line = format!("from q.M z use {}\n", names("", ", "));
-    let took = |text: String| {
-        let watch = super::OnCpu::start();
-        let (stack, resolve) = (
-            antt_terms::StackBudget::UNLIMITED,
-            &mut crate::session::NoModules,
-        );
-        let read =
-            crate::session::operators::brought("U", &text, resolve, Default::default(), stack);
-        read.expect("it spells no operator");
-        watch.elapsed()
+    let took = |text: &str| {
+        let run = || {
+            let watch = super::OnCpu::start();
+            let (stack, resolve) = (
+                antt_terms::StackBudget::UNLIMITED,
+                &mut crate::session::NoModules,
+            );
+            let read =
+                crate::session::operators::brought("U", text, resolve, Default::default(), stack);
+            read.expect("it spells no operator");
+            watch.elapsed()
+        };
+        run().min(run())
     };
     let dotted = format!("y = {}\n", names("a.", " "));
-    let apart = took(format!("{line}x = z\n")) + took(dotted.clone());
+    let apart = took(&format!("{line}x = z\n")) + took(&dotted);
     for text in [format!("x = z\n{line}"), format!("{line}{dotted}")] {
-        let time = took(text);
-        assert!(time < 4 * apart, "{time:?} against {apart:?}");
+        let time = took(&text);
+        println!("long_line: {time:?} against {apart:?}");
+        assert!(
+            time < 4 * apart,
+            "[needs a calm machine] {time:?} against {apart:?}"
+        );
     }
 }

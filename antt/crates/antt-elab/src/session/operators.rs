@@ -109,8 +109,10 @@ impl Said {
             Ok((module, rest.map(String::from).collect()))
         };
         let item = nearer.and_then(|it| it.item.as_ref());
-        let brings_it = (self.rows().filter(|_| item.is_some()))
-            .find(|(other, led)| other.local == first && brings_an_item(other, led));
+        let brings_it = item.and_then(|_| {
+            self.rows()
+                .find(|(other, led)| other.local == first && brings_an_item(other, led))
+        });
         let own = way(nearer.map(|it| &it.path), found, found.names);
         let behind_the_item = brings_it.map(|(_, led)| way(item, led, 1));
         [own].into_iter().chain(behind_the_item).collect()
@@ -487,9 +489,14 @@ impl<'r, 'm> Reader<'r, 'm> {
         // each module with the glob of the text that leads to it
         let mut todo = vec![(Rc::clone(&text), None)];
         while let Some((said, glob)) = todo.pop() {
-            let inside = said.members.sorted().filter(|_| !said.blocks.is_empty());
-            let inside = inside.filter_map(|it| Some((it.0.rsplit('.').next()?.to_string(), None)));
-            all.extend(inside.filter(|it| glob.is_some() && atoms::has_a_hole(&it.0)));
+            if glob.is_some() && !said.blocks.is_empty() {
+                all.extend(
+                    said.members
+                        .sorted()
+                        .filter_map(|it| Some((it.0.rsplit('.').next()?.to_string(), None)))
+                        .filter(|it| atoms::has_a_hole(&it.0)),
+                );
+            }
             for (name, _) in glob.iter().flat_map(|_| said.own.sorted()) {
                 let way = (said.module.clone(), vec![name.clone()]);
                 all.push((name.clone(), self.fixity_of(vec![way]).unwrap_or(None)));
@@ -755,10 +762,12 @@ impl<'r, 'm> Reader<'r, 'm> {
             plain |= !atoms::has_a_hole(name) || !said.blocks.is_empty();
             if let Some(fixity) = (said.members.get(&path)).or(said.own.get(&path)) {
                 // (a constructor with no fixity line has that of those with which it shares its name)
-                let shared = (said
-                    .rows()
-                    .filter(|_| fixity.is_none() && said.own.contains_key(name)))
-                .find(|(it, found)| it.local == *name && brings_an_item(it, found));
+                let shared = (fixity.is_none() && said.own.contains_key(name))
+                    .then(|| {
+                        said.rows()
+                            .find(|(it, found)| it.local == *name && brings_an_item(it, found))
+                    })
+                    .flatten();
                 match shared {
                     Some((path, found)) => todo.extend(said.ways(path, found)?),
                     None => return Ok(*fixity),
