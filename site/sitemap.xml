@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://openrattle.org/</loc><lastmod>git:site/index.html</lastmod><priority>1.0</priority></url>
-  <url><loc>https://openrattle.org/discord/</loc><lastmod>git:site/discord/index.html</lastmod><priority>0.6</priority></url>
-  <url><loc>https://openrattle.org/llms.txt</loc><lastmod>git:site/llms.txt</lastmod><priority>0.5</priority></url>
-  <url><loc>https://en.openrattle.org/</loc><lastmod>git:site/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/</loc><lastmod>git:site/index.html</lastmod></url>
   <url><loc>https://zh.openrattle.org/</loc><lastmod>git:site/zh/index.html</lastmod></url>
   <url><loc>https://zh-tw.openrattle.org/</loc><lastmod>git:site/zh-tw/index.html</lastmod></url>
   <url><loc>https://es.openrattle.org/</loc><lastmod>git:site/es/index.html</lastmod></url>
@@ -23,89 +20,10 @@
   <url><loc>https://bn.openrattle.org/</loc><lastmod>git:site/bn/index.html</lastmod></url>
   <url><loc>https://uk.openrattle.org/</loc><lastmod>git:site/uk/index.html</lastmod></url>
   <url><loc>https://nl.openrattle.org/</loc><lastmod>git:site/nl/index.html</lastmod></url>
-  <url><loc>https://fa.openrattle.org/</loc><lastmod>git:site/fa/index.html</lastmod></url>
-  <url><loc>https://he.openrattle.org/</loc><lastmod>git:site/he/index.html</lastmod></url>
-  <url><loc>https://th.openrattle.org/</loc><lastmod>git:site/th/index.html</lastmod></url>
-  <url><loc>https://el.openrattle.org/</loc><lastmod>git:site/el/index.html</lastmod></url>
-  <url><loc>https://cs.openrattle.org/</loc><lastmod>git:site/cs/index.html</lastmod></url>
-  <url><loc>https://sv.openrattle.org/</loc><lastmod>git:site/sv/index.html</lastmod></url>
-  <url><loc>https://hu.openrattle.org/</loc><lastmod>git:site/hu/index.html</lastmod></url>
-  <url><loc>https://fi.openrattle.org/</loc><lastmod>git:site/fi/index.html</lastmod></url>
-  <url><loc>https://da.openrattle.org/</loc><lastmod>git:site/da/index.html</lastmod></url>
-  <url><loc>https://no.openrattle.org/</loc><lastmod>git:site/no/index.html</lastmod></url>
-  <url><loc>https://ro.openrattle.org/</loc><lastmod>git:site/ro/index.html</lastmod></url>
-  <url><loc>https://bg.openrattle.org/</loc><lastmod>git:site/bg/index.html</lastmod></url>
-  <url><loc>https://sr.openrattle.org/</loc><lastmod>git:site/sr/index.html</lastmod></url>
-  <url><loc>https://hr.openrattle.org/</loc><lastmod>git:site/hr/index.html</lastmod></url>
-  <url><loc>https://sk.openrattle.org/</loc><lastmod>git:site/sk/index.html</lastmod></url>
-  <url><loc>https://sl.openrattle.org/</loc><lastmod>git:site/sl/index.html</lastmod></url>
-  <url><loc>https://lt.openrattle.org/</loc><lastmod>git:site/lt/index.html</lastmod></url>
-  <url><loc>https://lv.openrattle.org/</loc><lastmod>git:site/lv/index.html</lastmod></url>
-  <url><loc>https://et.openrattle.org/</loc><lastmod>git:site/et/index.html</lastmod></url>
-  <url><loc>https://ms.openrattle.org/</loc><lastmod>git:site/ms/index.html</lastmod></url>
-  <url><loc>https://tl.openrattle.org/</loc><lastmod>git:site/tl/index.html</lastmod></url>
-  <url><loc>https://sw.openrattle.org/</loc><lastmod>git:site/sw/index.html</lastmod></url>
-  <url><loc>https://ta.openrattle.org/</loc><lastmod>git:site/ta/index.html</lastmod></url>
-  <url><loc>https://te.openrattle.org/</loc><lastmod>git:site/te/index.html</lastmod></url>
-  <url><loc>https://mr.openrattle.org/</loc><lastmod>git:site/mr/index.html</lastmod></url>
-  <url><loc>https://gu.openrattle.org/</loc><lastmod>git:site/gu/index.html</lastmod></url>
-  <url><loc>https://kn.openrattle.org/</loc><lastmod>git:site/kn/index.html</lastmod></url>
-  <url><loc>https://ml.openrattle.org/</loc><lastmod>git:site/ml/index.html</lastmod></url>
-  <url><loc>https://pa.openrattle.org/</loc><lastmod>git:site/pa/index.html</lastmod></url>
-  <url><loc>https://ur.openrattle.org/</loc><lastmod>git:site/ur/index.html</lastmod></url>
-  <url><loc>https://ne.openrattle.org/</loc><lastmod>git:site/ne/index.html</lastmod></url>
-  <url><loc>https://si.openrattle.org/</loc><lastmod>git:site/si/index.html</lastmod></url>
-  <url><loc>https://my.openrattle.org/</loc><lastmod>git:site/my/index.html</lastmod></url>
-  <url><loc>https://km.openrattle.org/</loc><lastmod>git:site/km/index.html</lastmod></url>
-  <url><loc>https://lo.openrattle.org/</loc><lastmod>git:site/lo/index.html</lastmod></url>
-  <url><loc>https://am.openrattle.org/</loc><lastmod>git:site/am/index.html</lastmod></url>
-  <url><loc>https://ka.openrattle.org/</loc><lastmod>git:site/ka/index.html</lastmod></url>
-  <url><loc>https://hy.openrattle.org/</loc><lastmod>git:site/hy/index.html</lastmod></url>
-  <url><loc>https://az.openrattle.org/</loc><lastmod>git:site/az/index.html</lastmod></url>
-  <url><loc>https://kk.openrattle.org/</loc><lastmod>git:site/kk/index.html</lastmod></url>
-  <url><loc>https://uz.openrattle.org/</loc><lastmod>git:site/uz/index.html</lastmod></url>
-  <url><loc>https://ky.openrattle.org/</loc><lastmod>git:site/ky/index.html</lastmod></url>
-  <url><loc>https://tg.openrattle.org/</loc><lastmod>git:site/tg/index.html</lastmod></url>
-  <url><loc>https://mn.openrattle.org/</loc><lastmod>git:site/mn/index.html</lastmod></url>
-  <url><loc>https://be.openrattle.org/</loc><lastmod>git:site/be/index.html</lastmod></url>
-  <url><loc>https://mk.openrattle.org/</loc><lastmod>git:site/mk/index.html</lastmod></url>
-  <url><loc>https://sq.openrattle.org/</loc><lastmod>git:site/sq/index.html</lastmod></url>
-  <url><loc>https://bs.openrattle.org/</loc><lastmod>git:site/bs/index.html</lastmod></url>
-  <url><loc>https://is.openrattle.org/</loc><lastmod>git:site/is/index.html</lastmod></url>
-  <url><loc>https://ga.openrattle.org/</loc><lastmod>git:site/ga/index.html</lastmod></url>
-  <url><loc>https://cy.openrattle.org/</loc><lastmod>git:site/cy/index.html</lastmod></url>
-  <url><loc>https://eu.openrattle.org/</loc><lastmod>git:site/eu/index.html</lastmod></url>
-  <url><loc>https://ca.openrattle.org/</loc><lastmod>git:site/ca/index.html</lastmod></url>
-  <url><loc>https://gl.openrattle.org/</loc><lastmod>git:site/gl/index.html</lastmod></url>
-  <url><loc>https://af.openrattle.org/</loc><lastmod>git:site/af/index.html</lastmod></url>
-  <url><loc>https://zu.openrattle.org/</loc><lastmod>git:site/zu/index.html</lastmod></url>
-  <url><loc>https://so.openrattle.org/</loc><lastmod>git:site/so/index.html</lastmod></url>
-  <url><loc>https://ha.openrattle.org/</loc><lastmod>git:site/ha/index.html</lastmod></url>
-  <url><loc>https://yo.openrattle.org/</loc><lastmod>git:site/yo/index.html</lastmod></url>
-  <url><loc>https://ig.openrattle.org/</loc><lastmod>git:site/ig/index.html</lastmod></url>
-  <url><loc>https://mg.openrattle.org/</loc><lastmod>git:site/mg/index.html</lastmod></url>
-  <url><loc>https://ht.openrattle.org/</loc><lastmod>git:site/ht/index.html</lastmod></url>
-  <url><loc>https://eo.openrattle.org/</loc><lastmod>git:site/eo/index.html</lastmod></url>
-  <url><loc>https://la.openrattle.org/</loc><lastmod>git:site/la/index.html</lastmod></url>
-  <url><loc>https://jv.openrattle.org/</loc><lastmod>git:site/jv/index.html</lastmod></url>
-  <url><loc>https://su.openrattle.org/</loc><lastmod>git:site/su/index.html</lastmod></url>
-  <url><loc>https://ceb.openrattle.org/</loc><lastmod>git:site/ceb/index.html</lastmod></url>
-  <url><loc>https://ps.openrattle.org/</loc><lastmod>git:site/ps/index.html</lastmod></url>
-  <url><loc>https://ku.openrattle.org/</loc><lastmod>git:site/ku/index.html</lastmod></url>
-  <url><loc>https://as.openrattle.org/</loc><lastmod>git:site/as/index.html</lastmod></url>
-  <url><loc>https://or.openrattle.org/</loc><lastmod>git:site/or/index.html</lastmod></url>
-  <url><loc>https://sd.openrattle.org/</loc><lastmod>git:site/sd/index.html</lastmod></url>
-  <url><loc>https://lb.openrattle.org/</loc><lastmod>git:site/lb/index.html</lastmod></url>
-  <url><loc>https://mt.openrattle.org/</loc><lastmod>git:site/mt/index.html</lastmod></url>
-  <url><loc>https://br.openrattle.org/</loc><lastmod>git:site/br/index.html</lastmod></url>
-  <url><loc>https://oc.openrattle.org/</loc><lastmod>git:site/oc/index.html</lastmod></url>
-  <url><loc>https://ast.openrattle.org/</loc><lastmod>git:site/ast/index.html</lastmod></url>
-  <url><loc>https://tt.openrattle.org/</loc><lastmod>git:site/tt/index.html</lastmod></url>
-  <url><loc>https://war.openrattle.org/</loc><lastmod>git:site/war/index.html</lastmod></url>
-  <url><loc>https://en.openrattle.org/articles/best-language-for-ai-coding/</loc><lastmod>git:site/articles/best-language-for-ai-coding/index.html</lastmod></url>
-  <url><loc>https://en.openrattle.org/articles/rattle-vs-rust/</loc><lastmod>git:site/articles/rattle-vs-rust/index.html</lastmod></url>
-  <url><loc>https://en.openrattle.org/articles/rust-alternatives/</loc><lastmod>git:site/articles/rust-alternatives/index.html</lastmod></url>
-  <url><loc>https://en.openrattle.org/articles/make-rust-compile-faster/</loc><lastmod>git:site/articles/make-rust-compile-faster/index.html</lastmod></url>
-  <url><loc>https://en.openrattle.org/articles/best-language-for-mobile-apps/</loc><lastmod>git:site/articles/best-language-for-mobile-apps/index.html</lastmod></url>
-  <url><loc>https://en.openrattle.org/articles/</loc><lastmod>git:site/articles/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/articles/</loc><lastmod>git:site/articles/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/articles/best-language-for-ai-coding/</loc><lastmod>git:site/articles/best-language-for-ai-coding/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/articles/rattle-vs-rust/</loc><lastmod>git:site/articles/rattle-vs-rust/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/articles/rust-alternatives/</loc><lastmod>git:site/articles/rust-alternatives/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/articles/make-rust-compile-faster/</loc><lastmod>git:site/articles/make-rust-compile-faster/index.html</lastmod></url>
+  <url><loc>https://openrattle.org/articles/best-language-for-mobile-apps/</loc><lastmod>git:site/articles/best-language-for-mobile-apps/index.html</lastmod></url>
 </urlset>

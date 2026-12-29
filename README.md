@@ -1,5 +1,9 @@
 # Open Rattle: open source Rattle you can contribute to
 
+<!-- intro:start -->
+Open Rattle is the open source community fork of Rattle, a Rust-like programming language whose programs carry machine-checked proofs.
+<!-- intro:end -->
+
 <!-- languages:start -->
 English · [简体中文](docs/i18n/README.zh.md) · [繁體中文](docs/i18n/README.zh-tw.md) · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt.md) · [हिन्दी](docs/i18n/README.hi.md) · [日本語](docs/i18n/README.ja.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [Русский](docs/i18n/README.ru.md) · [한국어](docs/i18n/README.ko.md) · [Bahasa Indonesia](docs/i18n/README.id.md) · [Tiếng Việt](docs/i18n/README.vi.md) · [Türkçe](docs/i18n/README.tr.md) · [العربية](docs/i18n/README.ar.md) · [Italiano](docs/i18n/README.it.md) · [Polski](docs/i18n/README.pl.md) · [বাংলা](docs/i18n/README.bn.md) · [Українська](docs/i18n/README.uk.md) · [Nederlands](docs/i18n/README.nl.md) · [🌐 +79](docs/i18n/README.md)
 <!-- languages:end -->
