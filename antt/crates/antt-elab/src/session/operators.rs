@@ -68,9 +68,21 @@ struct Said {
     members: TextMap<String, Option<Fixity>>,
     /// the names on its fixity lines, in whatever block ([`stated`])
     stated: TextMap<String, Option<Fixity>>,
+    /// first non-block item-bringing row index for each local name
+    item_rows: TextMap<String, usize>,
     header: Header,
     found: Vec<Found>,
     heads: Heads,
+}
+
+fn index_item_rows(header: &Header, found: &[Found]) -> TextMap<String, usize> {
+    let mut rows = TextMap::default();
+    for (index, (path, led)) in header.paths.iter().zip(found).enumerate() {
+        if path.block.as_ref().is_none_or(String::is_empty) && brings_an_item(path, led) {
+            rows.entry(path.local.clone()).or_insert(index);
+        }
+    }
+    rows
 }
 
 impl Said {
@@ -82,8 +94,8 @@ impl Said {
 
     /// What its fixity lines state of an operator that its `use` lines bring.
     fn restated(&self, name: &str) -> Option<Fixity> {
-        let brought = self.rows().any(|it| it.0.local == name);
-        self.stated.get(name).copied()?.filter(|_| brought)
+        let fixity = self.stated.get(name).copied()??;
+        self.rows().any(|it| it.0.local == name).then_some(fixity)
     }
 
     /// Where a leaf of this header leads. Its first name may stand for an item that another leaf brings, as in `use M.{R}` and `use R.{◌+◌}`. If it stands for an item and
@@ -109,10 +121,9 @@ impl Said {
             Ok((module, rest.map(String::from).collect()))
         };
         let item = nearer.and_then(|it| it.item.as_ref());
-        let brings_it = item.and_then(|_| {
-            self.rows()
-                .find(|(other, led)| other.local == first && brings_an_item(other, led))
-        });
+        let brings_it = item
+            .and_then(|_| self.item_rows.get(first).copied())
+            .and_then(|at| self.header.paths.get(at).zip(self.found.get(at)));
         let own = way(nearer.map(|it| &it.path), found, found.names);
         let behind_the_item = brings_it.map(|(_, led)| way(item, led, 1));
         [own].into_iter().chain(behind_the_item).collect()
@@ -226,6 +237,7 @@ pub fn brought_by_leaves(
     let mut reader = Reader::new(resolve, natives, stack);
     let header = Header::of_items_among(leaves);
     let found = reader.tree.find_all(&header, module, reader.resolve);
+    let item_rows = index_item_rows(&header, &found);
     let said = Rc::new(Said {
         kept_as: String::new(),
         blocks: TextSet::default(),
@@ -237,6 +249,7 @@ pub fn brought_by_leaves(
         declares: TextSet::default(),
         members: TextMap::default(),
         stated: TextMap::default(),
+        item_rows,
         header,
         found,
         heads: Heads::default(),
@@ -408,6 +421,8 @@ impl<'r, 'm> Reader<'r, 'm> {
     ) -> Rc<Said> {
         let given = self.resolve.children_given(module);
         let own = declared(src, toks, cst).into_iter().collect();
+        let found = self.tree.find_all(&header, module, self.resolve);
+        let item_rows = index_item_rows(&header, &found);
         Rc::new(Said {
             kept_as: module.to_string(),
             blocks: blocks(src, toks, cst),
@@ -423,7 +438,8 @@ impl<'r, 'm> Reader<'r, 'm> {
             members: members(src, toks, cst, &own),
             stated: stated(src, toks),
             own,
-            found: self.tree.find_all(&header, module, self.resolve),
+            found,
+            item_rows,
             heads: Heads::clone(&self.tree.heads(module)),
             header,
         })
@@ -588,9 +604,12 @@ impl<'r, 'm> Reader<'r, 'm> {
                 .into_iter()
                 .map(below),
         );
+        let found = self.tree.find_all(&header, &text.module, self.resolve);
+        let item_rows = index_item_rows(&header, &found);
         let with = Said {
             module: text.module.clone(),
-            found: self.tree.find_all(&header, &text.module, self.resolve),
+            found,
+            item_rows,
             heads: Heads::clone(&self.tree.heads(&text.module)),
             header,
             ..Said::default()
@@ -642,10 +661,14 @@ impl<'r, 'm> Reader<'r, 'm> {
             };
             let said = self.of(&module).ok().filter(|it| !it.unseen)?;
             let rows = Vec::from_iter(said.rows().filter(|it| it.0.local == *first));
-            let globs = said.rows().any(|it| it.0.local.is_empty());
             let (path, found) = match (&rows[..], said.declares.contains(first)) {
                 ([], true) if !said.blocks.contains(first) => return Some(Vec::new()),
-                (&[row], false) if !(globs && brings_an_item(row.0, row.1)) => row,
+                (&[row], false)
+                    if !(brings_an_item(row.0, row.1)
+                        && said.rows().any(|it| it.0.local.is_empty())) =>
+                {
+                    row
+                }
                 // (an item and a module may share a name)
                 _ => return None,
             };
@@ -795,7 +818,10 @@ impl<'r, 'm> Reader<'r, 'm> {
             // (an item and a module may share the name: the item's row is followed first)
             named.sort_by_key(|(path, found)| brings_an_item(path, found));
             let none = named.is_empty();
-            let globs = rows.filter(|(path, _)| none && path.local.is_empty());
+            let globs = none
+                .then(|| rows.filter(|(path, _)| path.local.is_empty()))
+                .into_iter()
+                .flatten();
             for (path, found) in globs.rev().chain(named) {
                 if path.local.is_empty() {
                     match self.globbed(&said, found) {
