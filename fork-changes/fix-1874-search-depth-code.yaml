@@ -1,0 +1,5 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+files:
+  - {"path": "rattle/tests/config/search_depth.sh", "change": "edited", "why": "strip optional error[code]: prefix before fixed-string exact-line check so error[moved-value]: matches as the sole expected error (#1874)"}
