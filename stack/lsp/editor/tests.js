@@ -148,6 +148,23 @@ async function session(port) {
     assert.deepEqual((await rename("run")).edits, [place, ...calls].map((it) => ({...it, newText: "run"})));
     await assert.rejects(() => rename("f"), /already/);
     await assert.rejects(() => prepareRename({line: 0, character: 0}), /.+/);
+    const savedDocuments = vscode.workspace.textDocuments;
+    let reads = 0;
+    Object.defineProperty(vscode.workspace, "textDocuments", {
+        configurable: true,
+        get: () => ++reads === 1
+            ? [document, other]
+            : [{...document, version: document.version + 1}, other],
+    });
+    try {
+        await assert.rejects(() => rename("run"), /changed/);
+    } finally {
+        Object.defineProperty(vscode.workspace, "textDocuments", {
+            configurable: true,
+            writable: true,
+            value: savedDocuments,
+        });
+    }
     assert.deepEqual(seen.completion, [".", ":"]);
     const offered = await completion();
     assert.equal(offered.isIncomplete, false);

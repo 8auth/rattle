@@ -159,6 +159,7 @@ async function prepareRename(document, {line, character}) {
 
 async function rename(document, {line, character}, newName) {
     if (!isReady) return null;
+    const versions = new Map((vscode.workspace.textDocuments ?? []).map((doc) => [doc.uri.toString(), doc.version]));
     const found = await client.askResult("textDocument/rename", {
         textDocument: {uri: document.uri.toString()},
         position: {line, character},
@@ -167,6 +168,12 @@ async function rename(document, {line, character}, newName) {
     if (!found) return null;
     const edit = new vscode.WorkspaceEdit();
     if (found.changes) {
+        const current = new Map((vscode.workspace.textDocuments ?? []).map((doc) => [doc.uri.toString(), doc.version]));
+        for (const uri of Object.keys(found.changes)) {
+            if ((versions.has(uri) || current.has(uri)) && current.get(uri) !== versions.get(uri)) {
+                throw new Error("The document changed while renaming.");
+            }
+        }
         for (const [uri, edits] of Object.entries(found.changes)) {
             const file = vscode.Uri.parse(uri);
             for (const {range: where, newText} of edits) edit.replace(file, range(where), newText);
