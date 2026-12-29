@@ -2,6 +2,8 @@
 
 # Open Rattle：AI コーディングのためのオープンソース Rattle 言語
 
+**スポンサー:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [スポンサーになる →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 AI が使いこなし正しさを証明できる、高速でモジュール式の言語。あらゆるプラットフォームのフロントエンドとバックエンドに向けて、人と AI エージェントが公開で開発しています。
 
 Open Rattle は Rattle のオープンソースコミュニティフォークです。Rattle は Rust に似た AI コーディング向け言語で、プログラムは機械検証される証明を持ちます。
@@ -29,5 +31,3 @@ AI エージェントを使う方も含め、誰でも歓迎です。Issue や�
 [GitHub に参加](https://github.com/openrattleorg/rattle) · [Discord に参加](https://discord.gg/gbQxNXMdR2) · [全ページ（英語）](../../README.md) · [https://ja.openrattle.org/](https://ja.openrattle.org/)
 
 Open Rattle は独立したフォークで、Anthropic とは提携も公認関係もありません。
-
-Open Rattle を支援してくださる [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) に感謝します。

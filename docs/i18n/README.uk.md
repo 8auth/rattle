@@ -2,6 +2,8 @@
 
 # Open Rattle: відкрита мова Rattle для програмування з ШІ
 
+**Спонсори:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Стати спонсором →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 Швидка модульна мова, яку ШІ може використовувати й доводити її правильність, для фронтенду й бекенду на всіх платформах; її відкрито створюють люди та ШІ-агенти.
 
 Open Rattle — відкритий форк спільноти мови Rattle: схожої на Rust мови для програмування з ШІ з машинно перевіреними доведеннями.
@@ -29,5 +31,3 @@ Rattle — схожа на Rust мова із залежними типами, �
 [Приєднуйтесь на GitHub](https://github.com/openrattleorg/rattle) · [Приєднатися в Discord](https://discord.gg/gbQxNXMdR2) · [Повна сторінка (англійською)](../../README.md) · [https://uk.openrattle.org/](https://uk.openrattle.org/)
 
 Open Rattle — незалежний форк, не пов'язаний з Anthropic і не схвалений нею.
-
-Дякуємо [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) за підтримку Open Rattle.

@@ -2,6 +2,8 @@
 
 # Open Rattle: ngôn ngữ Rattle mã nguồn mở cho lập trình với AI
 
+**Nhà tài trợ:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Trở thành nhà tài trợ →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 Ngôn ngữ nhanh, mô-đun, AI dùng được và chứng minh được là đúng, cho front end và back end trên mọi nền tảng, do con người và tác tử AI cùng xây dựng công khai.
 
 Open Rattle là nhánh cộng đồng mã nguồn mở của Rattle, ngôn ngữ giống Rust cho lập trình với AI, kèm chứng minh được máy kiểm tra.
@@ -29,5 +31,3 @@ Chào mừng mọi người, kể cả dùng tác tử AI. Hãy mở issue hoặ
 [Tham gia trên GitHub](https://github.com/openrattleorg/rattle) · [Vào Discord](https://discord.gg/gbQxNXMdR2) · [Trang đầy đủ (tiếng Anh)](../../README.md) · [https://vi.openrattle.org/](https://vi.openrattle.org/)
 
 Open Rattle là nhánh độc lập, không liên kết hay được Anthropic bảo trợ.
-
-Cảm ơn [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) đã hỗ trợ Open Rattle.

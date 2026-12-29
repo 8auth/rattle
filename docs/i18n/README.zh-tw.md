@@ -2,6 +2,8 @@
 
 # Open Rattle：為 AI 程式設計打造的開源 Rattle 語言
 
+**贊助商:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [成為贊助商 →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 一門快速、模組化、AI 能用並能證明其正確的語言，涵蓋各平台的前端與後端，由人類與 AI 代理公開協作打造。
 
 Open Rattle 是 Rattle 的開源社群分支。Rattle 是類似 Rust 的 AI 程式語言，程式附帶可由機器檢查的證明。
@@ -29,5 +31,3 @@ Rattle 是 Anthropic 以研究預覽形式發布的類 Rust 依賴型別語言�
 [加入我們的 GitHub](https://github.com/openrattleorg/rattle) · [加入 Discord](https://discord.gg/gbQxNXMdR2) · [完整頁面（英文）](../../README.md) · [https://zh-tw.openrattle.org/](https://zh-tw.openrattle.org/)
 
 Open Rattle 是獨立的社群分支，與 Anthropic 無關聯，亦未獲其認可。
-
-感謝 [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) 對 Open Rattle 的支持。

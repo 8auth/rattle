@@ -2,6 +2,8 @@
 
 # Open Rattle: die Open-Source-Sprache Rattle für KI-Programmierung
 
+**Sponsoren:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Sponsor werden →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 Eine schnelle, modulare Sprache, die KI nutzen und als korrekt beweisen kann, für Frontend und Backend auf allen Plattformen, offen entwickelt von Menschen und KI-Agenten.
 
 Open Rattle ist der Open-Source-Community-Fork von Rattle, einer Rust-ähnlichen Sprache für KI-Programmierung mit maschinell geprüften Beweisen.
@@ -29,5 +31,3 @@ Alle sind willkommen, auch mit KI-Agenten. Öffne ein Issue oder einen Pull Requ
 [Auf GitHub mitmachen](https://github.com/openrattleorg/rattle) · [Discord beitreten](https://discord.gg/gbQxNXMdR2) · [Vollständige Seite (Englisch)](../../README.md) · [https://de.openrattle.org/](https://de.openrattle.org/)
 
 Open Rattle ist ein unabhängiger Fork und weder mit Anthropic verbunden noch von Anthropic unterstützt.
-
-Danke an [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) für die Unterstützung von Open Rattle.

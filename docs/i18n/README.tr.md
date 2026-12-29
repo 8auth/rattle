@@ -2,6 +2,8 @@
 
 # Open Rattle: yapay zekâ ile kodlama için açık kaynak Rattle dili
 
+**Sponsorlar:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Sponsor olun →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 Yapay zekânın kullanıp doğruluğunu kanıtlayabileceği hızlı, modüler bir dil; her platformda ön yüz ve arka uç için, insanlar ve yapay zekâ ajanlarınca açıkça geliştiriliyor.
 
 Open Rattle, Rattle'ın açık kaynak topluluk çatalıdır: yapay zekâ ile kodlama için Rust benzeri, makinece denetlenen kanıtlı bir dil.
@@ -29,5 +31,3 @@ Yapay zekâ ajanı kullananlar dahil herkes davetli. Issue veya pull request aç
 [GitHub'da katılın](https://github.com/openrattleorg/rattle) · [Discord'a katılın](https://discord.gg/gbQxNXMdR2) · [Tam sayfa (İngilizce)](../../README.md) · [https://tr.openrattle.org/](https://tr.openrattle.org/)
 
 Open Rattle bağımsız bir çataldır; Anthropic ile bağlantılı veya onaylı değildir.
-
-Open Rattle'ı destekleyen [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) ekiplerine teşekkürler.

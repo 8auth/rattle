@@ -2,6 +2,8 @@
 
 # Open Rattle: otwarty język Rattle do programowania z AI
 
+**Sponsorzy:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Zostań sponsorem →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 Szybki, modułowy język, którego AI może używać i dowodzić jego poprawności, na front end i back end na każdej platformie, tworzony otwarcie przez ludzi i agentów AI.
 
 Open Rattle to otwarty, społecznościowy fork Rattle, języka podobnego do Rusta do programowania z AI, z dowodami sprawdzanymi maszynowo.
@@ -29,5 +31,3 @@ Zapraszamy wszystkich, także z agentami AI. Otwórz issue lub pull request; ucz
 [Dołącz na GitHubie](https://github.com/openrattleorg/rattle) · [Dołącz do Discorda](https://discord.gg/gbQxNXMdR2) · [Pełna strona (po angielsku)](../../README.md) · [https://pl.openrattle.org/](https://pl.openrattle.org/)
 
 Open Rattle to niezależny fork, niezwiązany z Anthropic i przez nią niepopierany.
-
-Dziękujemy [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) za wsparcie Open Rattle.

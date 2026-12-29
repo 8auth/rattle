@@ -2,6 +2,8 @@
 
 # Open Rattle: AI कोडिंग के लिए ओपन सोर्स Rattle भाषा
 
+**प्रायोजक:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [प्रायोजक बनें →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 एक तेज़, मॉड्यूलर भाषा जिसे AI इस्तेमाल करे और सही साबित करे, हर प्लेटफ़ॉर्म पर फ्रंट एंड और बैक एंड के लिए, इंसानों और AI एजेंटों द्वारा खुले रूप से निर्मित।
 
 Open Rattle, Rattle का ओपन सोर्स सामुदायिक फ़ोर्क है: AI कोडिंग के लिए Rust जैसी भाषा, जिसके प्रोग्राम मशीन से जाँचे गए प्रमाण रखते हैं।
@@ -29,5 +31,3 @@ Rattle, Anthropic द्वारा शोध पूर्वावलोकन
 [GitHub पर जुड़ें](https://github.com/openrattleorg/rattle) · [Discord से जुड़ें](https://discord.gg/gbQxNXMdR2) · [पूरा पेज (अंग्रेज़ी)](../../README.md) · [https://hi.openrattle.org/](https://hi.openrattle.org/)
 
 Open Rattle एक स्वतंत्र फ़ोर्क है; Anthropic से संबद्ध या समर्थित नहीं।
-
-Open Rattle के समर्थन के लिए [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) का धन्यवाद।

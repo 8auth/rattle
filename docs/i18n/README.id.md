@@ -2,6 +2,8 @@
 
 # Open Rattle: bahasa Rattle sumber terbuka untuk pemrograman AI
 
+**Sponsor:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Jadi sponsor →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 Bahasa cepat dan modular yang bisa dipakai AI dan dibuktikan benar, untuk front end dan back end di semua platform, dibangun terbuka oleh manusia dan agen AI.
 
 Open Rattle adalah fork komunitas sumber terbuka dari Rattle, bahasa mirip Rust untuk pemrograman AI dengan bukti yang diperiksa mesin.
@@ -29,5 +31,3 @@ Siapa pun diterima, termasuk dengan agen AI. Buka issue atau pull request; kesal
 [Gabung di GitHub](https://github.com/openrattleorg/rattle) · [Gabung Discord](https://discord.gg/gbQxNXMdR2) · [Halaman lengkap (bahasa Inggris)](../../README.md) · [https://id.openrattle.org/](https://id.openrattle.org/)
 
 Open Rattle adalah fork independen, tidak berafiliasi atau didukung oleh Anthropic.
-
-Terima kasih kepada [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) yang mendukung Open Rattle.

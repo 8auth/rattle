@@ -2,6 +2,8 @@
 
 # Open Rattle: AI কোডিংয়ের জন্য ওপেন সোর্স Rattle ভাষা
 
+**স্পনসর:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [স্পনসর হোন →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 দ্রুত, মডুলার এক ভাষা যা AI ব্যবহার করতে ও সঠিক প্রমাণ করতে পারে, সব প্ল্যাটফর্মের ফ্রন্ট এন্ড ও ব্যাক এন্ডের জন্য, মানুষ ও AI এজেন্ট খোলাখুলি তৈরি করছে।
 
 Open Rattle হল Rattle-এর ওপেন সোর্স কমিউনিটি ফর্ক: AI কোডিংয়ের জন্য Rust-এর মতো ভাষা, যার প্রোগ্রামে যন্ত্রে যাচাই করা প্রমাণ থাকে।
@@ -29,5 +31,3 @@ AI এজেন্ট সহ সবাই স্বাগত। ইস্যু 
 [GitHub-এ যোগ দিন](https://github.com/openrattleorg/rattle) · [Discord-এ যোগ দিন](https://discord.gg/gbQxNXMdR2) · [পূর্ণ পৃষ্ঠা (ইংরেজি)](../../README.md) · [https://bn.openrattle.org/](https://bn.openrattle.org/)
 
 Open Rattle একটি স্বাধীন ফর্ক; Anthropic-এর সঙ্গে যুক্ত বা অনুমোদিত নয়।
-
-Open Rattle-কে সমর্থনের জন্য [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev)-কে ধন্যবাদ।

@@ -4,6 +4,8 @@
 
 # Open Rattle: لغة Rattle مفتوحة المصدر للبرمجة بالذكاء الاصطناعي
 
+**الرعاة:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [كن راعيًا →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 لغة سريعة ومعيارية يستطيع الذكاء الاصطناعي استخدامها وإثبات صحتها، للواجهات والخوادم على كل المنصات، يبنيها البشر ووكلاء الذكاء الاصطناعي علنًا.
 
 Open Rattle هو تفرّع مجتمعي مفتوح المصدر من Rattle، وهي لغة شبيهة بـ Rust للبرمجة بالذكاء الاصطناعي ببراهين تتحقق منها الآلة.
@@ -31,7 +33,5 @@ Rattle لغة شبيهة بـ Rust ذات أنواع تابعة، أصدرتها
 [انضم إلينا على GitHub](https://github.com/openrattleorg/rattle) · [انضم إلى Discord](https://discord.gg/gbQxNXMdR2) · [الصفحة الكاملة (بالإنجليزية)](../../README.md) · [https://ar.openrattle.org/](https://ar.openrattle.org/)
 
 Open Rattle تفرّع مستقل، لا يتبع Anthropic ولا يحظى بتأييدها.
-
-شكرًا لـ [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev) على دعم Open Rattle.
 
 </div>

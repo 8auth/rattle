@@ -13,6 +13,7 @@ ROWS = json.loads((ROOT / "tools/site-lang/strings.json").read_text(encoding="ut
 GITHUB = "https://github.com/openrattleorg/rattle"
 DISCORD = "https://discord.gg/gbQxNXMdR2"
 THANKS = [("GitHub", "https://github.com"), ("CodeRabbit", "https://www.coderabbit.ai"), ("Latchkey", "https://latchkey.dev")]
+BECOME = GITHUB + "/issues/new?title=Sponsor+Open+Rattle"
 NAMES = [("en", "English")] + [(r[0], r[1]) for r in ROWS]
 
 
@@ -30,10 +31,20 @@ def switcher():
     return " · ".join(f'<a href="{url(c)}" lang="{c}">{n}</a>' for c, n in NAMES)
 
 
+def sponsors(label, join):
+    links = " · ".join(f'<a href="{u}">{n}</a>' for n, u in THANKS)
+    return f'<p class="note sponsors"><strong>{label}:</strong> {links} · <a href="{BECOME}">{join} →</a></p>'
+
+
+def sponsors_md(label, join):
+    links = " · ".join(f"[{n}]({u})" for n, u in THANKS)
+    return f"**{label}:** {links} · [{join} →]({BECOME})"
+
+
 def page(row):
     code, _, title, desc, tagline, h1, p1, h2, p2, h3, p3, what_h, what, join_h, join, gh, discord, not_aff, thanks, full = (
         html.escape(x, quote=True) for x in row)
-    who = ", ".join(f'<a href="{u}">{n}</a>' for n, u in THANKS)
+    strip = sponsors(*thanks.split("|"))
     direction = ' dir="rtl"' if code == "ar" else ""
     return f"""<!DOCTYPE html>
 <html lang="{code}"{direction}>
@@ -58,6 +69,7 @@ def page(row):
   <div class="wrap">
     <h1>Open Rattle</h1>
     <p class="tagline">{tagline}</p>
+    {strip}
     <div class="hero-cta">
       <a class="button" href="{GITHUB}">{gh}</a>
       <a class="button discord" href="{DISCORD}">{discord}</a>
@@ -85,7 +97,6 @@ def page(row):
 </section>
 </main>
 <footer>
-  <p class="wrap fine">{thanks.replace("{s}", who)}</p>
   <p class="wrap fine">{switcher()}</p>
 </footer>
 </body>
@@ -95,12 +106,13 @@ def page(row):
 
 def readme(row):
     code, _, title, desc, tagline, h1, p1, h2, p2, h3, p3, what_h, what, join_h, join, gh, discord, not_aff, thanks, full = row
-    who = ", ".join(f"[{n}]({u})" for n, u in THANKS)
     others = " · ".join(f"[{n}](README.{c}.md)" if c != "en" else "[English](../../README.md)" for c, n in NAMES)
     start, end = ('<div dir="rtl">\n\n', "\n</div>\n") if code == "ar" else ("", "")
     return f"""{start}{others}
 
 # {title}
+
+{sponsors_md(*thanks.split("|"))}
 
 {tagline}
 
@@ -129,8 +141,6 @@ def readme(row):
 [{gh}]({GITHUB}) · [{discord}]({DISCORD}) · [{full}](../../README.md) · [{url(code)}]({url(code)})
 
 {not_aff}
-
-{thanks.replace("{s}", who)}
 {end}"""
 
 
@@ -158,13 +168,23 @@ def main():
     text = between(text, "hreflang", alternates(), "<meta name=\"robots\"")
     text = between(text, "languages", f'<p class="wrap fine">{switcher()}</p>', "</footer>")
     put(index, text)
+    text = index.read_text(encoding="utf-8")
+    text = re.sub(r'<p class="wrap fine">Thank you to .*?</p>\n', "", text)
+    tagline = text.index('<p class="platforms">')
+    if "<!-- sponsors:start -->" not in text:
+        text = text[:tagline] + "<!-- sponsors:start -->\n<!-- sponsors:end -->\n    " + text[tagline:]
+    put(index, between(text, "sponsors", sponsors("Sponsors", "Become a sponsor"), ""))
     links = " · ".join(f"[{n}](docs/i18n/README.{c}.md)" for c, n in NAMES if c != "en")
     md = ROOT / "README.md"
     text = md.read_text(encoding="utf-8")
     if "<!-- languages:start -->" not in text:
         head, rest = text.split("\n", 1)
         text = f"{head}\n\n<!-- languages:start -->\n<!-- languages:end -->\n{rest}"
-    put(md, between(text, "languages", f"English · {links}", ""))
+    text = between(text, "languages", f"English · {links}", "")
+    text = re.sub(r"## Thanks\n\nThank you to .*?\n\n", "", text)
+    if "<!-- sponsors:start -->" not in text:
+        text = text.replace("<!-- languages:end -->\n", "<!-- languages:end -->\n\n<!-- sponsors:start -->\n<!-- sponsors:end -->\n", 1)
+    put(md, between(text, "sponsors", sponsors_md("Sponsors", "Become a sponsor"), ""))
     sitemap = ROOT / "site/sitemap.xml"
     text = sitemap.read_text(encoding="utf-8")
     for code, _ in NAMES:

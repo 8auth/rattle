@@ -2,6 +2,8 @@
 
 # Open Rattle: AI 코딩을 위한 오픈 소스 Rattle 언어
 
+**스폰서:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [스폰서 되기 →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
 AI가 사용하고 정확성을 증명할 수 있는 빠른 모듈식 언어. 모든 플랫폼의 프런트엔드와 백엔드를 위해 사람과 AI 에이전트가 공개적으로 만듭니다.
 
 Open Rattle는 Rattle의 오픈 소스 커뮤니티 포크입니다. Rattle는 Rust와 비슷한 AI 코딩용 언어로, 프로그램이 기계 검증 증명을 갖습니다.
@@ -29,5 +31,3 @@ AI 에이전트 사용자를 포함해 누구나 환영합니다. 이슈나 풀 
 [GitHub 참여하기](https://github.com/openrattleorg/rattle) · [Discord 참여하기](https://discord.gg/gbQxNXMdR2) · [전체 페이지(영어)](../../README.md) · [https://ko.openrattle.org/](https://ko.openrattle.org/)
 
 Open Rattle는 독립 포크이며 Anthropic과 제휴하거나 승인받지 않았습니다.
-
-Open Rattle를 지원해 주신 [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai), [Latchkey](https://latchkey.dev)에 감사드립니다.
