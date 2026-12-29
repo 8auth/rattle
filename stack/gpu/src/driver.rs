@@ -89,14 +89,20 @@ mod platform {
 }
 
 /// One reference to the optional Linux cuBLAS library.
-pub(crate) struct BlasLibrary(Handle);
+pub(crate) struct BlasLibrary(BlasLibraryKind);
+
+enum BlasLibraryKind {
+    Loaded(Handle),
+    #[cfg(test)]
+    Stub(fn(&str) -> Handle),
+}
 
 impl BlasLibrary {
     #[cfg(target_os = "linux")]
     pub fn open() -> Result<Self, Error> {
         platform::open_named(c"libcublas.so.13")
             .or_else(|| platform::open_named(c"libcublas.so.12"))
-            .map(BlasLibrary)
+            .map(|library| Self(BlasLibraryKind::Loaded(library)))
             .ok_or(Error::NoBlas)
     }
 
@@ -105,10 +111,21 @@ impl BlasLibrary {
         Err(Error::NoBlas)
     }
 
+    #[cfg(test)]
+    pub fn stub(symbol: fn(&str) -> Handle) -> Self {
+        Self(BlasLibraryKind::Stub(symbol))
+    }
+
     pub fn symbol(&self, name: &'static str) -> Result<Handle, Error> {
-        let terminated = format!("{name}\0");
-        // SAFETY: the library is live and the name ends in 0.
-        let address = unsafe { platform::symbol(self.0, &terminated) };
+        let address = match &self.0 {
+            BlasLibraryKind::Loaded(library) => {
+                let terminated = format!("{name}\0");
+                // SAFETY: the library is live and the name ends in 0.
+                unsafe { platform::symbol(*library, &terminated) }
+            }
+            #[cfg(test)]
+            BlasLibraryKind::Stub(symbol) => symbol(name),
+        };
         if address.is_null() { Err(Error::BlasSymbol(name)) } else { Ok(address) }
     }
 }
@@ -116,8 +133,14 @@ impl BlasLibrary {
 #[cfg(target_os = "linux")]
 impl Drop for BlasLibrary {
     fn drop(&mut self) {
-        // SAFETY: this is the one reference returned by open_named.
-        unsafe { platform::dlclose(self.0) };
+        match &self.0 {
+            BlasLibraryKind::Loaded(library) => {
+                // SAFETY: this is the one reference returned by open_named.
+                unsafe { platform::dlclose(*library) };
+            }
+            #[cfg(test)]
+            BlasLibraryKind::Stub(_) => {}
+        }
     }
 }
 
