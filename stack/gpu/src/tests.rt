@@ -325,7 +325,7 @@ fn cublas_multiplies_packed_rectangular_matrices() {
     assert!(matches!(blas.sgemm(&shape, &a, &b, &mut short), Err(Error::Lengths { .. })));
 }
 
-fn blas_stub_symbol(name: &str) -> Handle {
+fn blas_stub_symbol(_: Handle, name: &str) -> Handle {
     use crate::blas::{Create, Destroy, Sgemm};
 
     unsafe extern "system" fn create(out: *mut Handle) -> c_int {
@@ -411,11 +411,11 @@ fn gemm_f16_checks_buffers_passes_cublas_arguments_and_waits() {
     let other = Gpu { api: Api::stub(), device: 1, context: 1usize as Handle };
     // SAFETY: the extra export is a GemmEx pointer, and the ordinary exports come from blas_stub_symbol.
     let library = unsafe {
-        BlasLibrary::stub(|name| {
+        BlasLibrary::stub(|library, name| {
             if name == "cublasGemmEx" {
                 std::mem::transmute::<GemmEx, Handle>(gemm_ex)
             } else {
-                blas_stub_symbol(name)
+                blas_stub_symbol(library, name)
             }
         })
     };

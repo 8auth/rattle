@@ -89,12 +89,18 @@ mod platform {
 }
 
 /// One reference to the optional Linux cuBLAS library.
-pub(crate) struct BlasLibrary(BlasLibraryKind);
+pub(crate) struct BlasLibrary {
+    /// From `open_named`, or null in a stub.
+    library: Handle,
+    find: unsafe fn(Handle, &str) -> Handle,
+}
 
-enum BlasLibraryKind {
-    Loaded(Handle),
-    #[cfg(test)]
-    Stub(fn(&str) -> Handle),
+/// # Safety
+///
+/// `library` is from `open_named`.
+unsafe fn find(library: Handle, name: &str) -> Handle {
+    // SAFETY: as the caller says, and the name ends in 0.
+    unsafe { platform::symbol(library, &format!("{name}\0")) }
 }
 
 impl BlasLibrary {
@@ -102,7 +108,7 @@ impl BlasLibrary {
     pub fn open() -> Result<Self, Error> {
         platform::open_named(c"libcublas.so.13")
             .or_else(|| platform::open_named(c"libcublas.so.12"))
-            .map(|library| Self(BlasLibraryKind::Loaded(library)))
+            .map(|library| Self { library, find })
             .ok_or(Error::NoBlas)
     }
 
@@ -113,20 +119,13 @@ impl BlasLibrary {
 
     #[cfg(test)]
     /// Each non-null address must point to a function with that cuBLAS export's ABI.
-    pub unsafe fn stub(symbol: fn(&str) -> Handle) -> Self {
-        Self(BlasLibraryKind::Stub(symbol))
+    pub unsafe fn stub(find: unsafe fn(Handle, &str) -> Handle) -> Self {
+        Self { library: std::ptr::null_mut(), find }
     }
 
     pub fn symbol(&self, name: &'static str) -> Result<Handle, Error> {
-        let address = match &self.0 {
-            BlasLibraryKind::Loaded(library) => {
-                let terminated = format!("{name}\0");
-                // SAFETY: the library is live and the name ends in 0.
-                unsafe { platform::symbol(*library, &terminated) }
-            }
-            #[cfg(test)]
-            BlasLibraryKind::Stub(symbol) => symbol(name),
-        };
+        // SAFETY: the library is live, or null for a stub, which doesn't use it.
+        let address = unsafe { (self.find)(self.library, name) };
         if address.is_null() { Err(Error::BlasSymbol(name)) } else { Ok(address) }
     }
 }
@@ -134,13 +133,9 @@ impl BlasLibrary {
 #[cfg(target_os = "linux")]
 impl Drop for BlasLibrary {
     fn drop(&mut self) {
-        match &self.0 {
-            BlasLibraryKind::Loaded(library) => {
-                // SAFETY: this is the one reference returned by open_named.
-                unsafe { platform::dlclose(*library) };
-            }
-            #[cfg(test)]
-            BlasLibraryKind::Stub(_) => {}
+        if !self.library.is_null() {
+            // SAFETY: this is the one reference returned by open_named.
+            unsafe { platform::dlclose(self.library) };
         }
     }
 }
