@@ -61,7 +61,7 @@ pub struct Window(pub(crate) u64);
 pub fn open<A: App + 'static>(config: &Config, state: impl Fn() -> A::State + 'static) -> Result<Window, Error> {
     let opener = CURRENT.get().ok_or(Error::NotRunning)?;
     #[cfg(target_os = "linux")]
-    if foreign::webview::running() {
+    if crate::webview::running() {
         return Err(Error::Unsupported);
     }
     let window = number();

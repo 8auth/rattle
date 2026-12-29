@@ -79,7 +79,7 @@ pub fn start<T: std::any::Any + Send>(event: &str, work: impl FnOnce() -> T + Se
     }
     let window = this().ok_or(NotStarted::NoWindow)?.0;
     #[cfg(target_os = "linux")]
-    if foreign::webview::running() {
+    if crate::webview::running() {
         return Err(NotStarted::Unsupported);
     }
     let task = Arc::new(Mutex::new(None));
@@ -92,7 +92,7 @@ pub fn start<T: std::any::Any + Send>(event: &str, work: impl FnOnce() -> T + Se
         drop(answer);
         lock(&done).push((window, event, kept));
         #[cfg(any(target_os = "macos", windows))]
-        foreign::webview::wake();
+        crate::webview::wake();
     };
     std::thread::Builder::new().spawn(run).map_err(|_| NotStarted::NoThread)?;
     Ok(Task(task))

@@ -4,8 +4,7 @@
 
 mod gtk;
 mod request;
-use super::program;
-pub use program::*;
+pub use foreign::program::*;
 
 use self::gtk::{Api, Callback, Ptr};
 use std::cell::{Cell, RefCell};
@@ -188,6 +187,11 @@ impl Running {
         while !self.stopping.get() {
             let next = self.program.borrow_mut().next();
             let Some((number, action)) = next else { break };
+            // Shortcuts belong to the program, not to a window, and there are none on Linux yet.
+            if let Act::Hold(hotkey) = &action {
+                self.program.borrow_mut().refused(hotkey.number, hotkey::Refusal::Failed);
+                continue;
+            }
             let window = self.window.get();
             let view = self.view.get();
             if window.is_null() {

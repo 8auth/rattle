@@ -3,7 +3,7 @@
 //! Exercises native close delivery while JavaScript is waiting in an alert.
 
 pub fn run() {
-    use foreign::webview::{self, Act, Follow, Happened, Request, Response, Window};
+    use foreign_gtk::{self as webview, Act, Follow, Happened, Request, Response, Window};
 
     struct Alert(bool);
 

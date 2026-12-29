@@ -11,7 +11,6 @@
 # core.rtc, core.rtg and core.rts for each of its seven crates): rattle-std.sh makes one from a compiler. Nothing is
 # proved: every build is --unproved, so run this in a sandbox and trust no result as a theorem. No Bazel and no network.
 # .github/scripts/rattle_compiler.py fetch gets the compiler that CI uses, and calls rattle-std.sh.
-# Programs using the stack's foreign bindings may need a hosted image. These links also need the system C compiler.
 # STACK_OUT names the folder for the outputs (default: a new one). STACK_JOBS (a positive integer, default 4) is how many
 # crates run their tests side by side, STACK_TESTS (the same) how many tests of one crate, and STACK_TEST_TIMEOUT
 # (default 60) the seconds that one test may take.
@@ -231,24 +230,11 @@ link_program() {
   "$rattle" bodies "${common[@]}" --output "$into/$name.rtb" --export-output "$into/$name.rtg" "${opts[@]}" "$root" &&
   "$rattle" object "${common[@]}" --output "$into/$name.rto" "$into/$name.rtb" "${exports[@]}" || return
   objects+=("$into/$name.rto")
-  # Programs using gpu need a host image for dlopen, dlsym and indirect driver calls.
+  # Programs using gpu or foreign_gtk need a host image for dlopen, dlsym and indirect calls of what they open.
   local image=()
-  if [[ "$seen " == *" gpu "* ]]; then
+  if [[ "$seen " == *" gpu "* || "$seen " == *" foreign_gtk "* ]]; then
     "$rattle" imports "${common[@]}" --output "$into/$name.o" "${objects[@]}" || return
     "${CC:-cc}" "$into/$name.o" -pthread -ldl -o "$into/$name.image" || return
-    image=(--image "$into/$name.image")
-  elif [[ "$seen " == *" foreign "* ]]; then
-    # Retry with a host image when a program's foreign calls require one.
-    local link_log="$into/$name.link.log"
-    if "$rattle" link --unproved "${common[@]}" --output "$into/$name" "${objects[@]}" > "$link_log" 2>&1; then
-      return 0
-    fi
-    if ! grep -Fq 'needs an `--image`' "$link_log"; then
-      cat "$link_log" >&2
-      return 1
-    fi
-    "$rattle" imports "${common[@]}" --output "$into/$name.imports.o" "${objects[@]}" || return
-    "${CC:-cc}" "$into/$name.imports.o" -o "$into/$name.image" -ldl || return
     image=(--image "$into/$name.image")
   fi
   "$rattle" link --unproved "${common[@]}" "${image[@]}" --output "$into/$name" "${objects[@]}"

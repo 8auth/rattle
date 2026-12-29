@@ -212,7 +212,7 @@ void *dlopen(const char *name, int flags) {
 
 
 def build_linux(work):
-    built = programs.build(work / "built", ["foreign", "ui", "ui-state", "ui-desktop"],
+    built = programs.build(work / "built", ["foreign", "foreign-gtk", "ui", "ui-state", "ui-desktop"],
                            {"counter": HERE / "examples/counter.rt", "check_linux": HERE / "examples/check_linux.rt"})
     for name, program in built.items():
         shutil.copy(program, work / name)

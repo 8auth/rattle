@@ -2,7 +2,8 @@
 //! its own module, so that the crates that use them stay free of `unsafe` (issue 850).
 //!
 //! Owns: `prng` (on Windows, `ProcessPrng` of `bcryptprimitives.dll`, the system's random bytes),
-//! `webview` (on macOS, Windows and Linux, windows with the system's web view), `platform` (on macOS, the permission
+//! `webview` (on macOS and Windows, windows with the system's web view), `program` (what a program and such a window say to
+//! each other, also for `foreign_gtk`, the window on Linux), `platform` (on macOS, the permission
 //! for the camera and the microphone, and the Dock icon's label) and `panel` (on macOS, the panels for
 //! choosing files). On Windows, `browser` opens links and `loopback` binds exclusive TCP listeners.
 //! Never absorbs: any logic. A module here is one declaration, one `unsafe` block with its `SAFETY`
@@ -11,7 +12,8 @@
 //!
 //! The platform web views call back into `webview`, which asks its caller what to answer.
 //!
-//! On any other system the crate is empty: it compiles and has nothing to call.
+//! On Linux there is only `program`, which calls nothing: a call to another library here would make every program that
+//! uses `crypto` need the system's C library. On any other system the crate is empty.
 
 #[cfg(windows)]
 pub mod browser;
@@ -26,17 +28,11 @@ pub mod platform;
 #[cfg(target_os = "macos")]
 pub mod webview;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-mod program;
+pub mod program;
 #[cfg(windows)]
 pub mod webview2;
 #[cfg(windows)]
 pub use webview2 as webview;
-#[cfg(target_os = "linux")]
-pub mod webview {
-    use crate::program;
-    mod linux;
-    pub use linux::*;
-}
 
 #[cfg(test)]
 mod tests;

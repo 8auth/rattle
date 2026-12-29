@@ -153,7 +153,7 @@ impl Plugin for SaveFile {
 #[cfg(not(target_os = "macos"))]
 fn no_panel() -> NotShown {
     #[cfg(target_os = "linux")]
-    if foreign::webview::running() {
+    if crate::webview::running() {
         return NotShown::Unsupported;
     }
     NotShown::NoWindow
@@ -201,7 +201,7 @@ fn system(window: Window, kind: foreign::panel::Kind<'_>, message: &str, extensi
 /// A window that is gone has nobody to tell.
 fn deliver(window: Window, script: &str) {
     #[cfg(target_os = "macos")]
-    foreign::webview::evaluate(window.id(), script);
+    crate::webview::evaluate(window.id(), script);
     #[cfg(not(target_os = "macos"))]
     let _ = (window, script);
 }

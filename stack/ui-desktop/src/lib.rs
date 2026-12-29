@@ -25,6 +25,10 @@ pub use environment::{environment, report};
 pub use picture::Picture;
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 use system::Program;
+#[cfg(any(target_os = "macos", windows))]
+use foreign::webview;
+#[cfg(target_os = "linux")]
+use foreign_gtk as webview;
 use ui_state::runtime::App;
 pub use windows::{Window, WindowEvent, open, this};
 
@@ -176,7 +180,7 @@ impl std::error::Error for Error {}
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 pub fn run<A: App + 'static>(config: &Config, state: impl Fn() -> A::State + 'static) -> Result<(), Error> {
     let windows = windows::Windows::new(config, host::Host::new::<A>(config, state));
-    foreign::webview::run(&app(config), Box::new(Program(windows))).map_err(error)
+    crate::webview::run(&app(config), Box::new(Program(windows))).map_err(error)
 }
 
 /// What `A` looks like in its first state, for a test or a screenshot: the page is loaded with nothing on the
@@ -187,7 +191,7 @@ pub fn run<A: App + 'static>(config: &Config, state: impl Fn() -> A::State + 'st
 /// Text is drawn by the system, so its exact pixels can differ between two versions of macOS or two screens.
 #[cfg(target_os = "macos")]
 pub fn picture<A: App + 'static>(config: &Config, state: impl Fn() -> A::State + 'static) -> Result<Picture, Error> {
-    use foreign::webview;
+    use crate::webview;
     let config = told_when_ready(config);
     let program = Program(windows::Windows::new(&config, host::Host::new::<A>(&config, state)));
     let told = |window, ready| if ready { webview::take(window) } else { webview::quit() };
@@ -204,8 +208,8 @@ fn told_when_ready(config: &Config) -> Config {
 }
 
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
-fn app(config: &Config) -> foreign::webview::App<'_> {
-    use foreign::webview;
+fn app(config: &Config) -> crate::webview::App<'_> {
+    use crate::webview;
     webview::App {
         title: &config.title,
         visible: config.visible,
@@ -220,8 +224,8 @@ fn app(config: &Config) -> foreign::webview::App<'_> {
 }
 
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
-fn error(from: foreign::webview::Error) -> Error {
-    use foreign::webview;
+fn error(from: crate::webview::Error) -> Error {
+    use crate::webview;
     match from {
         webview::Error::NotMainThread => Error::NotMainThread,
         webview::Error::AlreadyRunning => Error::AlreadyRunning,
@@ -234,7 +238,7 @@ fn error(from: foreign::webview::Error) -> Error {
 
 fn shortcut_unavailable() -> bool {
     #[cfg(target_os = "linux")]
-    { foreign::webview::running() }
+    { crate::webview::running() }
     #[cfg(not(target_os = "linux"))]
     { false }
 }
@@ -248,17 +252,17 @@ struct Told<T> {
 }
 
 #[cfg(target_os = "macos")]
-impl<T: Fn(u64, bool)> foreign::webview::Program for Told<T> {
-    fn serve(&mut self, window: u64, request: &foreign::webview::Request<'_>) -> foreign::webview::Response {
+impl<T: Fn(u64, bool)> crate::webview::Program for Told<T> {
+    fn serve(&mut self, window: u64, request: &crate::webview::Request<'_>) -> crate::webview::Response {
         match (request.method, request.url) {
             ("POST", host::READY) => (self.told)(window, true),
             ("POST", host::FAILED) => (self.told)(window, false),
             _ => return self.program.serve(window, request),
         }
-        foreign::webview::Response { status: 200, content_type: "text/plain".to_owned(), body: Vec::new() }
+        crate::webview::Response { status: 200, content_type: "text/plain".to_owned(), body: Vec::new() }
     }
 
-    fn happened(&mut self, window: u64, what: foreign::webview::Happened) {
+    fn happened(&mut self, window: u64, what: crate::webview::Happened) {
         self.program.happened(window, what);
     }
 
@@ -270,11 +274,11 @@ impl<T: Fn(u64, bool)> foreign::webview::Program for Told<T> {
         self.program.pressed(hotkey);
     }
 
-    fn refused(&mut self, hotkey: u64, why: foreign::webview::hotkey::Refusal) {
+    fn refused(&mut self, hotkey: u64, why: crate::webview::hotkey::Refusal) {
         self.program.refused(hotkey, why);
     }
 
-    fn next(&mut self) -> Option<(u64, foreign::webview::Act)> {
+    fn next(&mut self) -> Option<(u64, crate::webview::Act)> {
         self.program.next()
     }
 }
@@ -295,7 +299,7 @@ pub fn picture<A: App + 'static>(_: &Config, _: impl Fn() -> A::State + 'static)
 /// app's own "Quit" button; does nothing when no window is open.
 pub fn quit() {
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
-    foreign::webview::quit();
+    crate::webview::quit();
 }
 
 #[cfg(test)]

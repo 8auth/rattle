@@ -318,8 +318,8 @@ still cancel a submit or a link, and a slow handler holds up the page, as it doe
 If the user quits the program instead (Command-Q, the Dock, logging out), macOS ends the process: the app's state is
 dropped first, no window is asked, and `run` does not return.
 
-The calls to AppKit and WebKit, and on Windows to WebView2, are in [`foreign::webview`](../foreign/README.md); this
-crate has no `unsafe`. Those libraries, the Objective-C runtime and the declarations in that module are trusted. These
+The calls to AppKit and WebKit, and on Windows to WebView2, are in [`foreign::webview`](../foreign/README.md), those to
+GTK and WebKitGTK in [`foreign-gtk`](../foreign-gtk/README.md); this crate has no `unsafe`. Those libraries, the Objective-C runtime and the declarations in that module are trusted. These
 are tests, not proofs.
 
 ## On Windows
