@@ -565,17 +565,18 @@ impl Connection {
 
     /// Commands that leave session state behind, or end the connection. A
     /// connection that ran one is closed when it comes back to the pool, so the
-    /// next caller gets a clean session.
+    /// next caller gets a clean session. Redis lists that state itself: it is
+    /// what `RESET` clears, the connection's name included.
     fn taints_state(args: &[&[u8]]) -> bool {
         let Some(cmd) = args.first() else { return false; };
         let is = |name: &[u8]| cmd.len() == name.len() && cmd.iter().zip(name.iter()).all(|(a, b)| a.to_ascii_uppercase() == *b);
-        if is(b"SELECT") || is(b"MULTI") || is(b"WATCH") || is(b"AUTH") || is(b"HELLO") || is(b"RESET") || is(b"MONITOR") || is(b"SUBSCRIBE") || is(b"PSUBSCRIBE") || is(b"UNSUBSCRIBE") || is(b"PUNSUBSCRIBE") || is(b"SSUBSCRIBE") || is(b"SUNSUBSCRIBE") || is(b"DISCARD") || is(b"QUIT") {
+        if is(b"SELECT") || is(b"MULTI") || is(b"WATCH") || is(b"AUTH") || is(b"HELLO") || is(b"RESET") || is(b"MONITOR") || is(b"SUBSCRIBE") || is(b"PSUBSCRIBE") || is(b"UNSUBSCRIBE") || is(b"PUNSUBSCRIBE") || is(b"SSUBSCRIBE") || is(b"SUNSUBSCRIBE") || is(b"DISCARD") || is(b"READONLY") || is(b"ASKING") || is(b"QUIT") {
             return true;
         }
         if is(b"CLIENT") {
             if let Some(sub) = args.get(1) {
                 let sub_is = |name: &[u8]| sub.len() == name.len() && sub.iter().zip(name.iter()).all(|(a, b)| a.to_ascii_uppercase() == *b);
-                if sub_is(b"REPLY") {
+                if sub_is(b"REPLY") || sub_is(b"TRACKING") || sub_is(b"NO-EVICT") || sub_is(b"NO-TOUCH") || sub_is(b"SETNAME") {
                     return true;
                 }
             }
@@ -730,8 +731,8 @@ impl Connection {
     /// Whether the connection still has the state the pool gave it. A command
     /// that changes session state (`SELECT`, `MULTI`, `WATCH`, `AUTH`,
     /// `SUBSCRIBE`/`PSUBSCRIBE`/`UNSUBSCRIBE`/`PUNSUBSCRIBE`, `CLIENT REPLY`,
-    /// `QUIT` ...) marks it not reusable, so the pool closes it instead of
-    /// handing the changed session to the next caller.
+    /// `CLIENT TRACKING`, `QUIT` ...) marks it not reusable, so the pool closes
+    /// it instead of handing the changed session to the next caller.
     pub fn is_reusable(&self) -> bool {
         !self.unusable && !self.tainted
     }

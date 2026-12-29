@@ -11,7 +11,8 @@
 //! drop(db);                                 // back to the pool
 //! ```
 //!
-//! The properties it keeps, each tested in `tests.rs`:
+//! The properties it keeps, each tested in `tests.rs` except the one about
+//! the lock, which only the code shows:
 //!
 //! - at most `max_size` connections are open, however many threads ask;
 //! - `get` waits at most `checkout_timeout` for a connection, a new one's
@@ -20,8 +21,8 @@
 //! - a connection returned with a half-read answer is closed, never handed
 //!   to the next caller;
 //! - a connection whose last user changed session state (`SELECT`, `MULTI`,
-//!   `WATCH`, `AUTH`, `CLIENT REPLY`, subscriptions, ...) is closed on return,
-//!   never handed to the next caller;
+//!   `WATCH`, `AUTH`, `CLIENT REPLY`, `CLIENT TRACKING`, subscriptions, ...) is
+//!   closed on return, never handed to the next caller;
 //! - a connection that saw an I/O error, a timeout, a protocol error or a
 //!   broken reply is closed when it is returned, never handed out again;
 //! - an idle connection that is too old or has been idle too long is closed
