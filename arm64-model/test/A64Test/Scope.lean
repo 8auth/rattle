@@ -14,6 +14,7 @@ open A64
 theorem add32IsNone : decode 0x11000420 = none := by decide -- add w0, w1, #1
 theorem adds32IsNone : decode 0x31000420 = none := by decide -- adds w0, w1, #1
 theorem bic32IsNone : decode 0x0A220020 = none := by decide -- bic w0, w1, w2
+theorem addRorIsNone : decode 0x8BC20C20 = none := by decide -- add x0, x1, x2, ror #3
 theorem cbz32IsNone : decode 0x34000000 = none := by decide -- cbz w0, .
 theorem movz32IsNone : decode 0x52800020 = none := by decide -- movz w0, #1
 theorem adrpIsNone : decode 0x90000000 = none := by decide -- adrp x0, .
@@ -21,8 +22,7 @@ theorem addsHighIsNone : decode 0xB1400420 = none := by decide -- adds x0, x1, #
 theorem mul32IsNone : decode 0x1B027C20 = none := by decide -- mul w0, w1, w2
 theorem ubfx32IsNone : decode 0x53001C20 = none := by decide -- uxtb w0, w1
 theorem ldrswWIsNone : decode 0xB9C00020 = none := by decide -- ldrsw w0, [x1] (reserved)
-theorem ldrPostIsNone : decode 0xF8408420 = none := by decide -- ldr x0, [x1], #8
-theorem ldrOffsetIsNone : decode 0xF8626820 = none := by decide -- ldr x0, [x1, x2]
+theorem ldrOffsetDecodes : decode 0xF8626820 = some (.ldrReg 0 1 2 3 false) := by decide -- ldr x0, [x1, x2]
 theorem ldrDoubleIsNone : decode 0xFD400020 = none := by decide -- ldr d0, [x1]
 theorem ldaxrIsNone : decode 0xC85FFC20 = none := by decide -- ldaxr x0, [x1]
 theorem ldaddIsNone : decode 0xF8220020 = none := by decide -- ldadd x2, x0, [x1]

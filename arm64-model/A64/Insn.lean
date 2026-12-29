@@ -41,6 +41,13 @@ inductive Instr
   | ldr (rt rn : Fin 32) (imm12 : Nat)
   /-- `STR Xt, [Xn|SP, #imm12 * 8]`: 31 is XZR as `rt` and SP as `rn`. -/
   | str (rt rn : Fin 32) (imm12 : Nat)
+  /-- `LDR Xt, [Xn|SP, (Wm|Xm), <extend> {#3}]`: 64-bit load with a
+  register offset. 31 is XZR as `rt` and SP as `rn`. `option` selects the
+  extension, and `s` scales the index by 8 when set. -/
+  | ldrReg (rt rn rm : Fin 32) (option : Fin 8) (s : Bool)
+  /-- `STR Xt, [Xn|SP, (Wm|Xm), <extend> {#3}]`: 64-bit store with a
+  register offset, as `ldrReg`. -/
+  | strReg (rt rn rm : Fin 32) (option : Fin 8) (s : Bool)
   /-- `B`, PC-relative, target `PC + imm26 * 4` with imm26 signed. -/
   | b (imm26 : Nat)
   /-- `BL`, PC-relative, target `PC + imm26 * 4` with imm26 signed;
@@ -242,6 +249,13 @@ inductive Instr
   | ldrPart (size : Fin 3) (rt rn : Fin 32) (imm12 : Nat)
   /-- `STRB`, `STRH` and `STR Wt`, `[Xn|SP, #imm12 * 2^size]`. -/
   | strPart (size : Fin 3) (rt rn : Fin 32) (imm12 : Nat)
+  /-- `LDRB/LDRH/LDR Wt, [Xn|SP, (Wm|Xm), <extend> {#amount}]`: a sized
+  load with a register offset. `s` scales the index by the access size
+  when set. -/
+  | ldrPartReg (size : Fin 3) (rt rn rm : Fin 32) (option : Fin 8) (s : Bool)
+  /-- `STRB/STRH/STR Wt, [Xn|SP, (Wm|Xm), <extend> {#amount}]`: a sized
+  store with a register offset, as `ldrPartReg`. -/
+  | strPartReg (size : Fin 3) (rt rn rm : Fin 32) (option : Fin 8) (s : Bool)
   /-- `LDRSB`, `[Xn|SP, #imm12]`: a signed byte, sign-extended to 64 bits when
   `wide` and to 32 bits otherwise. -/
   | ldrsb (wide : Bool) (rt rn : Fin 32) (imm12 : Nat)
@@ -254,6 +268,18 @@ inductive Instr
   | ldur (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
   /-- `STUR` of any width, as `ldur`. -/
   | stur (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP], #imm9` post-index: loads from the base, then adds the signed
+  byte offset to the base. When writeback would also target `rt` with a general-purpose `rn`, this
+  form does not decode. -/
+  | ldrPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP], #imm9` post-index, as `ldrPost`. -/
+  | strPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP, #imm9]!` pre-index: adds the signed byte offset to the base, then
+  loads from the updated base. When writeback would also target `rt` with a general-purpose `rn`,
+  this form does not decode. -/
+  | ldrPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP, #imm9]!` pre-index, as `ldrPre`. -/
+  | strPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
   /-- `LDAR` of any width, `[Xn|SP]`. On one thread it is a plain load, and the address is aligned. -/
   | ldar (size : Fin 4) (rt rn : Fin 32)
   /-- `STLR` of any width, `[Xn|SP]`, as `ldar`. -/

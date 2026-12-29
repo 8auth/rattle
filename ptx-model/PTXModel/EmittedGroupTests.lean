@@ -65,46 +65,101 @@ private def withoutBarrier := saved.replace "    bar.sync 0;\n" ""
   "shared memory at the offset 0 is read before it is written"
 #guard failsWith (run saved "block_sums" { sums 1 4 with steps := 100 }) "step budget exhausted"
 
-/-! ## `atomics_u32`: every thread changes the same six cells -/
+/-! ## `atomics_u32` and its like: every thread changes the same six cells -/
 
-private def changes (count : Nat) (turn : Nat × Bool) : Config :=
-  let given := numbers count
+/-- Numbers of 64 bits whose halves are unlike each other. -/
+private def numbers64 (count : Nat) : Array UInt64 :=
+  (Array.range count).map fun i => UInt64.ofNat ((i + 1) * 11400714819323198485 + i * i * 40503)
+
+private def halves (given : Array UInt64) : Array UInt32 :=
+  given.flatMap fun (x : UInt64) => #[x.toUInt32, (x >>> 32).toUInt32]
+
+/-- A launch of `atomics_…`: the cells start at the first number. `width` counts cells of 32 bits. -/
+private def changes (count : Nat) (turn : Nat × Bool) (width : Nat := 1) : Config :=
+  let given := if width == 2 then halves (numbers64 count) else numbers count
   { blocks := 3, threads := 4, turn := turn.1, backwards := turn.2
     args := #[.u64 4096, .u64 65536, .u32 (UInt32.ofNat count)]
-    buffers := #[⟨4096, given⟩, ⟨65536, Array.replicate 6 given[0]!⟩] }
+    buffers := #[⟨4096, given⟩, ⟨65536, (Array.replicate 6 (given.extract 0 width)).flatten⟩] }
 
-private def changesRight (count : Nat) (turn : Nat × Bool) : Bool :=
+private def changesRight (entry : String) (least most : AtomOp) (count : Nat) (turn : Nat × Bool) : Bool :=
   let given := numbers count
   let all (op : AtomOp) := given.foldl op.apply given[0]!
-  match run saved "atomics_u32" (changes count turn) with
-  | .ok r => r.buffers == #[given, #[all .add, all .minU, all .maxU, all .and, all .or, all .xor]]
+  match run saved entry (changes count turn) with
+  | .ok r => r.buffers == #[given, #[all .add, all least, all most, all .and, all .or, all .xor]]
   | .error _ => false
 
-#guard turns.all fun turn => [1, 5, 12].all fun count => changesRight count turn
+private def changesRight64 (entry : String) (least most : AtomOp) (count : Nat) (turn : Nat × Bool) : Bool :=
+  let given := numbers64 count
+  let all (op : AtomOp) := given.foldl op.apply64 given[0]!
+  match run saved entry (changes count turn 2) with
+  | .ok r => r.buffers == #[halves given, halves #[all .add, all least, all most, all .and, all .or, all .xor]]
+  | .error _ => false
+
+#guard turns.all fun turn => [1, 5, 12].all fun count =>
+  changesRight "atomics_u32" .minU .maxU count turn && changesRight "atomics_i32" .minS .maxS count turn &&
+  changesRight64 "atomics_u64" .minU .maxU count turn && changesRight64 "atomics_i64" .minS .maxS count turn
+-- The two readings of the numbers differ, or the lines above would not tell `min.s64` from `min.u64`.
+#guard !changesRight "atomics_i32" .minU .maxS 12 (1, false) && !changesRight "atomics_i32" .minS .maxU 12 (1, false)
+#guard !changesRight64 "atomics_i64" .minU .maxS 12 (1, false) && !changesRight64 "atomics_i64" .minS .maxU 12 (1, false)
 
 -- A load and a store are no atomic operation.
 #guard turns.all fun turn => failsWith (run (saved.replace "    atom.add.u32 %r7, [%rd1], %r6;\n"
     "    ld.u32 %r7, [%rd1];\n    add.u32 %r7, %r7, %r6;\n    st.u32 [%rd1], %r7;\n") "atomics_u32" (changes 12 turn))
   "race at address 65536"
 
-/-! ## `exchanges_u32`: every thread adds one with compare-and-exchange, and passes a number on with exchange -/
+-- One operation of 32 bits and one of 64 bits on the same bytes are a race, also when both are atomic.
+#guard turns.all fun turn => failsWith (run (saved.replace "    atom.add.u64 %rd6, [%rd1], %rd3;\n    add.u64 %rd8, %rd1, 8;\n    mov.u64 %rd7, %rd8;\n    atom.min.u64"
+    "    atom.add.u64 %rd6, [%rd1], %rd3;\n    atom.add.u32 %r5, [%rd1], %r5;\n    add.u64 %rd8, %rd1, 8;\n    mov.u64 %rd7, %rd8;\n    atom.min.u64")
+  "atomics_u64" (changes 12 turn 2)) "race at address 65536"
 
-private def exchanges (count : Nat) (turn : Nat × Bool) : Config :=
+private def atomicAt (threadIdx address : UInt32) (width : Nat) : CtaAccessEvent :=
+  { threadIdx, space := .global, address, kind := .atomicReadWrite .gpu, phase := 0, width }
+-- The narrow one is in the upper half: the two have different addresses.
+#guard (race #[atomicAt 0 0 8, atomicAt 1 4 4]).isSome
+#guard (race #[atomicAt 0 0 8, atomicAt 1 0 8, atomicAt 1 8 4, atomicAt 0 12 4]).isNone
+
+#guard failsWith (run saved "atomics_u64" { changes 12 (1, false) 2 with
+  buffers := #[⟨4100, halves (numbers64 12)⟩, ⟨65536, Array.replicate 12 0⟩], args := #[.u64 4100, .u64 65536, .u32 12] })
+  "the address 4100 is not aligned to 8 bytes"
+#guard failsWith (run saved "atomics_u64" { changes 1 (1, false) 2 with
+  buffers := #[⟨4096, #[1]⟩, ⟨65536, Array.replicate 12 0⟩] }) "no buffer holds 8 bytes at 4096"
+
+/-! ## `exchanges_u32` and its like: every thread adds one with compare-and-exchange, and passes a number on with exchange -/
+
+private def exchanges (count : Nat) (turn : Nat × Bool) (width : Nat := 1) : Config :=
   { blocks := 3, threads := 4, turn := turn.1, backwards := turn.2
     args := #[.u64 4096, .u64 8192, .u64 65536, .u32 (UInt32.ofNat count)]
-    buffers := #[⟨4096, #[0]⟩, ⟨8192, #[0]⟩, ⟨65536, Array.replicate count 99⟩] }
+    buffers := #[⟨4096, Array.replicate width 0⟩, ⟨8192, Array.replicate width 0⟩,
+      ⟨65536, Array.replicate (width * count) 99⟩] }
+
+/-- The numbers of a buffer, `width` cells each. -/
+private def joined (width : Nat) (cells : Array UInt32) : List Nat :=
+  (List.range (cells.size / width)).map fun i =>
+    (List.range width).foldl (fun n k => n + cells[width * i + k]!.toNat * 2 ^ (32 * k)) 0
 
 /-- The counter is right, and each number that a thread left was found once or is still there. -/
-private def exchangesRight (count : Nat) (turn : Nat × Bool) : Bool :=
-  match run saved "exchanges_u32" (exchanges count turn) with
-  | .ok r => r.buffers[0]? == some #[UInt32.ofNat count] &&
-    match r.buffers[1]?, r.buffers[2]? with
-    | some last, some found =>
-      ((last ++ found).toList.map (·.toNat)).mergeSort == List.range (count + 1)
-    | _, _ => false
+private def exchangesRight (entry : String) (width count : Nat) (turn : Nat × Bool) : Bool :=
+  match run saved entry (exchanges count turn width) with
+  | .ok r => match r.buffers.map (joined width) with
+    | #[total, last, found] => total == [count] && (last ++ found).mergeSort == List.range (count + 1)
+    | _ => false
   | .error _ => false
 
-#guard turns.all fun turn => [0, 1, 5, 12].all fun count => exchangesRight count turn
+#guard turns.all fun turn => [0, 1, 5, 12].all fun count =>
+  exchangesRight "exchanges_u32" 1 count turn && exchangesRight "exchanges_i32" 1 count turn &&
+  exchangesRight "exchanges_u64" 2 count turn && exchangesRight "exchanges_i64" 2 count turn
+
+/-- What twelve threads leave of a counter of 64 bits that starts with these halves. -/
+private def countsFrom (low high : UInt32) : Option (Array UInt32) :=
+  match run saved "exchanges_u64" { exchanges 12 (1, false) 2 with
+    buffers := #[⟨4096, #[low, high]⟩, ⟨8192, #[0, 0]⟩, ⟨65536, Array.replicate 24 99⟩] } with
+  | .ok r => r.buffers[0]?
+  | .error _ => none
+
+-- The counter passes from its lower half into the upper one.
+#guard countsFrom 0xFFFFFFFA 6 == some #[6, 7]
+-- The lower half alone is the 0 that each thread tries first.
+#guard countsFrom 0 6 == some #[12, 6]
 
 private def tries (turn : Nat × Bool) : Nat :=
   match run saved "exchanges_u32" (exchanges 12 turn) with
@@ -138,7 +193,7 @@ private def refuses (old new start : String) : Bool :=
 #guard refuses "ld.u32 %r13, [%rd2];" "ld.u32 %r13, %rd2;" "unsupported instruction"
 #guard refuses "ld.u32 %r13, [%rd2];" "ld.u32 %r99, [%rd2];" "unsupported instruction"
 #guard refuses "ld.u32 %r13, [%rd2];" "ld.u32 %r013, [%rd2];" "unsupported instruction"
-#guard refuses "ld.u32 %r13, [%rd2];" "ld.s32 %r13, [%rd2];" "unsupported instruction"
+#guard refuses "ld.u32 %r13, [%rd2];" "ld.b32 %r13, [%rd2];" "unsupported instruction"
 #guard refuses "bar.sync 0;" "bar.sync 16;" "unsupported instruction"
 #guard refuses "div.u32 %r8, %r8, 2;" "div.u32 %r8, %r8, 0;" "unsupported instruction"
 #guard refuses "[block_sums_param_1]" "[atomics_u32_param_1]" "unsupported instruction"

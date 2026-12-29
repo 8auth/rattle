@@ -80,6 +80,12 @@ def encode (i : Instr) : BitVec 32 :=
     BitVec.ofNat 32 (0xF9400000 ||| ((imm &&& 0xFFF) <<< 10) ||| (rn.val <<< 5) ||| rt.val)
   | .str rt rn imm =>
     BitVec.ofNat 32 (0xF9000000 ||| ((imm &&& 0xFFF) <<< 10) ||| (rn.val <<< 5) ||| rt.val)
+  | .ldrReg rt rn rm option s =>
+    BitVec.ofNat 32 (0xF8600800 ||| (rm.val <<< 16) ||| (option.val <<< 13)
+      ||| (s.toNat <<< 12) ||| (rn.val <<< 5) ||| rt.val)
+  | .strReg rt rn rm option s =>
+    BitVec.ofNat 32 (0xF8200800 ||| (rm.val <<< 16) ||| (option.val <<< 13)
+      ||| (s.toNat <<< 12) ||| (rn.val <<< 5) ||| rt.val)
   | .b imm => BitVec.ofNat 32 (0x14000000 ||| (imm &&& 0x3FFFFFF))
   | .bl imm => BitVec.ofNat 32 (0x94000000 ||| (imm &&& 0x3FFFFFF))
   | .ret rn => BitVec.ofNat 32 (0xD65F0000 ||| (rn.val <<< 5))
@@ -176,6 +182,12 @@ def encode (i : Instr) : BitVec 32 :=
   | .csinc rd rn rm cond => regForm 0x9A800400 rd rn rm (cond.val <<< 2)
   | .ldrPart size rt rn imm => sizedForm 0x39400000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
   | .strPart size rt rn imm => sizedForm 0x39000000 size.val rt rn ((imm &&& 0xFFF) <<< 10)
+  | .ldrPartReg size rt rn rm option s =>
+    BitVec.ofNat 32 (0x38600800 ||| (size.val <<< 30) ||| (rm.val <<< 16)
+      ||| (option.val <<< 13) ||| (s.toNat <<< 12) ||| (rn.val <<< 5) ||| rt.val)
+  | .strPartReg size rt rn rm option s =>
+    BitVec.ofNat 32 (0x38200800 ||| (size.val <<< 30) ||| (rm.val <<< 16)
+      ||| (option.val <<< 13) ||| (s.toNat <<< 12) ||| (rn.val <<< 5) ||| rt.val)
   | .ldrsb wide rt rn imm =>
     sizedForm (if wide then 0x39800000 else 0x39C00000) 0 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldrsh wide rt rn imm =>
@@ -184,6 +196,10 @@ def encode (i : Instr) : BitVec 32 :=
     sizedForm 0x39800000 2 rt rn ((imm &&& 0xFFF) <<< 10)
   | .ldur size rt rn imm => sizedForm 0x38400000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .stur size rt rn imm => sizedForm 0x38000000 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .ldrPost size rt rn imm => sizedForm 0x38400400 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .strPost size rt rn imm => sizedForm 0x38000400 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .ldrPre size rt rn imm => sizedForm 0x38400C00 size.val rt rn ((imm &&& 0x1FF) <<< 12)
+  | .strPre size rt rn imm => sizedForm 0x38000C00 size.val rt rn ((imm &&& 0x1FF) <<< 12)
   | .ldar size rt rn => sizedForm 0x08DFFC00 size.val rt rn 0
   | .stlr size rt rn => sizedForm 0x089FFC00 size.val rt rn 0
   | .ldaddal size rs rt rn => sizedForm 0x38E00000 size.val rt rn (rs.val <<< 16)
