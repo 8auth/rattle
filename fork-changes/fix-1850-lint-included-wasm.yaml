@@ -1,0 +1,14 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+files:
+  - {"path": "rattle/compiler/driver/src/modules/included.rt", "change": "edited", "why": "scan tokens via syntax::trivia_len/first_token instead of raw split_once('!') so comments/strings are ignored and comments before '!' are handled (#1850)"}
+  - {"path": "rattle/compiler/driver/tests/src/paths.rt", "change": "edited", "why": "add included_files_follow_tokens_not_comments_or_strings regression test (#1850)"}
+  - {"path": "rattle/compiler/backend/wasm/src/runtime.rt", "change": "edited", "why": "keep last REPORT_BYTES bytes in add_report, guard empty writes, text+size overflow, REPORTED > REPORT_BYTES underflow, and 64-bit fd comparison (#1850)"}
+  - {"path": "rattle/tests/wasm/src/main.rt", "change": "edited", "why": "add stops(7) single >4096-byte write tail test case (#1850)"}
+  - {"path": "rattle/tests/wasm/check.mjs", "change": "edited", "why": "verify single long write keeps tail and out-of-range report_bytes resets safely (#1850)"}
+  - {"path": "rattle/compiler/cli/rattle/src/lint/levels.rt", "change": "edited", "why": "add token_from_in to join .rs raw identifiers r#<name> without modifying proved syntax::scan (#1850)"}
+  - {"path": "rattle/compiler/cli/rattle/src/lint/tokens.rt", "change": "edited", "why": "add Tokens::within_in accepting is_rs for .rs raw identifiers (#1850)"}
+  - {"path": "rattle/compiler/cli/rattle/src/lint/page.rt", "change": "edited", "why": "track Page::is_rs and index raw identifiers by bare name at their token start (#1850)"}
+  - {"path": "rattle/compiler/cli/rattle/src/lint/mutable.rt", "change": "edited", "why": "distinguish r#<keyword> from the keyword itself while pairing r#<ident> with <ident> (#1850)"}
+  - {"path": "rattle/compiler/cli/rattle/src/lint.rt", "change": "edited", "why": "pass page.is_rs to Tokens::within_in (#1850)"}

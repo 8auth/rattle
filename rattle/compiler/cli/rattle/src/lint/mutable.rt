@@ -35,10 +35,11 @@ pub fn add_unused_mut(
             continue;
         }
         let name_at = index.saturating_add(1);
-        let name = bare(tokens.text(name_at));
+        let raw_name = tokens.text(name_at);
+        let name = bare(raw_name);
         if may_be_variable(name)
-            && is_used(tokens, name)
-            && !is_changed(tokens, name)
+            && is_used(tokens, raw_name, name)
+            && !is_changed(tokens, raw_name, name)
             && let Some(token) = tokens.get(name_at)
             && page.has_at(name, token.start)
         {
@@ -47,7 +48,7 @@ pub fn add_unused_mut(
                 span: span_of(token.start, token.text),
                 message: format!("variable `{name}` doesn't need to be `mut`"),
             });
-        } else if !is_surely_changed(tokens, name)
+        } else if !is_surely_changed(tokens, raw_name, name)
             && let Some(token) = tokens.get(name_at)
         {
             doubts.push((Lint::UnusedMut, token.start));
@@ -66,21 +67,40 @@ fn binds(tokens: &Tokens<'_>, index: usize) -> bool {
 }
 
 #[never_panics]
-fn is_changed(tokens: &Tokens<'_>, name: &str) -> bool {
-    (0..tokens.len()).any(|at| bare(tokens.text(at)) == name && may_change(tokens, at))
+fn is_keyword_name(name: &str) -> bool {
+    !matches!(
+        syntax::first_token(name.as_bytes()).0,
+        syntax::TokenKind::Identifier
+    )
+}
+
+/// Keeps `r#match` distinct from the keyword `match`, while still pairing `r#count` with `count`.
+#[never_panics]
+fn matches_name(token: &str, raw_name: &str, name: &str) -> bool {
+    if raw_name.starts_with("r#") && is_keyword_name(name) {
+        token == raw_name
+    } else {
+        bare(token) == name
+    }
+}
+
+#[never_panics]
+fn is_changed(tokens: &Tokens<'_>, raw_name: &str, name: &str) -> bool {
+    (0..tokens.len()).any(|at| matches_name(tokens.text(at), raw_name, name) && may_change(tokens, at))
 }
 
 /// Whether `name += ..` or the like is there, and just one variable that it can mean. A plain `=` may
 /// only give the variable its first value.
 #[never_panics]
-fn is_surely_changed(tokens: &Tokens<'_>, name: &str) -> bool {
+fn is_surely_changed(tokens: &Tokens<'_>, raw_name: &str, name: &str) -> bool {
     let bound = |at: &usize| {
-        bare(tokens.text(*at)) == name && at.checked_sub(1).is_some_and(|it| binds(tokens, it))
+        matches_name(tokens.text(*at), raw_name, name)
+            && at.checked_sub(1).is_some_and(|it| binds(tokens, it))
     };
     (0..tokens.len()).filter(bound).count() == 1
         && (0..tokens.len()).any(|at| {
             let after = tokens.text(at.saturating_add(1));
-            bare(tokens.text(at)) == name
+            matches_name(tokens.text(at), raw_name, name)
                 && !matches!(tokens.before(at, 1), "." | "*" | "**" | "::")
                 && after != "="
                 && assigns(after)
@@ -90,8 +110,11 @@ fn is_surely_changed(tokens: &Tokens<'_>, name: &str) -> bool {
 
 /// If not, it is an unused variable, and one warning is enough.
 #[never_panics]
-fn is_used(tokens: &Tokens<'_>, name: &str) -> bool {
-    (0..tokens.len()).filter(|&at| bare(tokens.text(at)) == name).count() > 1
+fn is_used(tokens: &Tokens<'_>, raw_name: &str, name: &str) -> bool {
+    (0..tokens.len())
+        .filter(|&at| matches_name(tokens.text(at), raw_name, name))
+        .count()
+        > 1
 }
 
 /// Whether the variable's name there may stand for a change to it.

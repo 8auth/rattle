@@ -3,7 +3,7 @@
 
 //! A function's tokens, and what is around each.
 
-use super::levels::token_from;
+use super::levels::token_from_in;
 
 #[derive(Clone, Copy)]
 pub struct Token<'a> {
@@ -24,10 +24,16 @@ impl<'a> Tokens<'a> {
     /// It gives `None` if the brackets don't match, as may happen in a contract.
     #[never_panics]
     pub fn within(text: &'a str, start: usize, end: usize) -> Option<Self> {
+        Tokens::within_in(text, start, end, false)
+    }
+
+    /// Like [`Tokens::within`], joining `.rs` raw identifiers `r#<name>` when `is_rs` is true.
+    #[never_panics]
+    pub fn within_in(text: &'a str, start: usize, end: usize, is_rs: bool) -> Option<Self> {
         let (mut all, mut open) = (Vec::<Token<'a>>::new(), Vec::<usize>::new());
         let mut position = start;
         while position < end {
-            let (start, text) = token_from(text, position);
+            let (start, text) = token_from_in(text, position, is_rs);
             position = start.saturating_add(text.len().max(1));
             if text.is_empty() || start >= end {
                 continue;
