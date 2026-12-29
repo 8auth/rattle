@@ -437,6 +437,10 @@ Rattle builds on decades of work from the programming languages community. We ow
 
 See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/sources.md), and [the notices](NOTICE) for the full lists.
 
+## Thanks
+
+Thank you to [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai) and [Latchkey](https://latchkey.dev) for supporting Open Rattle.
+
 ## License
 
 Copyright 2026 Anthropic PBC
