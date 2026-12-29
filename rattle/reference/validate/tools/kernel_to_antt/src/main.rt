@@ -9,16 +9,21 @@
 //! `crate-src` of a theorem. The script knows only what a MIR `Function` is made of; any other form stops it. It is not
 //! trusted: `check_loop.sh` prints the result again and compares it with the compiler's own line.
 
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
 use std::env;
 use std::fs;
 use std::io::Read;
 use std::process;
 
+#[unconfined]
 fn fail(message: String) -> ! {
     eprintln!("{}", message);
     process::exit(1);
 }
 
+#[unconfined]
 fn read_file(path: &str) -> String {
     let mut file = match fs::File::open(path) {
         Ok(file) => file,
@@ -31,6 +36,7 @@ fn read_file(path: &str) -> String {
     }
 }
 
+#[unconfined]
 fn write_file(path: &str, text: &str) {
     match fs::write(path, text.as_bytes()) {
         Ok(()) => {}
@@ -269,11 +275,17 @@ fn nat(token: &str) -> String {
     if current.len() > 0 {
         hexes.push(current);
     }
+    if hexes.len() > 16 {
+        fail("nat literal has more than 16 bytes".to_string());
+    }
     let mut value: u128 = 0;
     let mut index: usize = 0;
     while index < hexes.len() {
         let byte = parse_hex_byte(hexes[index].as_str());
         let shift = (8 * index) as u32;
+        if shift >= 128 {
+            fail("nat literal shift is out of range".to_string());
+        }
         value = value + ((byte as u128) << shift);
         index += 1;
     }
@@ -392,6 +404,7 @@ fn conv(node: &Node) -> String {
     }
 }
 
+#[unconfined]
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 4 {
@@ -426,7 +439,7 @@ fn main() {
     let mut output = String::new();
     output.push_str("-- Copyright 2026 Open Rattle contributors\n");
     output.push_str("-- SPDX-License-Identifier: Apache-2.0\n\n");
-    output.push_str("-- Written by tools/kernel_to_antt.py from the compiler's own term. `tools/check_loop.sh` compares it again.\n");
+    output.push_str("-- Written by tools/kernel_to_antt.rt from the compiler's own term. `tools/check_loop.sh` compares it again.\n");
     output.push_str("use RattleLanguage.Syntax as Mir\n");
     output.push_str("from std.List use List, [], ◌∷◌\n\n");
     output.push_str(format!("abbrev pub {} : Mir.Function\n", name).as_str());
