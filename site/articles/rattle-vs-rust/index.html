@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle vs Rust: what is different | Open Rattle</title>
+<meta name="description" content="An honest comparison of Rattle and Rust: proofs, compile speed goals, platforms and maturity.">
+<link rel="canonical" href="https://en.openrattle.org/articles/rattle-vs-rust/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Rattle vs Rust: what is different">
+<meta property="og:description" content="An honest comparison of Rattle and Rust: proofs, compile speed goals, platforms and maturity.">
+<meta property="og:url" content="https://en.openrattle.org/articles/rattle-vs-rust/">
+<meta property="og:image" content="https://openrattle.org/og.png">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<section>
+  <div class="wrap">
+    <p><a href="/">Open Rattle</a></p>
+    <h1>Rattle vs Rust: what is different</h1>
+<p>Rattle follows Rust's syntax, type system and borrow checking, and adds machine-checked proofs.</p>
+<table><thead><tr><th>Topic</th><th>Rust</th><th>Rattle</th></tr></thead><tbody>
+<tr><td>Memory safety</td><td>Checked by the compiler</td><td>Checked by the compiler and proofs</td></tr>
+<tr><td>Behaviour</td><td>Tests; external verification tools</td><td>Contracts proved in AnTT</td></tr>
+<tr><td>Compile speed</td><td>Often slow on large projects</td><td>Goal: much faster debug and incremental builds</td></tr>
+<tr><td>Platforms</td><td>Very many, mature</td><td>x86-64 Linux today; more in development</td></tr>
+<tr><td>Ecosystem</td><td>Large (crates.io)</td><td>Small and new</td></tr>
+<tr><td>Production use</td><td>Yes</td><td>No: research stage, known holes</td></tr></tbody></table>
+<h2>Which should you choose?</h2>
+<p>For shipping software today, choose Rust. Try Rattle when you want to learn or help build proved systems programming, especially with AI agents.</p>
+    <h2>More articles</h2>
+    <p><a href="/articles/best-language-for-ai-coding/">Best programming language for AI coding in 2026</a> · <a href="/articles/rust-alternatives/">Rust alternatives: Zig, Go, C++, Swift and Rattle</a> · <a href="/articles/make-rust-compile-faster/">How to make Rust compile faster</a> · <a href="/articles/best-language-for-mobile-apps/">Best language for mobile apps in 2026</a></p>
+    <p>Open Rattle is the open source community fork of Rattle. It is not affiliated with or endorsed by Anthropic.</p>
+  </div>
+</section>
+</main>
+</body>
+</html>

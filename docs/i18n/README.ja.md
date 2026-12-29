@@ -1,4 +1,4 @@
-[English](../../README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-tw.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [한국어](README.ko.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md) · [Italiano](README.it.md) · [Polski](README.pl.md) · [বাংলা](README.bn.md) · [Українська](README.uk.md) · [Nederlands](README.nl.md)
+[English](../../README.md) · [🌐](README.md)
 
 # Open Rattle：AI コーディングのためのオープンソース Rattle 言語
 

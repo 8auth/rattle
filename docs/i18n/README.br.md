@@ -1,0 +1,21 @@
+[English](../../README.md) · [🌐](README.md)
+
+# Open Rattle: Ar yezh Rattle gant kod digor evit programmiñ gant an AI
+
+**Paeroned:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Deuit da vezañ paeron →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
+Ur yezh vuan a c'hall an AI prouiñ eo reizh.
+
+
+
+## Open Rattle
+
+Rattle zo ur yezh heñvel ouzh Rust gant prouennoù gwiriet gant ur mekanik. Open Rattle eo fork digor ar gumuniezh.
+
+## GitHub
+
+Degemer mat d'an holl. Digorit un issue pe ur pull request.
+
+[Deuit war GitHub](https://github.com/openrattleorg/rattle) · [Deuit war Discord](https://discord.gg/gbQxNXMdR2) · [English](../../README.md) · [https://br.openrattle.org/](https://br.openrattle.org/)
+
+Raktres dizalc'h, n'eo ket liammet ouzh Anthropic.

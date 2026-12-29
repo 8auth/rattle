@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Best programming language for AI coding in 2026 | Open Rattle</title>
+<meta name="description" content="How Python, TypeScript, Rust, Go and Rattle compare when an AI agent writes the code.">
+<link rel="canonical" href="https://en.openrattle.org/articles/best-language-for-ai-coding/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Best programming language for AI coding in 2026">
+<meta property="og:description" content="How Python, TypeScript, Rust, Go and Rattle compare when an AI agent writes the code.">
+<meta property="og:url" content="https://en.openrattle.org/articles/best-language-for-ai-coding/">
+<meta property="og:image" content="https://openrattle.org/og.png">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<section>
+  <div class="wrap">
+    <p><a href="/">Open Rattle</a></p>
+    <h1>Best programming language for AI coding in 2026</h1>
+<p>There is no single best language for AI coding. It depends on what you are building and on how you will find out that the code is wrong.</p>
+<h2>What matters when an AI writes the code</h2>
+<p>A model writes code faster than a person can read it. The useful question is how much of the checking a machine can do for you: the compiler, the type checker, the tests, and, in a few languages, proofs.</p>
+<h2>The usual choices</h2>
+<table><thead><tr><th>Language</th><th>Good when</th><th>Watch out for</th></tr></thead><tbody>
+<tr><td>Python</td><td>Data, machine learning, scripts</td><td>Many mistakes show only at run time</td></tr>
+<tr><td>TypeScript</td><td>Web front ends and services</td><td>Types can be bypassed</td></tr>
+<tr><td>Go</td><td>Services and command line tools</td><td>The type system catches less</td></tr>
+<tr><td>Rust</td><td>Systems code and performance</td><td>Longer compile times</td></tr>
+<tr><td>Rattle</td><td>Code whose behaviour you want proved</td><td>Young research language, not for production</td></tr></tbody></table>
+<h2>Where Rattle fits</h2>
+<p>Rattle is a Rust-like language in which a function states what it requires and what it ensures, and a proof checker (AnTT) verifies it. An AI can propose both code and proof, and the machine rejects what does not hold. Today the full compiler targets x86-64 Linux, there are known holes, and you should not use it in production.</p>
+    <h2>More articles</h2>
+    <p><a href="/articles/rattle-vs-rust/">Rattle vs Rust: what is different</a> · <a href="/articles/rust-alternatives/">Rust alternatives: Zig, Go, C++, Swift and Rattle</a> · <a href="/articles/make-rust-compile-faster/">How to make Rust compile faster</a> · <a href="/articles/best-language-for-mobile-apps/">Best language for mobile apps in 2026</a></p>
+    <p>Open Rattle is the open source community fork of Rattle. It is not affiliated with or endorsed by Anthropic.</p>
+  </div>
+</section>
+</main>
+</body>
+</html>
