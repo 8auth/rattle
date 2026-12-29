@@ -456,6 +456,16 @@ class Pump(unittest.TestCase):
         # Not without end.
         self.assertFalse(self.again("failure", 0, run_attempt=L["max_waits"]))
 
+    def test_trusted_base_asks_again_for_stale_duplicate_red_runs(self):
+        """Issue #2131: an older duplicate red trusted-base run must not block merge when a newer one is green."""
+        def at(minutes):
+            return (NOW - dt.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        new_green = dict(done(2, "success", sha="a"), run_started_at=at(50))
+        old_red = dict(done(1, "failure", sha="a"), run_started_at=at(60))
+        other = dict(done(9, "success", sha="a"), path=".github/workflows/rattle-programs.yml", updated_at=at(30))
+        out = S.ask_again([pr(1, "a")], [new_green, old_red], [other], lambda sha: 0, L)
+        self.assertEqual([run["id"] for run in out], [1])
+
     def test_one_pass_of_the_pump_starts_trusted_base_again(self):
         gate = dict(done(1, "failure", sha="a"), run_started_at="2026-12-20T00:00:00Z")
         other = dict(done(2, "success", sha="a"), path=".github/workflows/x86-run.yml", updated_at="2026-12-20T01:00:00Z",
