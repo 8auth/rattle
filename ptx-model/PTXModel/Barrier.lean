@@ -12,14 +12,14 @@ namespace PTXModel
 inductive MemSpace
   | global
   | shared
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- PTX memory ordering scope for scoped atomic operations. -/
 inductive AtomScope
   | cta
   | gpu
   | sys
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- Registers used by the CTA-level barrier, shared-memory, and atomic model. -/
 inductive CtaReg
@@ -206,7 +206,7 @@ inductive CtaAccessKind
   | read
   | write
   | atomicReadWrite (scope : AtomScope)
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 def CtaAccessKind.isRead : CtaAccessKind → Bool
   | .read => true
@@ -226,13 +226,15 @@ structure CtaAccessEvent where
   phase : Nat
   cta : UInt32 := 0
   device : Nat := 0
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- Errors raised by phase-locked CTA execution. -/
 inductive CtaError
   | divergentBarrier (phase : Nat)
   | outOfFuel
   | trap (threadIdx : UInt32)
+  /-- The kernel has atomics on `.global` and on `.shared` memory. `AtomMem` is one memory for both. -/
+  | mixedAtomics
 deriving DecidableEq, Repr
 
 /-- Per-thread execution state inside a CTA. -/
@@ -514,14 +516,29 @@ def runCtaPhasesLoop (code : List CtaInstr) (phaseFuel : Nat)
       | .divergent =>
           .error (.divergentBarrier phase)
 
+def CtaInstr.isSharedAtomic : CtaInstr → Bool
+  | .atomU32 _ _ .shared .. => true
+  | .atomCasU32 _ .shared .. => true
+  | _ => false
+
+def CtaInstr.isGlobalAtomic : CtaInstr → Bool
+  | .atomU32 _ _ .global .. => true
+  | .atomCasU32 _ .global .. => true
+  | _ => false
+
+/-- Whether the kernel has atomics on both memory spaces, which `AtomMem` can't keep apart. -/
+def mixesAtomics (code : List CtaInstr) : Bool :=
+  code.any (·.isSharedAtomic) && code.any (·.isGlobalAtomic)
+
 /-- Phase-locked CTA execution starting all `blockDimX` threads at `pc = 0`, `phase = 0`.
-Rejects `blockDimX == 0` with `.trap 0` and checks barrier uniformity at every phase boundary.
+Rejects `blockDimX == 0` with `.trap 0` and atomics on both memory spaces with `.mixedAtomics`, and checks barrier uniformity at every phase boundary.
 Both `phaseFuel` and `maxPhases` are recursion budgets for interpretability, not threat-model
 assumptions or hardware guarantees. -/
 def runCtaPhased (code : List CtaInstr) (blockDimX : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel : Nat := 64) (maxPhases : Nat := 64) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
+  else if mixesAtomics code then .error .mixedAtomics
   else
     let threads := mkCtaThreads blockDimX.toNat 0
     runCtaPhasesLoop code phaseFuel 0 threads globalMem sharedMem atomMem [] maxPhases
@@ -659,16 +676,12 @@ structure CtaLaunchResult where
   atomMem : AtomMem
   trace : List CtaAccessEvent
 
-def CtaInstr.isSharedAtomic : CtaInstr → Bool
-  | .atomU32 _ _ .shared .. => true
-  | .atomCasU32 _ .shared .. => true
-  | _ => false
-
 /-- Run CTA `ctaId` like `runCtaPhased`, with its number in `.ctaid` and on every event. -/
 def runCtaAt (code : List CtaInstr) (blockDimX ctaId : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel maxPhases : Nat) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
+  else if mixesAtomics code then .error .mixedAtomics
   else do
     let threads := (mkCtaThreads blockDimX.toNat 0).map fun ts =>
       { ts with regs := setCtaReg .ctaid (.u32 ctaId) ts.regs }
