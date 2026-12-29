@@ -8,6 +8,7 @@ mod badge;
 mod breadcrumb;
 mod calendar;
 mod carousel;
+mod checkbox;
 mod collapsible;
 mod color_picker;
 mod combobox;
