@@ -66,7 +66,6 @@ fn run(src: &str, name: &str, out: &str) -> Result<(), String> {
             }
             chunk.push_str(&byte.to_string());
         }
-        // Note: push_str on `chunk` (fresh String) is okay; we write it out immediately.
         file.write_all(format!("    {} \u{2237}\n", chunk).as_bytes())
             .map_err(|error| format!("{}", error))?;
         index = end;
