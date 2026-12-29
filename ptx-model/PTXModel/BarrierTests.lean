@@ -207,6 +207,14 @@ private def atomicOn (device : Nat) (scope : AtomScope) : CtaAccessEvent :=
 -- An atomic against a plain access stays a race whatever the scope says.
 #guard ctaConflicts (atomicOn 0 .sys) { atomicOn 1 .sys with kind := .write } == true
 #guard ctaConflicts (atomicOn 0 .sys) { atomicOn 1 .sys with kind := .read } == true
+-- Atomic operations fit only on the same bytes: 8 bytes against the lower half, the upper half and what follows.
+#guard ctaConflicts { atomicOn 0 .sys with width := 8 } { atomicOn 1 .sys with width := 8 } == false
+#guard ctaConflicts { atomicOn 0 .sys with width := 8 } (atomicOn 1 .sys) == true
+#guard ctaConflicts { atomicOn 0 .sys with address := 0, width := 8 } { atomicOn 1 .sys with address := 4 } == true
+#guard ctaConflicts { atomicOn 0 .sys with address := 0, width := 8 } { atomicOn 1 .sys with address := 8 } == false
+#guard ctaConflicts { atomicOn 0 .sys with address := 4 } { atomicOn 1 .sys with address := 0, kind := .read, width := 8 } == true
+#guard ctaConflicts { atomicOn 0 .sys with address := 0, kind := .read, width := 8 }
+  { atomicOn 1 .sys with address := 4, kind := .read } == false
 
 -- Launches that the model refuses.
 #guard match runCtas (atomicAddCode .gpu) 0 2 [] [] [0] with
@@ -253,6 +261,16 @@ private def leaves (cell value : UInt32) : Option (AtomMem × Option UInt32) :=
 #guard atomOp .minS 1 0x80000000 == leaves 1 0x80000000
 #guard atomOp .maxS 0xFFFFFFFF 1 == leaves 0xFFFFFFFF 1
 #guard atomOp .maxS 0x7FFFFFFF 0x80000000 == leaves 0x7FFFFFFF 0x7FFFFFFF
+-- The same with 64 bits. 0x8000000000000000 is the smallest `s64`.
+#guard AtomOp.add.apply64 0xFFFFFFFF 2 == 0x100000001
+#guard AtomOp.exch.apply64 5 0x600000000 == 0x600000000
+#guard AtomOp.and.apply64 0xC0000000C 0xA0000000A == 0x800000008
+#guard AtomOp.or.apply64 0xC0000000C 0xA0000000A == 0xE0000000E
+#guard AtomOp.xor.apply64 0xC0000000C 0xA0000000A == 0x600000006
+#guard AtomOp.minU.apply64 0x100000000 0xFFFFFFFF == 0xFFFFFFFF
+#guard AtomOp.maxU.apply64 0xFFFFFFFF 0x100000000 == 0x100000000
+#guard AtomOp.minS.apply64 1 0x8000000000000000 == 0x8000000000000000
+#guard AtomOp.maxS.apply64 0x8000000000000000 1 == 1
 -- Compare-and-exchange: the new value goes in only when the cell held the expected one.
 private def casOnce (cell expected new : UInt32) : Option (AtomMem × Option UInt32) :=
   atomOnce (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) cell expected new

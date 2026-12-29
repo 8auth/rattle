@@ -203,6 +203,9 @@ def exec (s : State) (i : Instr) : State :=
     writeReg (nextPc s) rd ((readReg s rd &&& ~~~msk) ||| ins)
   | .ldr rt rn imm =>
     writeReg (nextPc s) rt (load s 3 (dataAddress s rn (BitVec.ofNat 64 (imm * 8))))
+  | .ldrReg rt rn rm option scaled =>
+    let offset := extendReg (readReg s rm) option (if scaled then 3 else 0)
+    writeReg (nextPc s) rt (load s 3 (dataAddress s rn offset))
   | .addsImm rd rn imm =>
     let a := readRegSP s rn
     let b := BitVec.ofNat 64 imm
@@ -268,6 +271,9 @@ def exec (s : State) (i : Instr) : State :=
     if idx.val == 2 then s' else writeRegSP s' rn (readRegSP s rn + offset)
   | .str rt rn imm =>
     store (nextPc s) 3 (dataAddress s rn (BitVec.ofNat 64 (imm * 8))) (readReg s rt)
+  | .strReg rt rn rm option scaled =>
+    let offset := extendReg (readReg s rm) option (if scaled then 3 else 0)
+    store (nextPc s) 3 (dataAddress s rn offset) (readReg s rt)
   | .movN rd imm hw =>
     writeReg (nextPc s) rd (~~~(BitVec.ofNat 64 (imm &&& 0xFFFF) <<< (hw.val * 16)))
   | .addImmHigh rd rn imm =>
@@ -342,10 +348,34 @@ def exec (s : State) (i : Instr) : State :=
   | .strPart size rt rn imm =>
     let size := size.castSucc
     store (nextPc s) size (dataAddress s rn (BitVec.ofNat 64 (imm <<< size.val))) (readReg s rt)
+  | .ldrPartReg size rt rn rm option scaled =>
+    let size := size.castSucc
+    let offset := extendReg (readReg s rm) option (if scaled then size.val else 0)
+    writeReg (nextPc s) rt (load s size (dataAddress s rn offset))
+  | .strPartReg size rt rn rm option scaled =>
+    let size := size.castSucc
+    let offset := extendReg (readReg s rm) option (if scaled then size.val else 0)
+    store (nextPc s) size (dataAddress s rn offset) (readReg s rt)
   | .ldur size rt rn imm =>
     writeReg (nextPc s) rt (load s size (dataAddress s rn (signedImm 9 imm)))
   | .stur size rt rn imm =>
     store (nextPc s) size (dataAddress s rn (signedImm 9 imm)) (readReg s rt)
+  | .ldrPost size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := writeReg (nextPc s) rt (load s size (dataAddress s rn 0))
+    writeRegSP s' rn (readRegSP s rn + offset)
+  | .strPost size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := store (nextPc s) size (dataAddress s rn 0) (readReg s rt)
+    writeRegSP s' rn (readRegSP s rn + offset)
+  | .ldrPre size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := writeReg (nextPc s) rt (load s size (dataAddress s rn offset))
+    writeRegSP s' rn (readRegSP s rn + offset)
+  | .strPre size rt rn imm =>
+    let offset := signedImm 9 imm
+    let s' := store (nextPc s) size (dataAddress s rn offset) (readReg s rt)
+    writeRegSP s' rn (readRegSP s rn + offset)
   | .ldar size rt rn => writeReg (nextPc s) rt (load s size (dataAddress s rn 0))
   | .stlr size rt rn => store (nextPc s) size (dataAddress s rn 0) (readReg s rt)
   | .swpal size rs rt rn => atomic s size rs rt rn (fun _ w => w)

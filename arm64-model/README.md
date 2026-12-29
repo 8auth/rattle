@@ -18,7 +18,11 @@ has no dependencies beyond Lean core. Tracking issue:
   `REV` and `REV16`
 - `CSEL`/`CSINC` (so `CSET`)
 - `LDR`/`STR` of 8, 16, 32 and 64 bits, unsigned offset scaled by the width,
-  and `LDUR`/`STUR` of the same widths; the narrow loads fill with zeros
+  register offset (`UXTW`, `LSL`, `SXTW`, `SXTX`, with and without the shift),
+  and `LDUR`/`STUR` of the same widths; the narrow loads fill with zeros. The
+  same widths have `LDR`/`STR` pre-index and post-index forms (imm9, signed);
+  a writeback that would target the same general-purpose register as the data
+  register does not decode
 - `LDRSB`, `LDRSH` and `LDRSW`, unsigned offset scaled by the width, signed
   loads that extend the sign (to 32 or 64 bits)
 - `LDAR`/`STLR`, and `SWPAL`, `CASAL`, `LDADDAL`, `LDCLRAL`, `LDEORAL`,
@@ -84,7 +88,7 @@ not checked; hardware faults on a load or store through one.
 
 Out of scope: other 32-bit variants, shifted-register forms beyond LSL,
 other loads and stores (`LDNP`/`STNP`, register
-offsets, pre- and post-index `LDR`/`STR`), exclusive loads and stores and
+offsets), exclusive loads and stores and
 `CLREX` (the state has no monitor), other orderings of the atomic forms, the
 rest of the system instructions, floating point in half precision and on
 vectors, the other floating-point and
