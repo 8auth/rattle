@@ -110,7 +110,7 @@ Three limits of the first packages, each with its cause:
 
 | Crate | Why it is not a package yet |
 |---|---|
-| any crate that uses another (`jobs`, `ws`, `log`, ...) | `crates.bzl` refuses `requires` and has no `deps` entry for a crate of another package, so a dependency can't be written down. `ws` also has a name of two letters, and the index wants three to 32 |
+| a crate that uses another (`jobs`, `ws`, `log`, ...) | A package can name others in `requires`, but each of those has to be in the index first. `ws` also has a name of two letters, and the index wants three to 32 |
 | `http` | `src/tests.rt` has `include_str!("heads.txt")`, and a package makes only `.rs`, `.rt` and `.antt` files visible to the build, so its tests could not build |
 | a crate with `tests/` or a `main.rt` | A package takes `src/`, `specs/`, `lemmas/` and `proofs/` and ignores the rest; one library crate per package |
 
