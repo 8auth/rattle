@@ -278,6 +278,11 @@ private def countsIn (spaces : List MemSpace) : Except CtaError AtomMem :=
 #guard match countsIn [.global, .shared], countsIn [.shared, .global] with
   | .error .mixedAtomics, .error .mixedAtomics => true
   | _, _ => false
+-- `runCtaAt` refuses the same, for a caller that doesn't come through `runCtas`.
+#guard match runCtaAt [.movU32 .gAddr 0, .movU32 .tmp0 1, .atomU32 .add .cta .global .old .gAddr .tmp0,
+    .atomU32 .add .cta .shared .old .gAddr .tmp0, .ret] 4 1 [] [] [0] 64 64 with
+  | .error .mixedAtomics => true
+  | _ => false
 
 -- Every thread of two CTAs applies one operation with its own number to the same cell.
 private def eachThread (op : AtomOp) (scope : AtomScope) (init : UInt32) : Option (AtomMem × Bool) :=

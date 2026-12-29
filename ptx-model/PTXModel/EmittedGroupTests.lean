@@ -124,6 +124,11 @@ private def loads (storePhase : Nat) : Array CtaAccessEvent :=
   (Array.replicate 50000 { threadIdx := 0, space := .global, address := 64, kind := .read, phase := 0 }).push
     { threadIdx := 1, space := .global, address := 64, kind := .write, phase := storePhase }
 #guard (race (loads 0)).isSome && (race (loads 1)).isNone
+-- 50,000 cells with one load each cost no square either. Of two races, the one whose cell came first is told.
+private def cellsOf (count : Nat) (threadIdx : UInt32) (kind : CtaAccessKind) : Array CtaAccessEvent :=
+  (Array.range count).map fun i => { threadIdx, space := .global, address := UInt32.ofNat (4 * i), kind, phase := 0 }
+#guard (race (cellsOf 50000 0 .read)).isNone
+#guard ((race (cellsOf 50000 0 .read ++ (cellsOf 50000 1 .write).extract 700 900)).map (·.1.address)) == some 2800
 
 /-! ## What the reader refuses -/
 

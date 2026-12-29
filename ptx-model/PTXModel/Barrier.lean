@@ -526,6 +526,10 @@ def CtaInstr.isGlobalAtomic : CtaInstr → Bool
   | .atomCasU32 _ .global .. => true
   | _ => false
 
+/-- Whether the kernel has atomics on both memory spaces, which `AtomMem` can't keep apart. -/
+def mixesAtomics (code : List CtaInstr) : Bool :=
+  code.any (·.isSharedAtomic) && code.any (·.isGlobalAtomic)
+
 /-- Phase-locked CTA execution starting all `blockDimX` threads at `pc = 0`, `phase = 0`.
 Rejects `blockDimX == 0` with `.trap 0` and atomics on both memory spaces with `.mixedAtomics`, and checks barrier uniformity at every phase boundary.
 Both `phaseFuel` and `maxPhases` are recursion budgets for interpretability, not threat-model
@@ -534,7 +538,7 @@ def runCtaPhased (code : List CtaInstr) (blockDimX : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel : Nat := 64) (maxPhases : Nat := 64) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
-  else if code.any (·.isSharedAtomic) && code.any (·.isGlobalAtomic) then .error .mixedAtomics
+  else if mixesAtomics code then .error .mixedAtomics
   else
     let threads := mkCtaThreads blockDimX.toNat 0
     runCtaPhasesLoop code phaseFuel 0 threads globalMem sharedMem atomMem [] maxPhases
@@ -677,6 +681,7 @@ def runCtaAt (code : List CtaInstr) (blockDimX ctaId : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel maxPhases : Nat) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
+  else if mixesAtomics code then .error .mixedAtomics
   else do
     let threads := (mkCtaThreads blockDimX.toNat 0).map fun ts =>
       { ts with regs := setCtaReg .ctaid (.u32 ctaId) ts.regs }

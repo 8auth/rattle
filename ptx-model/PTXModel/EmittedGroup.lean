@@ -21,7 +21,7 @@ public section
 
 namespace PTXModel.EmittedGroup
 
-open PTXModel.Emitted (words register parameter special labelsOf Special)
+open PTXModel.Emitted (words register parameter special Special)
 
 /-- A 64-bit register. PTX has one number for each of these; keeping them apart assumes that the driver's window for
 shared memory holds no buffer. -/
@@ -188,10 +188,7 @@ def read (text entry : String) (args : List Argument) : Except String (Array Ins
   let some regs := decls.mapM declaration | throw "unsupported register declaration"
   unless (regs.map Prod.fst).eraseDups.length == regs.length do throw "duplicate register declaration"
   let code := whole.drop decls.length
-  let labels := labelsOf code 0
-  let names := labels.map Prod.fst
-  unless names.all PTXModel.EmittedLaunch.identifier && names.eraseDups.length == names.length do
-    throw "invalid or duplicate label"
+  let labels ← PTXModel.EmittedLaunch.checkedLabels code
   let code := code.filter (!·.endsWith ":")
   if code.any fun l => (words l).contains "rattle_shared" then
     unless rest.contains ".extern .shared .align 16 .b8 rattle_shared[];" do throw "no declaration of rattle_shared"
@@ -378,12 +375,16 @@ private def release (block : Array Thread) : Except String (Array Thread × Bool
 
 /-- The first pair of accesses that race. Accesses of different cells never do, so each cell is looked at alone. -/
 def race (trace : Array CtaAccessEvent) : Option (CtaAccessEvent × CtaAccessEvent) :=
-  -- A thread that does the same to a cell again in the same phase adds no new pair. Without this a loop of n loads costs n² checks.
+  -- A thread that does the same to a cell again in the same phase adds no new pair. Without this a loop of n loads
+  -- costs n² checks.
   let (events, _) := trace.foldl (init := (#[], ({} : Std.HashSet CtaAccessEvent))) fun (events, seen) e =>
     if seen.contains e then (events, seen) else (events.push e, seen.insert e)
-  let cells : Std.HashMap UInt32 (List CtaAccessEvent) := events.foldr (init := {}) fun e cells =>
-    cells.insert e.address (e :: cells.getD e.address [])
-  (events.toList.map (·.address)).eraseDups.findSome? fun address => findPhaseDataRace (cells.getD address [])
+  -- The events of each cell, and the cells in the order of their first event.
+  let (order, cells) := events.foldl (init := (#[], ({} : Std.HashMap UInt32 (List CtaAccessEvent))))
+    fun (order, cells) e => match cells[e.address]? with
+      | some before => (order, cells.insert e.address (e :: before))
+      | none => (order.push e.address, cells.insert e.address [e])
+  order.findSome? fun address => findPhaseDataRace (cells.getD address []).reverse
 
 private def mapBuffers (buffers : Array Buffer) : Except String (Std.HashMap Nat UInt32) := do
   let mut memory : Std.HashMap Nat UInt32 := {}
