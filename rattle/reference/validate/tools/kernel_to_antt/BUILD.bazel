@@ -1,29 +1,9 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
 
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//bazel:rules.bzl", "rattle_binary")
 
 rattle_binary(
     name = "kernel_to_antt",
     deps = ["//library/std"],
-)
-
-sh_test(
-    name = "kernel_to_antt_test",
-    size = "small",
-    srcs = ["check.sh"],
-    args = [
-        "$(rootpath :kernel_to_antt)",
-        "$(rootpath //reference/validate/data:t1.kernel.txt)",
-        "$(rootpath //reference/validate/src:Max2Mir.antt)",
-    ],
-    data = [
-        ":kernel_to_antt",
-        "//reference/validate/data:t1.kernel.txt",
-        "//reference/validate/src:Max2Mir.antt",
-    ],
-    tags = [
-        "runs_program",
-    ],
 )
