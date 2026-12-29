@@ -1,0 +1,5 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+files:
+  - {"path": "rattle/compiler/typeck/src/checker/constants/promotion.rt", "change": "edited", "why": "check Head::Function parameters with has_any_lifetime and push only the covariant result in is_covariant, stopping at HigherRanked nodes (#2195)"}
