@@ -1,0 +1,11 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "text_to_antt",
+    root = "text_to_antt.rt",
+    srcs = ["text_to_antt.rt"],
+    deps = ["//library/std"],
+)
