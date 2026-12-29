@@ -15,6 +15,17 @@ export default {
     }
     // A Worker's request to its own zone goes to the site, not back through this Worker.
     url.hostname = "openrattle.org";
+    // An agent that asks for Markdown gets the home page as llms.txt. Browsers still get HTML.
+    if (home && lang === "en" && (request.headers.get("Accept") || "").includes("text/markdown")) {
+      url.pathname = "/llms.txt";
+      return fetch(new Request(url, request)).then((r) => {
+        const headers = new Headers(r.headers);
+        headers.set("Content-Type", "text/markdown; charset=utf-8");
+        headers.set("Vary", "Accept");
+        headers.delete("X-Robots-Tag");
+        return new Response(r.body, { status: r.status, headers });
+      });
+    }
     if (home && lang !== "en") url.pathname = `/${lang}/`;
     return fetch(new Request(url, request));
   },
