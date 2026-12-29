@@ -178,6 +178,14 @@ def decodeSized (x : Nat) : Option Instr :=
   else if x &&& 0x3FFFFC00 == 0x089FFC00 then some (.stlr size rt rn)
   else if x &&& 0x3FE00C00 == 0x38400000 then some (.ldur size rt rn (f 20 12))
   else if x &&& 0x3FE00C00 == 0x38000000 then some (.stur size rt rn (f 20 12))
+  else if x &&& 0x3FE00C00 == 0x38400400 then
+    if rn.val != 31 && rt == rn then none else some (.ldrPost size rt rn (f 20 12))
+  else if x &&& 0x3FE00C00 == 0x38000400 then
+    if rn.val != 31 && rt == rn then none else some (.strPost size rt rn (f 20 12))
+  else if x &&& 0x3FE00C00 == 0x38400C00 then
+    if rn.val != 31 && rt == rn then none else some (.ldrPre size rt rn (f 20 12))
+  else if x &&& 0x3FE00C00 == 0x38000C00 then
+    if rn.val != 31 && rt == rn then none else some (.strPre size rt rn (f 20 12))
   else if x &&& 0x3F800000 == 0x39800000 then
     let wide := !x.testBit 22
     match mkFin (f 31 30) 3 with

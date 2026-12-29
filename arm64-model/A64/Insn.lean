@@ -204,6 +204,18 @@ inductive Instr
   | ldur (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
   /-- `STUR` of any width, as `ldur`. -/
   | stur (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP], #imm9` post-index: loads from the base, then adds the signed
+  byte offset to the base. When writeback would also target `rt` with a general-purpose `rn`, this
+  form does not decode. -/
+  | ldrPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP], #imm9` post-index, as `ldrPost`. -/
+  | strPost (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `LDR` of any width, `[Xn|SP, #imm9]!` pre-index: adds the signed byte offset to the base, then
+  loads from the updated base. When writeback would also target `rt` with a general-purpose `rn`,
+  this form does not decode. -/
+  | ldrPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
+  /-- `STR` of any width, `[Xn|SP, #imm9]!` pre-index, as `ldrPre`. -/
+  | strPre (size : Fin 4) (rt rn : Fin 32) (imm9 : Nat)
   /-- `LDAR` of any width, `[Xn|SP]`. On one thread it is a plain load, and the address is aligned. -/
   | ldar (size : Fin 4) (rt rn : Fin 32)
   /-- `STLR` of any width, `[Xn|SP]`, as `ldar`. -/
