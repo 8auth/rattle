@@ -10,7 +10,7 @@ Last, run examples/server.rs as a server and as an app that calls it.
     python3 -B stack/ui-desktop/test.py --show   # the window comes up for a second
 
 On Linux, use examples/check_linux.rt in a real X11 window, with a mouse and a keyboard. This needs WebKitGTK 4.1,
-Openbox, Xvfb, xauth, xdotool, D-Bus, the Rattle compiler package and cc:
+Openbox, Xvfb, xauth, xdotool, xprop, D-Bus, the Rattle compiler package and cc:
 
     dbus-run-session -- xvfb-run -a python3 -B stack/ui-desktop/test.py
 
@@ -236,6 +236,13 @@ def x11_click(wid, x, y):
 def openbox():
     with subprocess.Popen(["openbox"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) as manager:
         try:
+            # A window that opens before Openbox manages the screen may stay unmapped, and xdotool waits for it in vain.
+            deadline = time.monotonic() + TIMEOUT
+            while "(WINDOW)" not in subprocess.check_output(["xprop", "-root", "_NET_CLIENT_LIST"], text=True,
+                                                            timeout=TIMEOUT):
+                assert manager.poll() is None, "Openbox ended early: " + manager.stderr.read()
+                assert time.monotonic() < deadline, "Openbox doesn't manage the screen"
+                time.sleep(0.02)
             yield
         finally:
             manager.terminate()

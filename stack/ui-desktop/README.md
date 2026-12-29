@@ -387,7 +387,7 @@ These desktop features are still pending on Linux:
   Window commands with no return value have no effect until implemented. The page still receives its viewport
   and system preferences through the bridge.
 
-To test real input and close under X11, install `xvfb xauth xdotool openbox dbus-daemon` on Ubuntu or Debian.
+To test real input and close under X11, install `xvfb xauth xdotool openbox x11-utils dbus-daemon` on Ubuntu or Debian.
 The test builds the examples with the stack's Rattle compiler and uses `cc` for the hosted image. Run:
 
 ```sh
