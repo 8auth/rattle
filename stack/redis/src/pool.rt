@@ -21,8 +21,10 @@
 //! - a connection returned with a half-read answer is closed, never handed
 //!   to the next caller;
 //! - a connection whose last user changed session state (`SELECT`, `MULTI`,
-//!   `WATCH`, `AUTH`, `CLIENT REPLY`, `CLIENT TRACKING`, subscriptions, ...) is
-//!   closed on return, never handed to the next caller;
+//!   `WATCH`, `AUTH`, `CLIENT REPLY`, `CLIENT TRACKING`, subscriptions and
+//!   the rest of what Redis' `RESET` clears) is closed on return, never handed
+//!   to the next caller. State that `RESET` leaves alone is not seen, such as
+//!   that of `SCRIPT DEBUG` or `SYNC`;
 //! - a connection that saw an I/O error, a timeout, a protocol error or a
 //!   broken reply is closed when it is returned, never handed out again;
 //! - an idle connection that is too old or has been idle too long is closed

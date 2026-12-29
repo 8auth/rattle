@@ -15,7 +15,7 @@ mod unix;
 use crate::error::Error;
 use crate::pool::{Pool, PoolError};
 use crate::resp::{command, Limits, Parser, Value};
-use crate::reuse::PoolOptions;
+use crate::reuse::{self, PoolOptions, Why};
 use crate::{Config, Connection, Options};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -1792,21 +1792,31 @@ fn aging_pool(many: &Many, max_lifetime: Option<Duration>, max_idle_age: Option<
 }
 
 #[test]
-fn an_idle_connection_that_is_too_old_or_idle_too_long_is_closed_and_replaced() {
-    let short = Some(Duration::from_secs(1));
-    for (max_lifetime, max_idle_age) in [(None, short), (short, None)] {
-        let many = Many::serving();
-        let pool = aging_pool(&many, max_lifetime, max_idle_age);
-        assert!(kept_after(&pool, one_get));
-        std::thread::sleep(Duration::from_millis(1100));
-        let mut db = pool.get().unwrap();
-        one_get(&mut db);
-        assert_eq!((many.accepted(), pool.stats().open), (2, 1), "{max_lifetime:?} {max_idle_age:?}");
-        many.wait_ended(1);
-        drop(db);
-        pool.close();
-        many.finish();
-    }
+fn an_idle_connection_that_is_idle_too_long_is_closed_and_replaced() {
+    let many = Many::serving();
+    let pool = aging_pool(&many, None, Some(Duration::from_millis(100)));
+    assert!(kept_after(&pool, one_get));
+    std::thread::sleep(Duration::from_millis(150));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!((many.accepted(), pool.stats().open), (2, 1));
+    many.wait_ended(1);
+    drop(db);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn on_idle_closes_by_age_and_by_idle_time_at_the_limit() {
+    let options = PoolOptions { max_lifetime: Some(Duration::from_secs(100)), max_idle_age: Some(Duration::from_secs(10)), ..PoolOptions::default() };
+    let born = Instant::now();
+    let at = |ms: u64| born + Duration::from_millis(ms);
+    assert_eq!(reuse::on_idle(&options, born, at(5_000), at(14_999)), None);
+    assert_eq!(reuse::on_idle(&options, born, at(5_000), at(15_000)), Some(Why::TooLongIdle));
+    assert_eq!(reuse::on_idle(&options, born, at(99_000), at(99_999)), None);
+    assert_eq!(reuse::on_idle(&options, born, at(99_000), at(100_000)), Some(Why::TooOld));
+    let no_limits = PoolOptions { max_lifetime: None, max_idle_age: None, ..options };
+    assert_eq!(reuse::on_idle(&no_limits, born, born, at(100_000_000)), None);
 }
 
 #[test]
