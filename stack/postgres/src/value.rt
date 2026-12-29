@@ -494,9 +494,9 @@ pub enum TimestampTz {
 
 impl TimestampTz {
     /// A civil time with its UTC offset, checked field by field. `year` is
-    /// AD only (1 to 294276 — the AD part of PostgreSQL's `timestamptz`
-    /// range, which the docs give as 4713 BC to 294276 AD, lower than
-    /// `date`'s 5874897 AD) and the offset is less than a day.
+    /// astronomical (0 is 1 BC, 1 is 1 AD, up to 294276 — PostgreSQL's
+    /// `timestamptz` range is 4713 BC to 294276 AD) and the offset is less
+    /// than a day.
     pub fn new(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32, microsecond: u32, offset_seconds: i32) -> Result<TimestampTz, Error> {
         if year < 0 {
             return Err(Error::BadValue("timestamptz year is before 1 BC"));
@@ -640,7 +640,10 @@ impl ToParam for TimestampTz {
             TimestampTz::Infinity => "infinity".to_string(),
             TimestampTz::NegInfinity => "-infinity".to_string(),
             TimestampTz::Civil(c) => {
-                let mut text = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second);
+                // Astronomical year 0 is 1 BC; PostgreSQL writes it with a
+                // ` BC` suffix, which its text parser also requires.
+                let (year, bc) = if c.year == 0 { (1i32, true) } else { (c.year, false) };
+                let mut text = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, c.month, c.day, c.hour, c.minute, c.second);
                 if c.microsecond != 0 {
                     text.push_str(&format!(".{:06}", c.microsecond));
                 }
@@ -655,6 +658,9 @@ impl ToParam for TimestampTz {
                 }
                 if seconds != 0 {
                     text.push_str(&format!(":{:02}", seconds));
+                }
+                if bc {
+                    text.push_str(" BC");
                 }
                 text
             }
