@@ -59,6 +59,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/separator.rt`](src/separator.rt) | A horizontal or vertical divider: announced when meaningful, ignored when decorative; never a Tab stop |
 | [`src/breadcrumb.rt`](src/breadcrumb.rt) | A breadcrumb: the trail ending in the current page, with decorative separators |
 | [`src/pagination.rt`](src/pagination.rt) | Pagination: page numbers with gaps, and Previous/Next that stop at the ends |
+| [`src/stepper.rt`](src/stepper.rt) | The steps of a form of several pages, each done, current or still to come: the user can go to a done step and to the first that is not done, and to the others only when the caller allows skipping |
 | [`src/roving.rt`](src/roving.rt) | The shared arrow, Home/End and typeahead model, skipping disabled items |
 | [`src/key.rt`](src/key.rt) | `Key`, read from the platform's key names |
 | `src/tests.rt` and [`src/tests/`](src/tests/) | Keyboard and accessibility-tree tests, one file per component |
@@ -147,6 +148,7 @@ The components hold state and markup; the app passes them what happened. For tho
 | Sidebar | The same, and the width of the window when it changes, with whether focus is in the sidebar |
 | Tree grid | Pass keys and clicked rows or cells to the grid, render again, and move focus to the target in its reply. Call `leave` when focus exits the whole table |
 | Data table | A click on a column name (`press`), and the text of a filter after each edit (`filter`); `shown` says which of its rows are shown |
+| Stepper | A click on a step (`press`), and `finish` when the current page is filled in: it returns the page to show, or none after the last when all are done. Move focus to the current step, as the reply of `press` says, or into the new page. When `finish` returns none, no step is current: move focus to what the app shows next. When a done step has to be filled in again, build the stepper anew with that step not done, and with `skippable` again if it was set |
 | Virtual list | How far it is scrolled (`scroll`), the height of the visible part (`set_view`) and of each row built (`measured`); after each change, scroll to `top` |
 | Feed | Which post received focus (`focus_post`), the last visible post when the page scrolls and after each render (`visible_through`), and each load's result |
 | Sortable list | Keys, handle focus and button activation, measured row heights and pointer positions, and cancellation on focus loss or pointer cancel. Apply a returned move to the app's rows after the drop. |
