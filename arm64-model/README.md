@@ -18,7 +18,8 @@ has no dependencies beyond Lean core. Tracking issue:
   `REV` and `REV16`
 - `CSEL`/`CSINC` (so `CSET`)
 - `LDR`/`STR` of 8, 16, 32 and 64 bits, unsigned offset scaled by the width,
-  and `LDUR`/`STUR` of the same widths; the narrow loads fill with zeros
+  register offset (all extensions, with and without the shift), and
+  `LDUR`/`STUR` of the same widths; the narrow loads fill with zeros
 - `LDAR`/`STLR`, and `SWPAL`, `CASAL`, `LDADDAL`, `LDCLRAL`, `LDEORAL`,
   `LDSETAL` and signed and unsigned `LDMAXAL`/`LDMINAL`, of every width, as one
   thread sees them

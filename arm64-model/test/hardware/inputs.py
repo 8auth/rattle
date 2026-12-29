@@ -177,6 +177,50 @@ def one(base, sizes):
     return make
 
 
+def extend_value(value, option, amount):
+    value &= MASK
+    if option == 0:
+        e = value & 0xFF
+    elif option == 1:
+        e = value & 0xFFFF
+    elif option == 2:
+        e = value & 0xFFFFFFFF
+    elif option == 4:
+        e = value & 0xFF
+        e = e - 0x100 if e >= 0x80 else e
+    elif option == 5:
+        e = value & 0xFFFF
+        e = e - 0x10000 if e >= 0x8000 else e
+    elif option == 6:
+        e = value & 0xFFFFFFFF
+        e = e - 0x100000000 if e >= 0x80000000 else e
+    else:
+        e = value if value < (1 << 63) else value - (1 << 64)
+    return e << amount
+
+
+def reg_offset(base, sizes, fixed_size=None):
+    def make(c):
+        size = fixed_size if fixed_size is not None else c.r.choice(sizes)
+        rt = c.reg()
+        rm = c.reg()
+        option = c.r.randrange(8)
+        s = c.r.randrange(2)
+        amount = size if s else 0
+        if option >= 4:
+            idx = c.r.choice([0, 1, 2, 0xFE, 0xFF]) & MASK
+        else:
+            idx = c.r.choice([0, 1, 2, 3, 0xF])
+        c.x[rm] = idx & MASK
+        offset = extend_value(idx, option, amount)
+        rn = c.base(offset, 1 << size, but=(rm,))
+        word = base | rm << 16 | option << 13 | s << 12 | rn << 5 | rt
+        if fixed_size is None:
+            word |= size << 30
+        return word
+    return make
+
+
 def unscaled(base):
     def make(c):
         size = c.r.randrange(4)
@@ -376,6 +420,8 @@ FORMS = {
     "movK": move(0xF2800000),
     "ldr": one(0x39400000, [3]),
     "str": one(0x39000000, [3]),
+    "ldrReg": reg_offset(0xF8600800, [3], fixed_size=3),
+    "strReg": reg_offset(0xF8200800, [3], fixed_size=3),
     "b": lambda c: 0x14000000 | c.target(26),
     "bl": lambda c: 0x94000000 | c.target(26),
     "ret": register_branch(0xD65F0000),
@@ -436,6 +482,8 @@ FORMS = {
     "csinc": select(0x9A800400),
     "ldrPart": one(0x39400000, [0, 1, 2]),
     "strPart": one(0x39000000, [0, 1, 2]),
+    "ldrPartReg": reg_offset(0x38600800, [0, 1, 2]),
+    "strPartReg": reg_offset(0x38200800, [0, 1, 2]),
     "ldur": unscaled(0x38400000),
     "stur": unscaled(0x38000000),
     "ldar": ordered(0x08DFFC00),
