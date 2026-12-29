@@ -32,7 +32,7 @@ body:
   - 'Borrowed from Rust''s target tiers: a tier is a promise about what CI checks.'
   - table:
     - tier: '1'
-      promise: Every PR that changes code on it runs the full gate; a red result blocks the merge
+      promise: Every PR that changes AnTT code runs the full gate on Linux x86-64; a red result blocks the merge
       today: Linux x86-64 (the AnTT landing gate)
     - tier: '2'
       promise: Main builds it on every push, and a PR builds it when it touches a path of that platform; tests may lag

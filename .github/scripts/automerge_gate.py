@@ -601,12 +601,13 @@ def file_reasons(f, ctx):
     return out
 
 
-def checks_reasons(checks):
+def checks_reasons(checks, files=None):
     """Every check on the head finished and passed, and the required ones ran in Actions."""
     if not checks:
         return {"ci"}
+    landing = files is None or needs_landing(f["path"] for f in files)
     for c in checks:
-        if c.get("name") in ADVISORY:
+        if c.get("name") in ADVISORY or (c.get("name") == LANDING and not landing):
             continue
         if c.get("status") != "completed" or c.get("conclusion") not in PASSING:
             return {"ci"}
@@ -693,7 +694,7 @@ def judge(pr, files, checks, ctx):
         reasons.add("threads")
     if pr.get("moved"):
         reasons.add("moved")
-    reasons |= checks_reasons(checks)
+    reasons |= checks_reasons(checks, files)
 
     if files is None:
         if not pr.get("moved"):

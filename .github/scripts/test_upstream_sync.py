@@ -14,6 +14,8 @@ class UpstreamSync(unittest.TestCase):
         self.assertIn("gh workflow run landing.yml --ref upstream-sync", text)
         self.assertIn('p.decode("utf-8", "surrogateescape")', text)
         self.assertIn("if [ \"$landing_status\" -eq 2 ]; then", text)
+        self.assertIn("landing_failed=1", text)
+        self.assertIn('[ "$landing_failed" -eq 0 ] || exit 1', text)
 
 
 if __name__ == "__main__":

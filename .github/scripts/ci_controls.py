@@ -1335,7 +1335,7 @@ CONTROLS = [
     ("../tools/maintainer/land-queue.py", "if wanted and not start:", "if False:",
      "test_land_queue", "test_a_missing_proof_is_named_without_land_and_not_started"),
     # A pull request that waits for its checks is landed all the same.
-    ("../tools/maintainer/land-queue.py", 'waits_for_a_person(pull) or waits_for_ci(checks(pull["headRefOid"]))', "waits_for_a_person(pull)",
+    ("../tools/maintainer/land-queue.py", 'waits_for_a_person(pull) or waits_for_ci(runs)', "waits_for_a_person(pull)",
      "test_land_queue", "test_a_pull_request_that_waits_never_holds_a_ready_one"),
     # An old red run beside a newer green one is left, and GitHub refuses the merge.
     ("../tools/maintainer/ci_ok.py", 'if now == "passed" and old:', "if False:",

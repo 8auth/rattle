@@ -125,8 +125,12 @@ jobs:
             echo "error: could not decide whether landing is required" >&2
             exit 1
           fi
+          landing_failed=0
           if [ "$landing_status" -eq 0 ]; then
-            gh workflow run landing.yml --ref upstream-sync || echo "warning: landing dispatch failed; start landing on the sync head" >&2
+            if ! gh workflow run landing.yml --ref upstream-sync; then
+              landing_failed=1
+              echo "error: landing dispatch failed; start landing on the sync head" >&2
+            fi
           fi
 
           # Which trusted-base paths upstream changes, judged by main's own
@@ -166,8 +170,10 @@ jobs:
             # The organization may not let Actions open pull requests. Then a maintainer opens it in one click.
             echo "Open the pull request: https://github.com/${GITHUB_REPOSITORY}/compare/main...upstream-sync?expand=1" >> "$body"
             tell "Upstream has new commits" "$body"
+            [ "$landing_failed" -eq 0 ] || exit 1
             exit 0
           fi
           # Like the gate above, the trusted-base check would not start on its own.
           number=$(gh pr view upstream-sync --json number --jq .number)
           gh workflow run trusted-base.yml --ref upstream-sync -f pr="$number"
+          [ "$landing_failed" -eq 0 ] || exit 1

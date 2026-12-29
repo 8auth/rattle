@@ -290,7 +290,7 @@ class Gate(Judging):
     def test_the_landing_check_is_not_advisory(self):
         running = GOOD_CHECKS[:2] + [{"name": G.LANDING, "status": "in_progress", "conclusion": None,
                                       "app": "github-actions"}]
-        self.assertEqual(self.judge({"docs/a.md": "a\n"}, checks=running), ("hold", ["ci"]))
+        self.assertEqual(self.judge({"docs/a.md": "a\n"}, checks=running), ("auto", []))
         self.assertEqual(self.judge({"antt/crates/antt-lsp/src/lib.rs": "pub fn h() {}\n"}, checks=running),
                          ("hold", ["ci", "untested"]))
 
