@@ -72,4 +72,15 @@ theorem strPreSpWriteback :
         |> withCode 0 (encode (.strPre 3 0 31 16))))
       (fun s => s.sp == 0x110 && s.mem 0x110 == some 0x55) = true := by decide
 
+-- A narrow store changes only its byte while the base still moves: X0 = 0xDD, X1 = 0x100,
+-- mem[0x100] = 0x1122334455667788.
+--   STRB W0, [X1], #1
+-- gives mem[0x100] = 0x11223344556677DD, X1 = 0x101.
+theorem strbPostNarrowsAndMovesBase :
+    check (runN 1 (initSt 0 |> withReg 0 0xDD |> withReg 1 0x100
+        |> withMem 0x100 0x1122334455667788
+        |> withCode 0 (encode (.strPost 0 0 1 1))))
+      (fun s => s.mem 0x100 == some 0x11223344556677DD && readReg s 1 == 0x101) = true := by
+  decide
+
 end A64Test

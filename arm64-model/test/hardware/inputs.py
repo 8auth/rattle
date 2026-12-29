@@ -179,21 +179,16 @@ def one(base, sizes, random_bit22=False):
         return word
     return make
 
-def unscaled(base):
+def unscaled(base, writeback=False, pre=False):
     def make(c):
         size = c.r.randrange(4)
         imm = c.r.choice([-256, -1, 0, 1, 255, c.r.randrange(-256, 256)])
-        rn = c.base(imm, 1 << size)
-        return base | size << 30 | (imm & 0x1FF) << 12 | rn << 5 | c.reg()
-    return make
-
-
-def writeback_unscaled(base, pre):
-    def make(c):
-        size = c.r.randrange(4)
-        imm = c.r.choice([-256, -1, 0, 1, 255, c.r.randrange(-256, 256)])
-        rt = c.reg()
-        rn = c.base(imm if pre else 0, 1 << size, but=(rt,))
+        if writeback:
+            rt = c.reg()
+            rn = c.base(imm if pre else 0, 1 << size, but=(rt,))
+        else:
+            rn = c.base(imm, 1 << size)
+            rt = c.reg()
         return base | size << 30 | (imm & 0x1FF) << 12 | rn << 5 | rt
     return make
 
@@ -464,10 +459,10 @@ FORMS = {
     "ldrsw": one(0x39800000, [2]),
     "ldur": unscaled(0x38400000),
     "stur": unscaled(0x38000000),
-    "ldrPost": writeback_unscaled(0x38400400, False),
-    "strPost": writeback_unscaled(0x38000400, False),
-    "ldrPre": writeback_unscaled(0x38400C00, True),
-    "strPre": writeback_unscaled(0x38000C00, True),
+    "ldrPost": unscaled(0x38400400, writeback=True, pre=False),
+    "strPost": unscaled(0x38000400, writeback=True, pre=False),
+    "ldrPre": unscaled(0x38400C00, writeback=True, pre=True),
+    "strPre": unscaled(0x38000C00, writeback=True, pre=True),
     "ldar": ordered(0x08DFFC00),
     "stlr": ordered(0x089FFC00),
     "ldaddal": atomic(0x38E00000),

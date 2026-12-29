@@ -87,7 +87,7 @@ not checked; hardware faults on a load or store through one.
 
 Out of scope: other 32-bit variants, shifted-register forms beyond LSL,
 other loads and stores (`LDNP`/`STNP`, register
-offsets, pre- and post-index `LDR`/`STR`), exclusive loads and stores and
+offsets), exclusive loads and stores and
 `CLREX` (the state has no monitor), other orderings of the atomic forms, the
 rest of the system instructions, floating point in half precision and on
 vectors, the other floating-point and
