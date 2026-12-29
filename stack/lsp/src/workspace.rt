@@ -116,7 +116,7 @@ impl Workspace {
     /// The closed sources a check can read from disk. Changes to open ones
     /// already reach the server through the editor.
     pub fn snapshot(&self, folder: &Path) -> Option<Snapshot> {
-        let below = self.below(folder, is_source);
+        let below = self.walk(folder, is_source, true);
         if below.missed.is_some() || !below.links.is_empty() {
             return None;
         }
@@ -127,15 +127,7 @@ impl Workspace {
                 if !about.is_file() {
                     return None;
                 }
-                // A replacement or a write can preserve both size and mtime.
-                #[cfg(unix)]
-                let change = {
-                    use std::os::unix::fs::MetadataExt;
-                    Some((about.ino(), about.ctime(), about.ctime_nsec()))
-                };
-                #[cfg(not(unix))]
-                let change = None;
-                files.push((path, (about.modified().ok(), about.len()), change));
+                files.push((path, (about.modified().ok(), about.len()), crate::shadow::change(&about)));
             }
         }
         Some(files)
@@ -236,6 +228,13 @@ impl Workspace {
 
     /// The same, with what was left out.
     fn below(&self, folder: &Path, is_wanted: fn(&Path) -> bool) -> Below {
+        self.walk(folder, is_wanted, false)
+    }
+
+    /// The compiler can read modules even in folders left out of name search.
+    /// Bound that extra work even when a build folder holds no source files.
+    fn walk(&self, folder: &Path, is_wanted: fn(&Path) -> bool, for_check: bool) -> Below {
+        let mut visited = 0;
         let mut below = Below::default();
         below.files.extend(self.open.keys().filter(|p| p.starts_with(folder) && is_wanted(p)).cloned());
         let mut folders = vec![folder.to_owned()];
@@ -250,7 +249,8 @@ impl Workspace {
                 }
             };
             for entry in entries {
-                if below.files.len() >= MAX_FILES {
+                visited += 1;
+                if below.files.len() >= MAX_FILES || (for_check && visited > MAX_FILES) {
                     below.missed = Some((folder, format!("there are more than {MAX_FILES} files")));
                     break 'all;
                 }
@@ -262,7 +262,7 @@ impl Workspace {
                     }
                 };
                 let (name, path) = (entry.file_name(), entry.path());
-                let is_skipped = name.to_string_lossy().starts_with('.') || name == "target" || name == "node_modules";
+                let is_skipped = !for_check && (name.to_string_lossy().starts_with('.') || name == "target" || name == "node_modules");
                 if kind.is_dir() && !is_skipped {
                     folders.push(path);
                 } else if kind.is_file() && is_wanted(&path) {
@@ -287,6 +287,10 @@ impl Workspace {
         let name = &decl.name;
         let names = [format!("{name}.rt"), format!("{name}.rs"), format!("{name}/mod.rt"), format!("{name}/mod.rs")];
         let file = names.iter().map(|n| inside.join(n)).find(|p| self.has(p))?;
+        // A module path can cross a link even when the file declaring it is ours.
+        if !self.open.contains_key(&file) && !self.holds(&file) {
+            return None;
+        }
         Some(Found { path: file, at: 0..0, code: format!("mod {name}"), docs: decl.docs.clone() })
     }
 }

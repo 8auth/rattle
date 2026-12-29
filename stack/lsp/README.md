@@ -60,8 +60,11 @@ the declarations it found itself. An edit in the editor discards them.
 Before using an answer, the server also compares the names and file
 metadata of closed source files in the crate with those at the start of
 the check. If they changed, it gives the usual candidates and schedules
-another check. If the crate could not be searched in full or has links
-to sources or folders, it keeps the usual candidates.
+another check. The comparison includes modules in hidden folders, `target`
+and `node_modules`. If a folder cannot be read, a link leads to a source
+or folder, or the walk exceeds 20,000 entries, the server keeps the usual
+candidates. It checks the metadata of closed files over 8 MiB but does
+not search them for declarations.
 
 This covers ordinary calls to methods in the same crate. If a function calls a macro,
 the compiler reports no method targets for that function, even for calls
@@ -80,6 +83,23 @@ For a type parameter like `T` in `fn id<T>(x: T) -> T`, it looks in the nearest
 function, impl, trait or type that declares it. Completion offers these parameters
 inside that item.
 
+Go to definition and hover follow `use a::B as C` from `C` to `B`, including
+in nested groups and blocks. For `use a::inner as named`, `named::read`
+looks for `read` in the imported module. An imported type can have an
+`impl` elsewhere in the crate, even under a different alias. Paths that
+start with `crate`, `self` or `super` use the module where the import is
+written. An unqualified import can start at a module declared in the same
+block. An import with `as _` binds no name.
+
+A value can share a name with an imported type. For example, after
+`use a::Record as C`, `let handler = C` can refer to a function `C` while
+`let x: C` still names the type. After `use a::inner as cfg`, a parameter
+named `cfg` takes precedence in `if cfg.enabled`, `send(1, cfg)`, `&mut cfg`
+and `Options { value: cfg }`, while `cfg::read()` still uses the module.
+A local rename is refused if the same
+spelling could also refer to the import in that function, including in a
+macro argument.
+
 ## Rename
 
 A rename changes the text of one crate, so it must not guess. It is refused, with
@@ -88,6 +108,8 @@ the place and the reason, as soon as one place is in doubt:
 - a field or method of a value, as in `p.x`, whose type only the compiler knows;
 - a name with several declarations, or one that belongs to a trait;
 - a type parameter, or a name that could also mean one;
+- an import alias or a name reached through one;
+- a module declared with `mod name;`, since renaming it would also require renaming its file;
 - `P { x }`, which is a field and a variable at once, and `"{x}"` in a string;
 - a name that a contract, a proof, a spec, an attribute or a macro's rule has;
 - a name that another crate of the workspace has;
@@ -110,8 +132,8 @@ crate after a rename.
 Without a compiler answer, `x.len` leads to every field and method `len` of the
 crate. Completion after `x.` offers those of all types. After `self.` and
 `Self::` only the type's own. Items that a macro writes, names renamed with `as`
-and lifetime and const parameters are not found. When the crate has no such
-name, the rest of the workspace is searched. The check needs symbolic links,
+in other files, and lifetime and const parameters are not found. When the crate
+has no such name, the rest of the workspace is searched. The check needs symbolic links,
 so it runs on macOS and Linux only.
 
 References show each place that has the name and could mean it, which can be

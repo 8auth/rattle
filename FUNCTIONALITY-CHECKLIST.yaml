@@ -160,7 +160,7 @@ rows:
     rust: "#[repr(C)], #[repr(packed)]"
     openrattle: "No"
     issue: 229
-    reason: "repr(C) works on structs and on enums, and repr(packed) and repr(packed(N)) on structs, tested in rattle/tests/dialect/c_layouts against rustc's sizes and offsets. Still refused: a packed struct with a field aligned to more than N, and a repr(C) enum where a variant's first field needs less alignment than another variant's fields. MIR has no layout rule for either."
+    reason: "repr(C) works on structs and on enums, and repr(packed) and repr(packed(N)) on structs, tested in rattle/tests/dialect/c_layouts against rustc's sizes and offsets. A packed struct's field that needs more alignment than N is kept as bytes and copied in and out, which no contract covers. It has to be Copy and of a type that isn't generic, a tuple or pinned, N has to be under 16, and no constant can hold the struct. Still refused: a repr(C) enum where a variant's first field needs less alignment than another variant's fields. MIR has no layout rule for it."
   - id: lang-inline-asm
     area: language
     feature: "Inline assembly (asm!) and core::arch intrinsics"
@@ -231,13 +231,13 @@ rows:
     reason: "Two machines got the same bytes from source at 163b03906 (rattle/docs/bootstrap-linux.md). The weekly bootstrap.yml now builds it twice and compares the bytes. It stays No until that has passed once."
   - id: compiler-llvm-backend
     area: compiler
-    feature: "Cross-compile to every Rust target through an LLVM backend (unproved)"
+    feature: "Cross-compile to iOS, Android and RISC-V through an LLVM backend (unproved)"
     rust: "rustc_codegen_llvm; rustc --target <triple>"
     openrattle: "No"
     issue: 779
-    reason: "RFC rfcs/0787-llvm-backend.md; step L1 (integer subset on x86-64 Linux, checked against the proved backend) is next."
+    reason: "RFC rfcs/0787-llvm-backend.md; it is only for targets that no other backend serves. Step L1 is paused while the browser gets its own emitter."
     done_steps: [the written design]
-    open_steps: [L1 integers on x86-64 Linux, L2 memory and structs, L3 ARM64 and RISC-V Linux, L4 macOS, L5 iOS, L6 Android, L7 WebAssembly, L8 Windows, L9 the compiler itself on macOS and Windows]
+    open_steps: [L1 integers on x86-64 Linux, L2 memory and structs, L3 RISC-V Linux, L5 iOS, L6 Android]
   - id: compiler-prebuilt-release
     area: compiler
     feature: "Download a prebuilt compiler and checker"
@@ -430,9 +430,9 @@ rows:
     rust: "allocator_api (nightly)"
     openrattle: "No"
     issue: 238
-    reason: "REFERENCE.md: Vec, Box and BinaryHeap take an allocator; String, the maps, VecDeque, Rc and Arc don't."
-    done_steps: [Vec, Box, BinaryHeap]
-    open_steps: [String, the maps, VecDeque, Rc, Arc]
+    reason: "REFERENCE.md: Vec, Box, BinaryHeap and VecDeque take an allocator; String, the maps, Rc and Arc don't."
+    done_steps: [Vec, Box, BinaryHeap, VecDeque]
+    open_steps: [String, the maps, Rc, Arc]
   - id: lib-linux-mmap-io-uring
     area: library
     feature: "mmap, mprotect and io_uring on Linux"
@@ -522,14 +522,14 @@ rows:
     rust: "rust-analyzer"
     openrattle: "No"
     issue: 1163
-    reason: "stack/lsp shows the compiler's errors as you type and answers hover, go to definition, completion, references and document symbols by name and scope. It knows no types, so it does not resolve methods, it refuses a rename that needs them, and it has no code actions. antt-lsp serves AnTT files."
+    reason: "stack/lsp shows the compiler's errors as you type and answers hover, go to definition, completion, references and document symbols by name and scope. With rattle analysis, hover and go to definition can use the compiler's choice of method. Rename still refuses ambiguous calls. Code actions are missing. antt-lsp serves AnTT files."
   - id: tool-rattle-lsp-types
     area: tooling
     feature: "Editor help that knows types: methods, code actions, inlay hints and signature help"
     rust: "rust-analyzer"
     openrattle: "No"
     issue: 1365
-    reason: "stack/lsp reads names and scopes, not types."
+    reason: "With rattle analysis, stack/lsp can use the compiler's choice of method for hover and go to definition. Code actions, inlay hints and signature help are missing."
   - id: tool-antt-lsp
     area: tooling
     feature: "A language server for AnTT proofs"
@@ -604,6 +604,18 @@ rows:
     test_file: stack/docs/src/tests.rt
     test_name: each_public_module_gets_a_page_linked_from_its_parent
     achieved_at: "2026-12-21"
+
+  - id: tool-docs-type-member-links
+    area: tooling
+    feature: "Doc links to enum variants and public named struct fields"
+    rust: "Rustdoc intra-doc links"
+    openrattle: "Yes"
+    issue: 1801
+    origin: fork
+    evidence: [stack/docs/src/source.rt, stack/docs/src/links.rt, stack/docs/src/page.rt]
+    test_file: stack/docs/src/tests.rt
+    test_name: public_type_members_have_links_on_their_types_page
+    achieved_at: "2026-12-24"
 
   # ------------------------------------------------------------------
   # frontend: a UI library of our own design (rfcs/0058-front-end.md)
@@ -2685,7 +2697,7 @@ rows:
     rust: "clippy"
     openrattle: "No"
     issue: 878
-    reason: "Besides the compiler's own lints (see compiler-warnings), `rattle lint` has eleven of Clippy's by the same names: eq_op, never_loop, self_assignment, collapsible_if, collapsible_else_if, needless_bool, needless_return, redundant_field_names, redundant_static_lifetimes, unused_unit and wildcard_in_or_patterns, and the groups clippy::all, style, complexity and correctness. Clippy has several hundred. It knows no types, so every lint that needs one is missing."
+    reason: "Besides the compiler's own lints (see compiler-warnings), `rattle lint` has eleven of Clippy's by the same names: eq_op, never_loop, self_assignment, collapsible_if, collapsible_else_if, needless_bool, needless_return, redundant_field_names, redundant_static_lifetimes, unused_unit and wildcard_in_or_patterns, and the groups clippy::all, style, complexity and correctness. Clippy has several hundred. It also suggests loop for while true. It knows no types, so every lint that needs one is missing."
   - id: tool-bench
     area: tooling
     feature: "Benchmarks"
@@ -3240,6 +3252,17 @@ rows:
     test_file: stack/cargo-rattle/tests/test_cargo_rattle.py
     test_name: test_pack_writes_archive_with_manifest_and_sha256
     achieved_at: 2026-12-20
+  - id: tool-cargo-advisories
+    area: tooling
+    feature: "Warn when a dependency has a known vulnerability"
+    rust: "cargo audit"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/cargo-rattle/cargo-rattle, stack/cargo-rattle/advisories.json]
+    test_file: stack/cargo-rattle/tests/test_cargo_rattle.py
+    test_name: test_a_known_vulnerability_in_the_lock_exits_nonzero
+    issue: 1156
+    achieved_at: 2026-12-21
   - id: tool-cargo-add
     area: tooling
     feature: "Add a dependency from the command line"
