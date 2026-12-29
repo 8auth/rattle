@@ -20,7 +20,7 @@ emit_ptx --crate-name kernels --output lines.ptx operations.bodies core.bodies \
     --interface operations.interface --codegen-interface operations.codegen-interface --lossy-casts kernels "$KERNELS"
 ```
 
-The paths are visible in the PTX. The default build omits them. The compiler gets the bodies and the source positions from the same session. It leaves out positions it cannot trace to a file, including macro expansions.
+The paths are visible in the PTX. The default build omits them. Source mode uses forward slashes for Windows paths. It rejects double quotes, control characters and literal backslashes in file names because the assembler cannot preserve them. The compiler gets the bodies and the source positions from the same session. With `--from-source`, it warns on standard error for each kernel it cannot trace to a file, such as a macro expansion, and omits that kernel’s line record.
 
 On Linux with the [GPU host](../../../stack/gpu/README.md) on `PATH`, try:
 

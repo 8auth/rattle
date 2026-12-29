@@ -27,20 +27,27 @@ options+=(--interface core.interface --codegen-interface core.codegen-interface)
 "$rattle" bodies "${options[@]}" --interface operations.interface --codegen-interface operations.codegen-interface \
     --crate-name kernels --lossy-casts kernels --output kernels.bodies "$here/kernels/lib.rt"
 
-"$emit_ptx" --crate-name kernels --output kernels.ptx kernels.bodies operations.bodies core.bodies
+"$emit_ptx" --crate-name kernels --output kernels.ptx kernels.bodies operations.bodies core.bodies 2>default.err
+test ! -s default.err || { cat default.err >&2; exit 1; }
 "$emit_ptx" --crate-name kernels --output again.ptx kernels.bodies operations.bodies core.bodies
 cmp kernels.ptx again.ptx
 
 # A debug build uses the source positions of this very compilation. The instructions stay the same.
 "$emit_ptx" --crate-name kernels --output lines.ptx operations.bodies core.bodies --from-source \
     "${options[@]}" --interface operations.interface --codegen-interface operations.codegen-interface \
-    --lossy-casts kernels "$here/kernels/lib.rt"
+    --lossy-casts kernels "$here/kernels/lib.rt" 2>lines.err || { cat lines.err >&2; exit 1; }
+# Macro-generated exports have no function position. Name them only if the caller asked for lines.
+grep -Fxq 'warning: no source position for kernel of_u8' lines.err || {
+    echo "expected a warning for of_u8" >&2
+    cat lines.err >&2
+    exit 1
+}
 sed -E '/^[[:space:]]*\.(file|loc) /d' lines.ptx | cmp kernels.ptx -
 check_kernel_line() {
     local name=$1 line
     line=$(grep -n "fn $name(" "$here/kernels/lib.rt" | cut -d: -f1)
-    awk -v symbol="$name(" -v line="$line" '
-        $1 == ".file" && /kernels\/lib.rt"/ { files[$2] = 1 }
+    PTX_FILE="$here/kernels/lib.rt" awk -v symbol="$name(" -v line="$line" '
+        $1 == ".file" && $0 == (".file " $2 " \"" ENVIRON["PTX_FILE"] "\"") { files[$2] = 1 }
         $1 == ".visible" { inside = ($3 == symbol) }
         inside && $1 == ".loc" && files[$2] && $3 == line { found = 1 }
         END { exit !found }
@@ -48,6 +55,18 @@ check_kernel_line() {
 }
 check_kernel_line vector_add
 check_kernel_line stops
+
+# ptxas does not interpret C escapes in .file strings on Linux.
+if [[ $(uname -s) == Linux ]]; then
+    for file in 'a"b.rt' 'a\b.rt'; do
+        cp "$here/driver/lib.rt" "$file"
+        if "$emit_ptx" --crate-name driver --output bad.ptx core.bodies --from-source "${options[@]}" "$file" 2>bad.err; then
+            echo "accepted an unrepresentable source path: $file" >&2
+            exit 1
+        fi
+        grep -Fq 'cannot represent the source path in PTX' bad.err || { cat bad.err >&2; exit 1; }
+    done
+fi
 
 for kernel in vector_add parameters copies lossy_casts of_u8 of_i8 of_u16 of_i16 of_u32 of_i32 of_u64 of_i64 of_f32 \
     of_f64 of_control of_calls of_arrays fields block_sums atomics_u32 atomics_i32 atomics_u64 atomics_i64 \

@@ -4600,26 +4600,24 @@ rows:
     area: compute
     feature: "Rattle kernels show up in the chip maker's profiler"
     rust: "Rust GPU and Python crates"
-    openrattle: "Yes"
-    origin: fork
-    evidence: [rattle/compiler/backend/ptx/src/kernels.rt, rattle/compiler/cli/emit_ptx/src/main.rt, rattle/tests/ptx/README.md]
+    openrattle: "No"
     test_file: rattle/tests/ptx/build_check.sh
     test_name: check_kernel_line
     issue: 1448
     reason: "Nsight Systems reported vector_add under its Rattle name on an RTX 5090."
-    achieved_at: 2026-12-29
+    done_steps: [NVIDIA - identify the Rattle kernel by name in Nsight Systems]
+    open_steps: [Other chips - check names in their profilers]
   - id: compute-debuggers
     area: compute
     feature: "Step through a Rattle kernel in the chip maker's debugger"
     rust: "Rust GPU and Python crates"
-    openrattle: "Yes"
-    origin: fork
-    evidence: [rattle/compiler/backend/ptx/src/kernels.rt, rattle/compiler/cli/emit_ptx/src/main.rt, rattle/tests/ptx/README.md]
+    openrattle: "No"
     test_file: rattle/tests/ptx/build_check.sh
     test_name: check_kernel_line
     issue: 1448
     reason: "CUDA-GDB stopped at the Rattle declaration and stepped through device instructions. Source locations cover kernel entries only."
-    achieved_at: 2026-12-29
+    done_steps: [NVIDIA - break on the kernel declaration and step device instructions in CUDA-GDB]
+    open_steps: [NVIDIA - step through individual Rattle statements, Other chips - check their debuggers]
   - id: compute-test-without-chip
     area: compute
     feature: "Test a kernel on a computer without the chip"

@@ -40,11 +40,11 @@ pub fn compile(
     pool: &Pool,
     target: Target,
 ) -> Result<String, String> {
-    compile_with_lines(crate_name, crates, limits, pool, target, &HashMap::new())
+    compile_with_lines(crate_name, crates, limits, pool, target, &HashMap::new(), |_| {})
 }
 
 /// Like `compile`, with a file, line and column for each named function in the kernel crate.
-/// A function without a source position (for example, a macro expansion) gets no line record.
+/// A function without a source position (for example, a macro expansion) is reported to `missing` and gets no line record.
 pub fn compile_with_lines(
     crate_name: &str,
     crates: Vec<Bodies>,
@@ -52,6 +52,7 @@ pub fn compile_with_lines(
     pool: &Pool,
     target: Target,
     locations: &HashMap<String, (String, u32, u32)>,
+    missing: impl Drop + Fn(&str),
 ) -> Result<String, String> {
     let Some(own) = crates.first() else {
         return Err(String::from("there is no crate to compile"));
@@ -99,18 +100,19 @@ pub fn compile_with_lines(
             let number = match numbers.get(file) {
                 Some(n) => *n,
                 None => {
-                    // Number files in emission order. A path must never introduce PTX directives.
-                    if file.chars().any(|c| c.is_control()) {
-                        return Err(refused(String::from("the source path has a control character")));
+                    // ptxas takes quotes literally and treats backslashes as path separators.
+                    if file.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
+                        return Err(refused(String::from("cannot represent the source path in PTX")));
                     }
-                    let path = file.replace('\\', "\\\\").replace('"', "\\\"");
                     let n = numbers.len() + 1;
                     numbers.insert(file.clone(), n);
-                    files.push_str(&format!(".file {n} \"{path}\"\n"));
+                    files.push_str(&format!(".file {n} \"{file}\"\n"));
                     n
                 }
             };
             location = format!("    .loc {number} {line} {column}\n");
+        } else {
+            missing(symbol);
         }
         texts.push_str(&kernel::kernel(symbol, &function.get(), &mut module, &location).map_err(refused)?);
     }
