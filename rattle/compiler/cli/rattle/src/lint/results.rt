@@ -113,7 +113,7 @@ pub fn is_hidden(tokens: &Tokens<'_>, name: &str) -> bool {
     let own = (0..tokens.len()).find(|&at| tokens.before(at, 1) == "fn");
     (0..tokens.len()).any(
         |at| {
-            tokens.text(at) == name
+            bare(tokens.text(at)) == bare(name)
                 && tokens.before(at, 1) != "."
                 && (tokens.text(at.saturating_add(1)) != "(" || (tokens.before(at, 1) == "fn" && Some(at) != own))
         },

@@ -110,7 +110,7 @@ impl<'a> Tokens<'a> {
             if (self.before(open, 2) == "!" && is_name(name))
                 || (name == "!"
                     && is_name(self.before(open, 2))
-                    && !only_reads(bare(self.before(open, 2))))
+                    && !only_reads(self.before(open, 2)))
             {
                 return true;
             }
@@ -138,7 +138,7 @@ pub fn is_name(text: &str) -> bool {
 #[never_panics]
 pub fn only_reads(name: &str) -> bool {
     matches!(
-        name,
+        bare(name),
         "assert"
             | "assert_eq"
             | "assert_ne"

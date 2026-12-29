@@ -81,8 +81,9 @@ pub fn write(it: Runtime, takes: usize, gives: usize) -> Result<Written, String>
         // open, since the calls that open one are refused.
         Runtime::SystemCall(id) if id == ItemId::root("write") => {
             code.get(0);
-            code.i64(STANDARD_ERROR as u64);
-            code.test(W, NE);
+            code.op(WRAP);
+            code.i32(STANDARD_ERROR);
+            code.op(NE);
             let _ = code.open(IF);
             code.get(2);
             code.give();

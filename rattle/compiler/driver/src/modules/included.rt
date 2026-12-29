@@ -16,6 +16,15 @@ use syntax::{escapes, first_token, token_after, trivia_len};
 pub(super) fn surroundings<F: Files>(files: &F, top: &str, path: &str, text: &str) -> Surroundings {
     let (mut included, mut included_paths) = (Vec::new(), Vec::new());
     let (mut included_bytes, mut included_bytes_paths) = (Vec::new(), Vec::new());
+    if !text.contains("include_") {
+        return Surroundings {
+            path: String::from(path),
+            included,
+            included_paths,
+            included_bytes,
+            included_bytes_paths,
+        };
+    }
     let (bytes, mut at) = (text.as_bytes(), 0usize);
     let mut prev: Option<&str> = None;
     while at < bytes.len() {
