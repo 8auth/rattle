@@ -13,7 +13,7 @@ executable model and a set of checked examples, not a complete PTX ISA model.
 - 1D grid/block launch structures, overflow-free launch validation and ceiling division matching RFC #74 (`PTXModel/Grid.lean`);
 - traced sequential grid execution (`runGridTraced`) and data-race / bounds checking (`PTXModel/RaceCheck.lean`);
 - an executable co-simulation driver (`ptx-cosim` in `PTXModel/Main.lean`) and Python CUDA Driver API harness (`cosim/run_cosim.py`);
-- a CTA-level model (`PTXModel/Barrier.lean`, checked tests in `PTXModel/BarrierTests.lean`) with `.shared` and `.global` address spaces (`MemSpace`), explicit `AtomMem` (`List UInt32`) atomic counter cells, phase-locked `bar.sync` execution (`runCtaPhased`), barrier-divergence detection (early `ret` vs `bar.sync`, mismatched barrier IDs), phase-scoped data-race detection (`checkPhaseRaceFree`, with pure proofs `ctaConflicts_symm` and `ctaConflicts_irrefl`), scoped `atom.add.u32` (`cta` | `gpu` | `sys`) and launches of several CTAs (`runCtas`) that check whether the scopes fit, and generic power-of-two tree reduction (`reduceSumCtaCode`).
+- a CTA-level model (`PTXModel/Barrier.lean`, checked tests in `PTXModel/BarrierTests.lean`) with `.shared` and `.global` address spaces (`MemSpace`), explicit `AtomMem` (`List UInt32`) atomic counter cells, phase-locked `bar.sync` execution (`runCtaPhased`), barrier-divergence detection (early `ret` vs `bar.sync`, mismatched barrier IDs), phase-scoped data-race detection (`checkPhaseRaceFree`, with pure proofs `ctaConflicts_symm` and `ctaConflicts_irrefl`), scoped atomics on 32-bit integers (`cta` | `gpu` | `sys`) and launches of several CTAs (`runCtas`) that check whether the scopes fit, and generic power-of-two tree reduction (`reduceSumCtaCode`).
 
 The vector-add example stores three contiguous vectors in one memory allocation.
 The tests check the result, out-of-bounds threads, sentinel cells beyond `count`,
@@ -66,6 +66,16 @@ elan run leanprover/lean4:v4.33.1 lake exe ptx-cosim --reduce 4 3f800000,4000000
 `globs` to `#[.one `PTXModel]` so `lake build PTXModel` stays library-clean.
 No `lakefile.lean` changes are needed to add `Barrier.lean` and
 `BarrierTests.lean` because both are imported by `PTXModel.lean`.
+
+## Atomic operations
+
+On a 32-bit integer cell the CTA model has `atom.add.u32`, `atom.exch.b32`, `atom.min` and `atom.max` for `.u32` and
+`.s32`, `atom.and.b32`, `atom.or.b32`, `atom.xor.b32` (`CtaInstr.atomU32`) and `atom.cas.b32` (`CtaInstr.atomCasU32`).
+Each gives back what the cell held before. An operation of 64 bits or on floats is not modeled.
+
+`AtomOp.apply_right_comm` proves that the order of two threads does not change what they leave in a cell, for each of
+them but `exch`. The proof says nothing about compare-and-exchange, nor about the values that the threads get back: both
+depend on the order, and the model runs one order only.
 
 ## Scopes of atomics
 

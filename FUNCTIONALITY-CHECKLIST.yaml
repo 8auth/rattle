@@ -231,13 +231,13 @@ rows:
     reason: "Two machines got the same bytes from source at 163b03906 (rattle/docs/bootstrap-linux.md). The weekly bootstrap.yml now builds it twice and compares the bytes. It stays No until that has passed once."
   - id: compiler-llvm-backend
     area: compiler
-    feature: "Cross-compile to every Rust target through an LLVM backend (unproved)"
+    feature: "Cross-compile to iOS, Android and RISC-V through an LLVM backend (unproved)"
     rust: "rustc_codegen_llvm; rustc --target <triple>"
     openrattle: "No"
     issue: 779
-    reason: "RFC rfcs/0787-llvm-backend.md; step L1 (integer subset on x86-64 Linux, checked against the proved backend) is next."
+    reason: "RFC rfcs/0787-llvm-backend.md; it is only for targets that no other backend serves. Step L1 is paused while the browser gets its own emitter."
     done_steps: [the written design]
-    open_steps: [L1 integers on x86-64 Linux, L2 memory and structs, L3 ARM64 and RISC-V Linux, L4 macOS, L5 iOS, L6 Android, L7 WebAssembly, L8 Windows, L9 the compiler itself on macOS and Windows]
+    open_steps: [L1 integers on x86-64 Linux, L2 memory and structs, L3 RISC-V Linux, L5 iOS, L6 Android]
   - id: compiler-prebuilt-release
     area: compiler
     feature: "Download a prebuilt compiler and checker"
@@ -604,6 +604,18 @@ rows:
     test_file: stack/docs/src/tests.rt
     test_name: each_public_module_gets_a_page_linked_from_its_parent
     achieved_at: "2026-12-21"
+
+  - id: tool-docs-type-member-links
+    area: tooling
+    feature: "Doc links to enum variants and public named struct fields"
+    rust: "Rustdoc intra-doc links"
+    openrattle: "Yes"
+    issue: 1801
+    origin: fork
+    evidence: [stack/docs/src/source.rt, stack/docs/src/links.rt, stack/docs/src/page.rt]
+    test_file: stack/docs/src/tests.rt
+    test_name: public_type_members_have_links_on_their_types_page
+    achieved_at: "2026-12-24"
 
   # ------------------------------------------------------------------
   # frontend: a UI library of our own design (rfcs/0058-front-end.md)
