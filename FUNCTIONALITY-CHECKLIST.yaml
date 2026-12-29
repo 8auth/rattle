@@ -522,14 +522,14 @@ rows:
     rust: "rust-analyzer"
     openrattle: "No"
     issue: 1163
-    reason: "stack/lsp shows the compiler's errors as you type and answers hover, go to definition, completion, references and document symbols by name and scope. It knows no types, so it does not resolve methods, it refuses a rename that needs them, and it has no code actions. antt-lsp serves AnTT files."
+    reason: "stack/lsp shows the compiler's errors as you type and answers hover, go to definition, completion, references and document symbols by name and scope. With rattle analysis, hover and go to definition can use the compiler's choice of method. Rename still refuses ambiguous calls. Code actions are missing. antt-lsp serves AnTT files."
   - id: tool-rattle-lsp-types
     area: tooling
     feature: "Editor help that knows types: methods, code actions, inlay hints and signature help"
     rust: "rust-analyzer"
     openrattle: "No"
     issue: 1365
-    reason: "stack/lsp reads names and scopes, not types."
+    reason: "With rattle analysis, stack/lsp can use the compiler's choice of method for hover and go to definition. Code actions, inlay hints and signature help are missing."
   - id: tool-antt-lsp
     area: tooling
     feature: "A language server for AnTT proofs"
