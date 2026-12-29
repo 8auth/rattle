@@ -64,13 +64,10 @@ KNOWN_LIBRARY=(
 # The library builds, but its tests do not.
 KNOWN_TESTS_DO_NOT_BUILD=(
   "https|they talk to openssl through the pipes of std::process::Child, which Rattle's std does not have"
-  "gpu|it calls the driver's functions, and Rattle links a call of foreign code only into a program with an --image"
 )
 
 # The library builds, but its program does not.
-KNOWN_PROGRAM=(
-  "gpu|it calls the driver's functions, and Rattle links a call of foreign code only into a program with an --image"
-)
+KNOWN_PROGRAM=()
 
 # The test builds and runs, and fails.
 KNOWN_TEST_FAILS=(
@@ -230,8 +227,16 @@ link_program() {
   done
   "$rattle" interface "${common[@]}" --output "$into/$name.rti" --codegen-output "$into/$name.rtc" "${opts[@]}" "$root" &&
   "$rattle" bodies "${common[@]}" --output "$into/$name.rtb" --export-output "$into/$name.rtg" "${opts[@]}" "$root" &&
-  "$rattle" object "${common[@]}" --output "$into/$name.rto" "$into/$name.rtb" "${exports[@]}" &&
-  "$rattle" link --unproved "${common[@]}" --output "$into/$name" "${objects[@]}" "$into/$name.rto"
+  "$rattle" object "${common[@]}" --output "$into/$name.rto" "$into/$name.rtb" "${exports[@]}" || return
+  objects+=("$into/$name.rto")
+  # Programs using gpu need a host image for dlopen, dlsym and indirect driver calls.
+  local image=()
+  if [[ "$seen " == *" gpu "* ]]; then
+    "$rattle" imports "${common[@]}" --output "$into/$name.o" "${objects[@]}" || return
+    "${CC:-cc}" "$into/$name.o" -pthread -ldl -o "$into/$name.image" || return
+    image=(--image "$into/$name.image")
+  fi
+  "$rattle" link --unproved "${common[@]}" "${image[@]}" --output "$into/$name" "${objects[@]}"
 }
 
 first_error() { grep -m1 '^error' "$1" | cut -c1-200; }
@@ -311,6 +316,29 @@ run_test() {
   if [ -z "$reason" ]; then echo "ok $test"; else echo "FAILED $test: $reason"; fi > "$log.$id.result"
 }
 
+# Compile Scope::arg's example with and without the early read. Neither run needs a driver.
+check_gpu_borrow() {
+  local dir=$out/tests/borrow
+  local opts=()
+  mkdir -p "$dir" || return
+  mapfile -t opts < <(interfaces gpu "$out/lib")
+  opts+=(--interface "$out/tests/gpu.rti" --codegen-interface "$out/tests/gpu.rtc")
+  local compiler=("$rattle" bodies --library-crates "$libraries" --crate-name borrow "${opts[@]}")
+  sed -n '/^    \/\/\/ ```compile_fail$/,/^    \/\/\/ ```$/ {
+    /```/d
+    s|^    /// # ||
+    s|^    /// ||
+    p
+  }' "$here/gpu/src/stream.rt" > "$dir/early.rt" || return
+  sed '/out\.read(/d' "$dir/early.rt" > "$dir/valid.rt" || return
+  "${compiler[@]}" --output "$dir/valid.rtb" "$dir/valid.rt" || return
+  if "${compiler[@]}" --output "$dir/early.rtb" "$dir/early.rt" > "$dir/error" 2>&1; then
+    echo "the host could read the output before the stream waited"
+    return 1
+  fi
+  grep -Fxq 'error: this is borrowed while it is mutably borrowed' "$dir/error" || { cat "$dir/error"; return 1; }
+}
+
 run_crate() {
   local folder=$1 name=$2 deps=$3 id test expected text
   local log=$out/log/$name
@@ -339,6 +367,13 @@ run_crate() {
   while read -r id test expected text; do
     [ "$expected" = ignored ] || cat "$log.$id.result" 2> /dev/null || echo "FAILED $test: no word from it"
   done < "$log.list" >> "$log.results"
+  if [ "$name" = gpu ]; then
+    if check_gpu_borrow > "$log.borrow.log" 2>&1; then
+      echo "ok gpu::scope_borrow" >> "$log.results"
+    else
+      echo "FAILED gpu::scope_borrow: see $log.borrow.log" >> "$log.results"
+    fi
+  fi
   echo ran > "$log.tests"
 }
 

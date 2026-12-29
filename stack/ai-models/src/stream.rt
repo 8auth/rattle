@@ -6,6 +6,7 @@
 //! (`chat.rt`).
 
 use crate::chat::{self, Stop, Usage};
+use crate::tools::{Pieces, ToolCall};
 use crate::Error;
 use json::Value;
 use rpc::sse::Parser;
@@ -22,9 +23,16 @@ pub struct Stream {
     parser: Parser,
     /// Pieces that were read and not given yet.
     ready: VecDeque<String>,
+    /// The calls as far as they came.
+    pieces: Pieces,
+    /// All of them, until the text before them is given.
+    held: Vec<ToolCall>,
+    calls: Vec<ToolCall>,
     deadline: Instant,
     /// Bytes that may still come.
     left: usize,
+    /// The most tokens that the model may write.
+    limit: Option<u64>,
     stop: Option<Stop>,
     usage: Option<Usage>,
     /// What to give after `ready`.
@@ -33,13 +41,17 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub(crate) fn new(body: client::Body, deadline: Instant, most: usize) -> Stream {
+    pub(crate) fn new(body: client::Body, deadline: Instant, most: usize, limit: Option<u64>) -> Stream {
         Stream {
             body,
             parser: Parser::new(),
             ready: VecDeque::new(),
+            pieces: Pieces::default(),
+            held: Vec::new(),
+            calls: Vec::new(),
             deadline,
             left: most,
+            limit,
             stop: None,
             usage: None,
             failed: None,
@@ -50,6 +62,14 @@ impl Stream {
     /// Why the model stopped; known once the stream has ended.
     pub fn stop(&self) -> Option<&Stop> {
         self.stop.as_ref()
+    }
+
+    /// What the model asks the program to call; known once `next` has given
+    /// `None`, and empty when the stream failed or the model was not finished.
+    /// That is only sure when `Chat::max_tokens` is set and the service sends
+    /// `usage`.
+    pub fn calls(&self) -> &[ToolCall] {
+        &self.calls
     }
 
     /// What the service counted. Many send it only when `Chat::extra` asks
@@ -103,6 +123,7 @@ impl Stream {
             if !text.is_empty() {
                 self.ready.push_back(text.to_string());
             }
+            self.pieces.take(delta)?;
         }
         self.stop = chat::stop(choice).or(self.stop.take());
         Ok(())
@@ -111,6 +132,11 @@ impl Stream {
     fn end(&mut self) -> Result<(), Error> {
         if self.stop.is_none() {
             return Err(Error::Cut);
+        }
+        let pieces = std::mem::take(&mut self.pieces);
+        self.stop = self.stop.take().map(|stop| pieces.stop(stop, self.usage, self.limit));
+        if let Some(stop) = &self.stop {
+            self.held = pieces.finish(stop)?;
         }
         self.ended = true;
         Ok(())
@@ -130,6 +156,7 @@ impl Iterator for Stream {
                 return Some(Err(error));
             }
             if self.ended {
+                self.calls.append(&mut self.held);
                 return None;
             }
             self.failed = self.fill().err();

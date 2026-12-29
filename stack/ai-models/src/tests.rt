@@ -40,7 +40,7 @@ fn peer(answer: impl FnOnce(&mut TcpStream) + Send + 'static) -> (SocketAddr, Jo
 }
 
 /// A peer that sends `script`, `step` bytes at a time, and hangs up.
-fn sends(script: &str, step: usize) -> (SocketAddr, JoinHandle<String>) {
+pub(crate) fn sends(script: &str, step: usize) -> (SocketAddr, JoinHandle<String>) {
     let script = script.as_bytes().to_vec();
     peer(move |stream| {
         for piece in script.chunks(step) {
@@ -52,16 +52,16 @@ fn sends(script: &str, step: usize) -> (SocketAddr, JoinHandle<String>) {
     })
 }
 
-fn client(address: SocketAddr) -> Client {
+pub(crate) fn client(address: SocketAddr) -> Client {
     Client::new(&format!("http://{address}/v1")).unwrap()
 }
 
-fn question() -> Chat {
+pub(crate) fn question() -> Chat {
     let messages = vec![Message::new(Role::System, "Answer in one short sentence."), Message::new(Role::User, "What is a \"café\"?")];
     Chat::new("granite", messages)
 }
 
-fn whole(script: &str) -> Result<crate::Answer, Error> {
+pub(crate) fn whole(script: &str) -> Result<crate::Answer, Error> {
     client(sends(script, usize::MAX).0).chat(&question())
 }
 
@@ -97,7 +97,7 @@ fn chunk(event: &str) -> String {
 }
 
 /// A stream of these events, in one chunk each, that ends as it should.
-fn events(events: &[&str]) -> String {
+pub(crate) fn events(events: &[&str]) -> String {
     let mut script = EVENT_HEAD.to_string();
     for event in events {
         script += &chunk(event);
@@ -105,7 +105,7 @@ fn events(events: &[&str]) -> String {
     script + "0\r\n\r\n"
 }
 
-fn sized(status: &str, fields: &str, body: &str) -> String {
+pub(crate) fn sized(status: &str, fields: &str, body: &str) -> String {
     format!("HTTP/1.1 {status}\r\n{fields}Content-Length: {}\r\n\r\n{body}", body.len())
 }
 
@@ -214,10 +214,10 @@ fn a_message_or_delta_that_is_not_an_object_is_malformed() {
         let event = format!(r#"{{"choices":[{{"delta":{value},"finish_reason":"stop"}}]}}"#);
         assert!(matches!(streamed(&events(&[&event]), usize::MAX), (_, Some(Error::Malformed(_)), None, None)), "{value}");
     }
-    // An object without content stays an empty answer: tool calls look like that.
+    // An object without content stays an empty answer.
     for object in ["{}", r#"{"content":null}"#] {
         let body = format!(r#"{{"choices":[{{"message":{object},"finish_reason":"stop"}}]}}"#);
-        assert_eq!(whole(&sized("200 OK", "", &body)), Ok(crate::Answer { text: String::new(), stop: Stop::End, usage: None }), "{object}");
+        assert_eq!(whole(&sized("200 OK", "", &body)), Ok(crate::Answer { text: String::new(), calls: vec![], stop: Stop::End, usage: None }), "{object}");
         let event = format!(r#"{{"choices":[{{"delta":{object},"finish_reason":"stop"}}]}}"#);
         assert_eq!(streamed(&events(&[&event]), usize::MAX), (vec![], None, Some(Stop::End), None), "{object}");
     }

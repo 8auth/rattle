@@ -1,4 +1,4 @@
-use crate::a11y::{check, focus_order, next_focus, tree, A11yNode, Problem, Role, Warning};
+use crate::a11y::{check, focus_order, next_focus, tree, A11yNode, Checked, Problem, Role, Warning};
 use crate::element::{Element, Node};
 
 /// A node from a tag, attributes and children.
@@ -73,7 +73,7 @@ fn every_control_in_a_rendered_form_has_a_role_and_a_name() {
     // States a screen reader announces.
     let find = |path: &[usize]| all(&root).into_iter().find(|node| node.path == path).unwrap().clone();
     assert!(find(&[2]).states.required);
-    assert_eq!(find(&[3, 0]).states.checked, Some(true));
+    assert_eq!(find(&[3, 0]).states.checked, Some(Checked::True));
     assert_eq!(find(&[7]).states.expanded, Some(false));
     let options: Vec<_> = find(&[5]).children.iter().map(|option| (option.name.clone(), option.states.selected)).collect();
     assert_eq!(options, [("Free".to_string(), Some(true)), ("Pro".to_string(), Some(false))]);
@@ -206,6 +206,22 @@ fn tabindex_does_not_make_hidden_inputs_tab_stops() {
     assert_eq!(order, [vec![1], vec![3]]);
     assert_eq!(next_focus(&order, None, false), Some(vec![1]));
     assert_eq!(next_focus(&order, Some(&vec![1]), false), Some(vec![3]));
+}
+
+#[test]
+fn only_editable_attribute_values_are_default_tab_stops() {
+    let page = el("main", &[], vec![
+        el("div", &[("contenteditable", "false")], vec![]),
+        el("div", &[("contenteditable", "FaLsE")], vec![]),
+        el("div", &[("contenteditable", "inherit")], vec![]),
+        el("div", &[("contenteditable", " true ")], vec![]),
+        el("div", &[("contenteditable", "")], vec![]),
+        el("div", &[("contenteditable", "TrUe")], vec![]),
+        el("div", &[("contenteditable", "Plaintext-Only")], vec![]),
+        el("div", &[("contenteditable", "false"), ("tabindex", "0")], vec![]),
+        el("div", &[("contenteditable", "true"), ("tabindex", "-1")], vec![]),
+    ]);
+    assert_eq!(focus_order(&page), [vec![4], vec![5], vec![6], vec![7]]);
 }
 
 #[test]

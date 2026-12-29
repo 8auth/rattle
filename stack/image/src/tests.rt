@@ -27,8 +27,8 @@ fn a_file_is_read_by_its_first_bytes_whatever_it_is_called() {
     let as_jpeg = jpeg::encode(&image, 90).unwrap();
     assert_eq!(Format::of(&as_jpeg), Some(Format::Jpeg));
     assert!(matches!(decode(&as_jpeg), Ok((Format::Jpeg, read)) if read.width() == 3 && read.height() == 2));
-    assert_eq!(Format::of(b"GIF89a"), None);
-    assert!(matches!(decode(b"GIF89a"), Err(Error::Invalid(_))));
+    assert_eq!(Format::of(b"GIF89a"), Some(Format::Gif));
+    assert!(decode(b"GIF89a").is_err());
 }
 
 #[test]
