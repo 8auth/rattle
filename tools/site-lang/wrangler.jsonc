@@ -1,0 +1,31 @@
+// Deploy after a change to worker.js or this list: wrangler deploy -c tools/site-lang/wrangler.jsonc
+// Cloudflare makes the DNS record and certificate of each custom domain.
+{
+  "name": "openrattle-lang",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "en.openrattle.org", "custom_domain": true },
+    { "pattern": "zh.openrattle.org", "custom_domain": true },
+    { "pattern": "zh-tw.openrattle.org", "custom_domain": true },
+    { "pattern": "es.openrattle.org", "custom_domain": true },
+    { "pattern": "pt.openrattle.org", "custom_domain": true },
+    { "pattern": "hi.openrattle.org", "custom_domain": true },
+    { "pattern": "ja.openrattle.org", "custom_domain": true },
+    { "pattern": "de.openrattle.org", "custom_domain": true },
+    { "pattern": "fr.openrattle.org", "custom_domain": true },
+    { "pattern": "ru.openrattle.org", "custom_domain": true },
+    { "pattern": "ko.openrattle.org", "custom_domain": true },
+    { "pattern": "id.openrattle.org", "custom_domain": true },
+    { "pattern": "vi.openrattle.org", "custom_domain": true },
+    { "pattern": "tr.openrattle.org", "custom_domain": true },
+    { "pattern": "ar.openrattle.org", "custom_domain": true },
+    { "pattern": "it.openrattle.org", "custom_domain": true },
+    { "pattern": "pl.openrattle.org", "custom_domain": true },
+    { "pattern": "bn.openrattle.org", "custom_domain": true },
+    { "pattern": "uk.openrattle.org", "custom_domain": true },
+    { "pattern": "nl.openrattle.org", "custom_domain": true }
+  ]
+}
