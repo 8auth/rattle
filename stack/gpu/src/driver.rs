@@ -90,6 +90,15 @@ macro_rules! api {
         }
 
         impl Api {
+            // Keep the test driver's signatures in step with the real ones.
+            #[cfg(test)]
+            pub fn stub() -> Api {
+                $(unsafe extern "system" fn $field($(_: $argument),*) -> c_int {
+                    crate::tests::driver_status($symbol)
+                })*
+                Api { $($field,)* }
+            }
+
             /// The driver's functions. The library stays loaded until the process ends, so they stay good.
             pub fn load() -> Result<Api, Error> {
                 let library = platform::open().ok_or(Error::NoDriver)?;
