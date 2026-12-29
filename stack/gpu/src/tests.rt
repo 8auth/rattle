@@ -289,3 +289,38 @@ fn a_scope_reports_an_error_that_arrives_at_the_wait() {
     let waited = stream.scope(|_| Ok(()));
     assert!(matches!(waited, Err(Error::Driver { call: "cuStreamSynchronize", code: 719 })));
 }
+
+#[test]
+fn cublas_multiplies_packed_rectangular_matrices() {
+    let required = std::env::var("RATTLE_GPU_REQUIRE_BLAS").as_deref() == Ok("1");
+    let Some(gpu) = first() else {
+        assert!(!required, "cuBLAS needs a GPU");
+        return;
+    };
+    let blas = match gpu.blas() {
+        Err(Error::NoBlas) if !required => {
+            eprintln!("no cuBLAS here: no matrix product was run");
+            return;
+        }
+        other => other.unwrap(),
+    };
+    // Different m, k and n expose a swapped operand or a wrong leading dimension.
+    let shape = gpu_core::GemmShape::new(2, 4, 3).unwrap();
+    let a = gpu.buffer_from(&[1.0f32, 2.0, 3.0, -1.0, 0.0, 2.0]).unwrap();
+    let b = gpu.buffer_from(&[1.0f32, 0.0, 2.0, 3.0, 0.0, 1.0, -2.0, 1.0, 4.0, 3.0, 0.0, 2.0]).unwrap();
+    let mut c = gpu.buffer::<f32>(8).unwrap();
+    for _ in 0..2 {
+        blas.sgemm(&shape, &a, &b, &mut c).unwrap();
+        let mut got = [0.0; 8];
+        c.read(&mut got).unwrap();
+        assert_eq!(got, [13.0, 11.0, -2.0, 11.0, 7.0, 6.0, -2.0, 1.0]);
+    }
+    if let Ok(other) = Gpu::new(1) {
+        let foreign = other.buffer::<f32>(a.len()).unwrap();
+        assert!(matches!(blas.sgemm(&shape, &foreign, &b, &mut c), Err(Error::WrongContext)));
+    }
+    let mut short = gpu.buffer::<f32>(5).unwrap();
+    assert!(matches!(blas.sgemm(&shape, &short, &b, &mut c), Err(Error::Lengths { .. })));
+    assert!(matches!(blas.sgemm(&shape, &a, &short, &mut c), Err(Error::Lengths { .. })));
+    assert!(matches!(blas.sgemm(&shape, &a, &b, &mut short), Err(Error::Lengths { .. })));
+}
