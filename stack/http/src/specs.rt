@@ -6,12 +6,11 @@
 //! From stack/, run `export STACK_OUT=/tmp/rattle-stack-out; bash ./test.sh`, then
 //! run `"$STACK_OUT/asked/http_specs" --write` to rewrite the copies.
 
-#![never_panics]
-
 const FILES: [&str; 7] = [
     "Grammar", "Reading", "Host", "Requests", "Heads", "Lines", "Runs",
 ];
 
+#[unconfined]
 fn main() -> u8 {
     let write = std::env::args().any(|argument| argument == "--write");
     let mut bad = false;
