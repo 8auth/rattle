@@ -8,7 +8,7 @@ Let an `async` closure lend what it captured to the future of each call. Then on
 
 # Motivation
 
-`AsyncFn`, `AsyncFnMut` and `AsyncFnOnce` bounds work today, and [this program](../rattle/tests/dialect/async_bounds/src/main.rs) uses them. But the usual reason to write `AsyncFnMut` is a closure that changes something, and that is what can't be passed:
+`AsyncFn`, `AsyncFnMut` and `AsyncFnOnce` bounds work today, and [this program](../rattle/tests/dialect/async_bounds/src/main.rt) uses them. But the usual reason to write `AsyncFnMut` is a closure that changes something, and that is what can't be passed:
 
 ```rust
 async fn each(items: &[u8], mut f: impl AsyncFnMut(u8)) {
