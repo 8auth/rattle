@@ -105,6 +105,7 @@ if [ -z "${STACK_BUILD_ONLY:-}" ]; then
     STACK_PROGRAMS="$STACK_PROGRAMS
 http_specs	http/src/specs.rt"
     export STACK_PROGRAMS
+    specs=1
   fi
   if command -v python3 > /dev/null; then
     # The proofs have to be about the request heads that the tests use (http/README.md).
@@ -123,7 +124,8 @@ fi
 package=$(bash ./compiler.sh)
 out=${STACK_OUT:-$(mktemp -d)}
 STACK_OUT=$out bash ./rattle.sh "$package" "$@" || fail "the Rattle build or a test (see above)"
-if [ -x "$out/asked/http_specs" ]; then
+# A program that was not built fails here too.
+if [ -n "${specs:-}" ]; then
   "$out/asked/http_specs" || fail "http: grammar copies differ from rattle/examples/http"
 fi
 for program in "$out"/programs/*_main; do
