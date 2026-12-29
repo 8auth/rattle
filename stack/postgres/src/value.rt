@@ -765,10 +765,17 @@ impl FromText for TimestampTz {
             _ => {}
         }
         let bytes = text.as_bytes();
+        // PostgreSQL writes an astronomical year 0 as `0001 ... BC`; accept
+        // that suffix here so a value round-trips between the two forms.
+        let (bytes, bc) = match bytes.strip_suffix(b" BC") {
+            Some(rest) => (rest, true),
+            None => (bytes, false),
+        };
         let Some(space) = bytes.iter().position(|&c| c == b' ') else {
             return Err(Error::BadValue("timestamptz has no space between the date and the time"));
         };
         let (year, month, day) = parse_date_part(&bytes[..space])?;
+        let year = if bc { 1 - year } else { year };
         let (hour, minute, second, microsecond, offset_seconds) = parse_time_offset(&bytes[space + 1..])?;
         TimestampTz::new(year, month, day, hour, minute, second, microsecond, offset_seconds)
     }
