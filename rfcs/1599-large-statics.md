@@ -1,5 +1,5 @@
 - Start date: 2026-12-23
-- RFC PR: (fill in after opening)
+- RFC PR: #1599
 - Tracking issue: #1358
 
 # Summary
@@ -114,6 +114,7 @@ A `str` also has to be valid UTF-8. For a `&'static str`, the proof has the fiel
 
 1. The sealed reader and its lemmas in the logic, with tests in `rattle/logic/checker/tests`.
 2. The proof generator, with the cases of `tests/unsupported/data/src/statics.rt` moved to a new example under `tests/examples/constants`.
+   Both cases there (65,537 bytes and 10,001 pairs) move. A repeat such as `[0; 70_000]` stays as a control, one static holds a small and a large table (the small one's elements stay provable), and a proof of the length alone passes at 65,536 and at 65,537 elements.
 3. `bytes_constant`, only if someone needs tables of many megabytes.
 4. Strings, and the guide.
 
@@ -122,6 +123,8 @@ A `str` also has to be valid UTF-8. For a `&'static str`, the proof has the fiel
 Sealing adds nothing to the trusted base. `sealed_read` is defined, not postulated, and each fact about it is proved in the logic from the value in the MIR. A wrong mark in the proof generator, which isn't trusted, gives a proof that AnTT rejects.
 
 What an author can prove gets weaker for a sealed static, never stronger. The one risk is a contract that reads as if it said more than it does, since `WORDS` in a contract is then a value that nobody can compute. It is still the true value, so a clause about it is true whenever it is proved.
+
+The size limit only decides which reader the generator names; it is not part of what the checker proves. The obligation that matters is that the sealed model agrees with the initializer, and `sealed_read r k ≡ r.read k` holds by definition. So a short table sealed by mistake is still sound: a caller only loses the computation of its elements.
 
 `bytes_constant` would change the trusted semantics of MIR. Its meaning has to be the array of the same bytes, and a theorem should say that the two ways of writing one array denote the same values, so that a reviewer can check that instead of each use.
 
@@ -147,6 +150,7 @@ Other provers let an author mark a definition so that no goal unfolds it. Packin
 
 # Unresolved questions
 
+- A proof of the length that relied on the reduction to `listed` needs the equality from `sealed_table` once the table is sealed. The generator has to supply that rewrite; how is for the implementation to settle.
 - Should an author be able to seal a short static too?
 - Should a contract be able to get one element of a sealed table, by a proof that computes only that one? With `bytes_constant` this is a division and a remainder.
 - Which limit holds for a sealed static? Something has to stop a file of a gigabyte before AnTT runs.
@@ -154,3 +158,4 @@ Other provers let an author mark a definition so that no goal unfolds it. Packin
 # Revisions
 
 - 2026-12-23: first draft.
+- 2026-12-29: separated the size limit from what is proved, and named the boundary cases, after review by @papaonlegs.
