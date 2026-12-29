@@ -15,7 +15,7 @@ mod unix;
 use crate::error::Error;
 use crate::pool::{Pool, PoolError};
 use crate::resp::{command, Limits, Parser, Value};
-use crate::reuse::PoolOptions;
+use crate::reuse::{self, PoolOptions, Why};
 use crate::{Config, Connection, Options};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -1723,4 +1723,186 @@ fn a_connection_with_a_half_read_answer_is_closed_and_never_handed_out_again() {
     pool.close();
     many.wait_ended(1);
     many.finish();
+}
+
+/// Runs `with` on a connection from a pool of one, gives it back, and says
+/// whether the pool kept it.
+fn kept_after(pool: &Pool, with: impl FnOnce(&mut Connection)) -> bool {
+    let mut db = pool.get().unwrap();
+    with(&mut db);
+    assert!(db.is_usable());
+    drop(db);
+    let stats = pool.stats();
+    assert_eq!(stats.open, stats.idle);
+    stats.idle == 1
+}
+
+#[test]
+fn every_command_that_changes_the_session_closes_its_connection() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    let commands: &[&[&[u8]]] = &[
+        &[b"QUIT"],
+        &[b"DISCARD"],
+        &[b"READONLY"],
+        &[b"ASKING"],
+        &[b"PSUBSCRIBE", b"news.*"],
+        &[b"SSUBSCRIBE", b"news"],
+        &[b"UNSUBSCRIBE"],
+        &[b"PUNSUBSCRIBE"],
+        &[b"SUNSUBSCRIBE"],
+        &[b"CLIENT", b"TRACKING", b"ON"],
+        &[b"CLIENT", b"NO-EVICT", b"ON"],
+        &[b"CLIENT", b"NO-TOUCH", b"ON"],
+        &[b"CLIENT", b"SETNAME", b"reports"],
+        &[b"client", b"Tracking", b"on"],
+    ];
+    for args in commands {
+        let name = args.iter().map(|a| String::from_utf8_lossy(a)).collect::<Vec<_>>().join(" ");
+        assert!(!kept_after(&pool, |db| { db.command(args).unwrap(); }), "{name} left its connection in the pool");
+        assert!(!kept_after(&pool, |db| { db.pipe(&[&[b"GET", b"k"], args]).unwrap(); }), "{name} in a pipeline left its connection in the pool");
+    }
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_command_that_leaves_the_session_alone_keeps_its_connection() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    let commands: &[&[&[u8]]] = &[
+        &[b"PING"],
+        &[b"SET", b"select", b"quit"],
+        &[b"CLIENT"],
+        &[b"CLIENT", b"ID"],
+        &[b"CLIENT", b"GETNAME"],
+        &[b"CLIENT", b"TRACKINGINFO"],
+    ];
+    for args in commands {
+        assert!(kept_after(&pool, |db| { db.command(args).unwrap(); }), "{args:?}");
+    }
+    assert!(kept_after(&pool, one_get));
+    assert_eq!(many.accepted(), 1);
+    pool.close();
+    many.finish();
+}
+
+fn aging_pool(many: &Many, max_lifetime: Option<Duration>, max_idle_age: Option<Duration>) -> Pool {
+    Pool::new(&many.config(), &options(), &PoolOptions { max_size: 1, checkout_timeout: Duration::from_secs(5), max_lifetime, max_idle_age }).unwrap()
+}
+
+#[test]
+fn an_idle_connection_that_is_idle_too_long_is_closed_and_replaced() {
+    let many = Many::serving();
+    let pool = aging_pool(&many, None, Some(Duration::from_millis(100)));
+    assert!(kept_after(&pool, one_get));
+    std::thread::sleep(Duration::from_millis(150));
+    let mut db = pool.get().unwrap();
+    one_get(&mut db);
+    assert_eq!((many.accepted(), pool.stats().open), (2, 1));
+    many.wait_ended(1);
+    drop(db);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn on_idle_closes_by_age_and_by_idle_time_at_the_limit() {
+    let options = PoolOptions { max_lifetime: Some(Duration::from_secs(100)), max_idle_age: Some(Duration::from_secs(10)), ..PoolOptions::default() };
+    let born = Instant::now();
+    let at = |ms: u64| born + Duration::from_millis(ms);
+    assert_eq!(reuse::on_idle(&options, born, at(5_000), at(14_999)), None);
+    assert_eq!(reuse::on_idle(&options, born, at(5_000), at(15_000)), Some(Why::TooLongIdle));
+    assert_eq!(reuse::on_idle(&options, born, at(99_000), at(99_999)), None);
+    assert_eq!(reuse::on_idle(&options, born, at(99_000), at(100_000)), Some(Why::TooOld));
+    let no_limits = PoolOptions { max_lifetime: None, max_idle_age: None, ..options };
+    assert_eq!(reuse::on_idle(&no_limits, born, born, at(100_000_000)), None);
+}
+
+#[test]
+fn a_connection_past_its_lifetime_is_closed_when_it_is_returned() {
+    let many = Many::serving();
+    let pool = aging_pool(&many, Some(Duration::from_millis(100)), None);
+    assert!(!kept_after(&pool, |db| {
+        one_get(db);
+        std::thread::sleep(Duration::from_millis(150));
+    }));
+    many.wait_ended(1);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn close_wakes_a_waiting_get_and_closes_what_comes_back() {
+    let many = Many::serving();
+    let pool = pool_of(&many, 1);
+    let mut held = pool.get().unwrap();
+    let other = pool.clone();
+    let waiter = std::thread::spawn(move || {
+        let start = Instant::now();
+        (other.get().map(drop), start.elapsed())
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    pool.close();
+    let (got, took) = waiter.join().unwrap();
+    assert_eq!(got, Err(PoolError::Closed));
+    assert!(took < Duration::from_secs(3), "took {took:?}");
+    assert_eq!(pool.get().map(drop), Err(PoolError::Closed));
+    one_get(&mut held);
+    drop(held);
+    many.wait_ended(1);
+    let stats = pool.stats();
+    assert_eq!((stats.open, stats.idle, stats.closed), (0, 0, true));
+    many.finish();
+}
+
+#[test]
+fn a_failed_sign_in_gives_its_place_back() {
+    let many = Many::start(&Arc::new(AtomicUsize::new(0)), |n, p| {
+        while let Some(command) = try_read_command(p) {
+            p.send(&match command[0].as_slice() {
+                b"AUTH" if n < 2 => err("WRONGPASS invalid username-password pair"),
+                b"GET" => bulk(b"value"),
+                _ => simple("OK"),
+            });
+        }
+    });
+    let pool = Pool::new(&many.config().password("pencil"), &options(), &PoolOptions { max_size: 1, checkout_timeout: Duration::from_secs(5), ..PoolOptions::default() }).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(pool.get(), Err(PoolError::Connect(_))));
+        assert_eq!(pool.stats().open, 0);
+    }
+    one_get(&mut pool.get().unwrap());
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn a_sign_in_that_is_never_answered_ends_with_the_checkout_time() {
+    let many = Many::start(&Arc::new(AtomicUsize::new(0)), |_, p| while try_read_command(p).is_some() {});
+    let pool = Pool::new(&many.config().password("pencil"), &options(), &PoolOptions { max_size: 1, checkout_timeout: Duration::from_millis(300), ..PoolOptions::default() }).unwrap();
+    let start = Instant::now();
+    let got = pool.get().map(drop);
+    let took = start.elapsed();
+    assert!(matches!(got, Err(PoolError::Timeout { .. })), "{got:?}");
+    assert!(took < Duration::from_secs(3), "took {took:?}");
+    assert_eq!(pool.stats().open, 0);
+    pool.close();
+    many.finish();
+}
+
+#[test]
+fn pool_options_that_cannot_work_are_refused() {
+    let good = PoolOptions::default();
+    let zero = Duration::ZERO;
+    for bad in [
+        PoolOptions { max_size: 0, ..good },
+        PoolOptions { checkout_timeout: zero, ..good },
+        PoolOptions { checkout_timeout: Duration::MAX, ..good },
+        PoolOptions { max_lifetime: Some(zero), ..good },
+        PoolOptions { max_idle_age: Some(zero), ..good },
+    ] {
+        assert!(matches!(Pool::new(&Config::new("127.0.0.1", 1), &options(), &bad), Err(Error::BadRequest(_))), "{bad:?}");
+    }
+    assert!(Pool::new(&Config::new("127.0.0.1", 1), &options(), &PoolOptions { max_lifetime: None, max_idle_age: None, ..good }).is_ok());
 }
