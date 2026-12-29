@@ -47,8 +47,8 @@ fn absolute(path: &Path) -> PathBuf {
     out
 }
 
-fn is_word(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 128
+fn is_word(character: char) -> bool {
+    character == '_' || character.is_alphanumeric()
 }
 
 fn clean_body(body: &str) -> String {
@@ -74,33 +74,39 @@ fn clean_body(body: &str) -> String {
 
 fn declarations(body: &str) -> Vec<String> {
     let body = clean_body(body);
-    let bytes = body.as_bytes();
+    let chars: Vec<(usize, char)> = body.char_indices().collect();
     let mut found = Vec::new();
     let mut at = 0;
-    while at + 3 <= bytes.len() {
-        if &bytes[at..at + 3] == b"pub" && (at == 0 || !is_word(bytes[at - 1])) {
+    while at + 2 < chars.len() {
+        let (start, character) = chars[at];
+        if character == 'p'
+            && body[start..].starts_with("pub")
+            && (at == 0 || !is_word(chars[at - 1].1))
+        {
             let mut cursor = at + 3;
-            if bytes.get(cursor) == Some(&b' ') {
+            if cursor < chars.len() && chars[cursor].1 == ' ' {
                 cursor += 1;
-                if body[cursor..].starts_with("safe ") {
+                if cursor < chars.len() && body[chars[cursor].0..].starts_with("safe ") {
                     cursor += 5;
-                } else if body[cursor..].starts_with("unsafe ") {
+                } else if cursor < chars.len() && body[chars[cursor].0..].starts_with("unsafe ") {
                     cursor += 7;
                 }
-                if body[cursor..].starts_with("fn") {
+                if cursor + 1 < chars.len() && body[chars[cursor].0..].starts_with("fn") {
                     cursor += 2;
-                    if bytes.get(cursor) == Some(&b' ') {
+                    if cursor < chars.len() && chars[cursor].1 == ' ' {
                         cursor += 1;
-                        let start = cursor;
-                        while cursor < bytes.len() && is_word(bytes[cursor]) {
-                            cursor += 1;
-                        }
-                        let end = cursor;
-                        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
-                            cursor += 1;
-                        }
-                        if end > start && bytes.get(cursor) == Some(&b'(') {
-                            found.push(body[start..end].to_string());
+                        if cursor < chars.len() {
+                            let name_start = chars[cursor].0;
+                            while cursor < chars.len() && is_word(chars[cursor].1) {
+                                cursor += 1;
+                            }
+                            let name_end = if cursor < chars.len() { chars[cursor].0 } else { body.len() };
+                            while cursor < chars.len() && chars[cursor].1.is_whitespace() {
+                                cursor += 1;
+                            }
+                            if cursor < chars.len() && chars[cursor].1 == '(' && name_end > name_start {
+                                found.push(body[name_start..name_end].to_string());
+                            }
                         }
                     }
                 }
@@ -339,5 +345,14 @@ mod tests {
         expected.insert(("a.dll".to_string(), "One".to_string()));
         expected.insert(("b.dll".to_string(), "Two".to_string()));
         assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn unicode_word_boundaries() {
+        let text = "«pub fn Guillemet(\npub fn Space\u{a0}(\npub fn Éclair(\népub fn Hidden(\n";
+        assert_eq!(
+            declarations(text),
+            vec!["Guillemet".to_string(), "Space".to_string(), "Éclair".to_string()]
+        );
     }
 }
