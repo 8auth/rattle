@@ -112,7 +112,8 @@ impl BlasLibrary {
     }
 
     #[cfg(test)]
-    pub fn stub(symbol: fn(&str) -> Handle) -> Self {
+    /// Each non-null address must point to a function with that cuBLAS export's ABI.
+    pub unsafe fn stub(symbol: fn(&str) -> Handle) -> Self {
         Self(BlasLibraryKind::Stub(symbol))
     }
 

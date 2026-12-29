@@ -11,13 +11,13 @@ use crate::{Buffer, Element, Error, Gpu};
 use gpu_core::GemmShape;
 use std::ffi::{c_int, c_void};
 
-type Create = unsafe extern "system" fn(*mut Handle) -> c_int;
-type Destroy = unsafe extern "system" fn(Handle) -> c_int;
-type Sgemm = unsafe extern "system" fn(
+pub(super) type Create = unsafe extern "system" fn(*mut Handle) -> c_int;
+pub(super) type Destroy = unsafe extern "system" fn(Handle) -> c_int;
+pub(super) type Sgemm = unsafe extern "system" fn(
     Handle, c_int, c_int, c_int, c_int, c_int,
     *const f32, *const f32, c_int, *const f32, c_int, *const f32, *mut f32, c_int,
 ) -> c_int;
-type GemmEx = unsafe extern "system" fn(
+pub(super) type GemmEx = unsafe extern "system" fn(
     Handle, c_int, c_int, c_int, c_int, c_int,
     *const c_void, *const c_void, c_int, c_int, *const c_void, c_int, c_int,
     *const c_void, *mut c_void, c_int, c_int, c_int, c_int,

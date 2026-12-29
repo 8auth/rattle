@@ -326,6 +326,8 @@ fn cublas_multiplies_packed_rectangular_matrices() {
 }
 
 fn blas_stub_symbol(name: &str) -> Handle {
+    use crate::blas::{Create, Destroy, Sgemm};
+
     unsafe extern "system" fn create(out: *mut Handle) -> c_int {
         // SAFETY: Blas supplies a writable handle slot. This stub handle is only compared.
         unsafe { *out = 1usize as Handle };
@@ -343,16 +345,20 @@ fn blas_stub_symbol(name: &str) -> Handle {
         if handle as usize == 1 { 0 } else { 1 }
     }
 
-    match name {
-        "cublasCreate_v2" => create as *const () as Handle,
-        "cublasDestroy_v2" => destroy as *const () as Handle,
-        "cublasSgemm_v2" => sgemm as *const () as Handle,
-        _ => std::ptr::null_mut(),
+    // SAFETY: each typed system-ABI pointer is returned as the address of its matching export.
+    unsafe {
+        match name {
+            "cublasCreate_v2" => std::mem::transmute::<Create, Handle>(create),
+            "cublasDestroy_v2" => std::mem::transmute::<Destroy, Handle>(destroy),
+            "cublasSgemm_v2" => std::mem::transmute::<Sgemm, Handle>(sgemm),
+            _ => std::ptr::null_mut(),
+        }
     }
 }
 
 #[test]
 fn gemm_f16_checks_buffers_passes_cublas_arguments_and_waits() {
+    use crate::blas::GemmEx;
     use crate::driver::{Address, BlasLibrary};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -403,9 +409,16 @@ fn gemm_f16_checks_buffers_passes_cublas_arguments_and_waits() {
     api.context_synchronize = wait;
     let gpu = Gpu { api, device: 0, context: std::ptr::null_mut() };
     let other = Gpu { api: Api::stub(), device: 1, context: 1usize as Handle };
-    let library = BlasLibrary::stub(|name| {
-        if name == "cublasGemmEx" { gemm_ex as *const () as Handle } else { blas_stub_symbol(name) }
-    });
+    // SAFETY: the extra export is a GemmEx pointer, and the ordinary exports come from blas_stub_symbol.
+    let library = unsafe {
+        BlasLibrary::stub(|name| {
+            if name == "cublasGemmEx" {
+                std::mem::transmute::<GemmEx, Handle>(gemm_ex)
+            } else {
+                blas_stub_symbol(name)
+            }
+        })
+    };
     let blas = gpu.blas_with_library(library).unwrap();
     let shape = gpu_core::GemmShape::new(2, 4, 3).unwrap();
     let a = gpu.buffer::<u16>(6).unwrap();
@@ -446,7 +459,9 @@ fn a_cublas_library_without_gemm_ex_still_serves_sgemm() {
     let mut api = Api::stub();
     api.context_synchronize = wait;
     let gpu = Gpu { api, device: 0, context: std::ptr::null_mut() };
-    let blas = gpu.blas_with_library(BlasLibrary::stub(blas_stub_symbol)).unwrap();
+    // SAFETY: the stub returns matching system-ABI functions for the required exports.
+    let library = unsafe { BlasLibrary::stub(blas_stub_symbol) };
+    let blas = gpu.blas_with_library(library).unwrap();
     let shape = gpu_core::GemmShape::new(1, 1, 1).unwrap();
     let half = gpu.buffer::<u16>(1).unwrap();
     let input = gpu.buffer::<f32>(1).unwrap();
