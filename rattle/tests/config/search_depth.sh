@@ -43,9 +43,7 @@ END
 # refused_at DEPTH MESSAGE
 refused_at() {
     ! mir "$1" 2> errors &&
-        sed -E 's/^error\[[^]]+\]: /error: /' errors > errors.plain &&
-        grep -qxF "error: $2" errors.plain &&
-        ! grep '^error' errors.plain | grep -qvFx "error: $2" ||
+        want="error: $2" awk '{ s = $0; sub(/^error\[[a-z0-9-]+\]: /, "error: ", s); if (s == ENVIRON["want"]) ok = 1; else if (s ~ /^error/) bad = 1 } END { exit !(ok && !bad) }' errors ||
         { echo "at depth $1, this should be the only error: $2"; cut -c -200 errors app.rt; exit 1; }
 }
 
