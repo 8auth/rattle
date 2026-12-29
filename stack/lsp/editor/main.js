@@ -3,7 +3,7 @@
 //
 // The editor's side of the Rattle language server: starts the program that the
 // user's own settings name, and shows its errors, hovers, definitions,
-// references and completions. It has no other parts, downloads nothing and
+// references, completions and renames. It has no other parts, downloads nothing and
 // sends nothing.
 "use strict";
 
@@ -41,6 +41,7 @@ function activate(context) {
         languages.registerDefinitionProvider(FILES, {provideDefinition: definition}),
         languages.registerReferenceProvider(FILES, {provideReferences: references}),
         languages.registerCompletionItemProvider(FILES, {provideCompletionItems: completion}, ".", ":"),
+        languages.registerRenameProvider(FILES, {prepareRename, provideRenameEdits: rename}),
     );
     return restart();
 }
@@ -145,6 +146,39 @@ async function definition(document, position) {
 
 async function references(document, position, {includeDeclaration}) {
     return (await ask("references", document, position, {includeDeclaration}))?.map(place);
+}
+
+async function prepareRename(document, {line, character}) {
+    if (!isReady) return null;
+    const found = await client.askResult("textDocument/prepareRename", {
+        textDocument: {uri: document.uri.toString()},
+        position: {line, character},
+    });
+    return found && range(found);
+}
+
+async function rename(document, {line, character}, newName) {
+    if (!isReady) return null;
+    const found = await client.askResult("textDocument/rename", {
+        textDocument: {uri: document.uri.toString()},
+        position: {line, character},
+        newName,
+    });
+    if (!found) return null;
+    const edit = new vscode.WorkspaceEdit();
+    if (Array.isArray(found.documentChanges)) {
+        for (const change of found.documentChanges) {
+            if (!change.textDocument?.uri || !Array.isArray(change.edits)) continue;
+            const file = vscode.Uri.parse(change.textDocument.uri);
+            for (const {range: where, newText} of change.edits) edit.replace(file, range(where), newText);
+        }
+    } else if (found.changes) {
+        for (const [uri, edits] of Object.entries(found.changes)) {
+            const file = vscode.Uri.parse(uri);
+            for (const {range: where, newText} of edits) edit.replace(file, range(where), newText);
+        }
+    }
+    return edit;
 }
 
 async function completion(document, position) {
