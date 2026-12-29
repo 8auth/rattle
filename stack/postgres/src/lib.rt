@@ -718,7 +718,9 @@ impl Connection {
     fn read_listening(&mut self) -> Result<Vec<String>, Error> {
         // Plain and unnamed: the internal check must not use or evict a kept statement.
         let bytes = frontend::query("SELECT pg_catalog.pg_listening_channels()", &[])?;
-        let rows = self.run_with_timeout(&bytes, LISTENING_CHECK_TIMEOUT.min(self.options.timeout))?;
+        // No cancel: this check runs while the connection is being returned, so
+        // a stuck server must not hold the caller for an extra cancel timeout.
+        let rows = self.run_with_timeout(&bytes, LISTENING_CHECK_TIMEOUT.min(self.options.timeout), false)?;
         let mut channels = Vec::new();
         for row in rows.iter() {
             let name = row.get_text(0)?.ok_or(Error::Protocol("pg_listening_channels returned NULL"))?;
