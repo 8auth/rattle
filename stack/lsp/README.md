@@ -51,15 +51,18 @@ lsp -- rattle analysis src/lib.rt --crate-name hello --output {analysis} --inter
 The server replaces the argument `{analysis}` with a temporary file name.
 The compiler checks the crate and writes one line per place it can report.
 Each line starts with a kind, a file, a start and an end, separated by tabs.
-Offsets count bytes from zero and exclude the end. A `method` line gives
+Offsets count bytes from zero after any leading UTF-8 byte order mark
+and exclude the end. A `method` line gives
 the span of the call, then the file, start and end of the method's name.
 The server skips unknown kinds and ignores reports larger than 4 MiB.
 
 After a successful check, the server uses these answers to choose among
 the declarations it found itself. An edit in the editor discards them.
 Before using an answer, the server also compares the names and file
-metadata of closed source files in the crate with those at the start of
-the check. If they changed, it gives the usual candidates and schedules
+metadata of closed source files under the crate folder with those at the
+start of the check. It cannot detect edits to files outside that folder,
+including files loaded through `--source-folder`. If a tracked file
+changes, the server gives the usual candidates and schedules
 another check. The comparison includes modules in hidden folders, `target`
 and `node_modules`. If a folder cannot be read, a link leads to a source
 or folder, or the walk exceeds 20,000 entries, the server keeps the usual

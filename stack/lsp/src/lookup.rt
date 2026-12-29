@@ -308,15 +308,19 @@ pub fn with_calls(
         Some(Named::Other(key)) => (name, key),
     };
     let name = own_name(&source, token, name);
-    let target = check.and_then(|check| check.method(workspace, path, source.call_end(token)?));
+    let target = check.and_then(|check| check.method(workspace, path, source.analysis_offset(source.call_end(token)?)));
     for is_near in [true, false] {
         let files = if is_near { workspace.crate_of(path) } else { workspace.files() };
         let mut found = choose(&declared(workspace, files, name), path, &key);
         if !found.is_empty() {
             if key.reach == Reach::Dot(None)
                 && let Some(method) = target
-                && method.call_start <= source.tokens[token].start
-                && let Some(at) = found.iter().position(|f| f.path == method.file && f.at == method.name)
+                && method.call_start <= source.analysis_offset(source.tokens[token].start)
+                && let Some(at) = found.iter().position(|f| {
+                    f.path == method.file && workspace.source(&f.path).is_some_and(|file| {
+                        (file.analysis_offset(f.at.start)..file.analysis_offset(f.at.end)) == method.name
+                    })
+                })
             {
                 return vec![found.swap_remove(at)];
             }

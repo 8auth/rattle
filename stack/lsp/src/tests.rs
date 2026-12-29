@@ -1111,6 +1111,30 @@ fn the_compiler_distinguishes_methods_with_the_same_name() {
     assert_eq!(ask(&mut editor, calls, "x.len"), [0, 1]);
 }
 
+#[cfg(unix)]
+#[test]
+fn method_offsets_exclude_a_leading_byte_order_mark_in_either_file() {
+    let calls = "fn f(x: &A) { x.len(); }";
+    let methods = "impl A { fn len(&self) {} }\nimpl B { fn len(&self) {} }";
+    let call = calls.find("x.len()").unwrap();
+    let name = methods.find("len").unwrap();
+    let script = format!("printf 'method\\tsrc/lib.rt\\t{call}\\t{}\\tsrc/types.rt\\t{name}\\t{}\\n' > \"$1\"
+        printf 'warning: checked\\n --> src/lib.rt:1:1\\n'", call + 7, name + 3);
+    for (caller, target) in [("\u{feff}", ""), ("", "\u{feff}"), ("\u{feff}", "\u{feff}")] {
+        let types = format!("{target}{methods}");
+        let mut editor = Editor::new(&["sh", "-c", &script, "check", "{analysis}"], &[("src/lib.rt", ""), ("src/types.rt", &types)]);
+        let uri = editor.folder.uri("src/lib.rt");
+        editor.open("src/lib.rt", &format!("{caller}{calls}"));
+        assert!(editor.check()[0].contains("checked"));
+        let column = caller.encode_utf16().count() + call + 3;
+        let place = format!(r#"{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":0,"character":{column}}}}}"#);
+        let answer = editor.ask("textDocument/definition", &place);
+        assert_eq!(answer.matches("start").count(), 1, "{answer}");
+        let start = target.encode_utf16().count() + name;
+        assert!(answer.contains(&format!(r#""start":{{"line":0,"character":{start}}}"#)), "{answer}");
+    }
+}
+
 #[test]
 fn a_check_can_read_modules_that_name_search_skips() {
     for name in ["target", "node_modules", ".hidden"] {
