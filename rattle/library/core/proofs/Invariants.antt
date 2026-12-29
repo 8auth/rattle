@@ -182,7 +182,8 @@ pub from Rattle.core.crate.invariants.Simd {𝓁} use
 pub from Rattle.core.crate.invariants.Slice {𝓁} use
     slice-slots-fill_with_copies, slice-slots-put_clones_of, slice-slots-put_copies,
     slice-slots-put_blocks, slice-slots-put_clones, slice-edit-fill_each, slice-copying-fill_copies,
-    slice-moves-impl-MutSlice-a-T-clone_each_from, slice-moves-impl-MutSlice-a-T-swap_each_with
+    slice-moves-impl-MutSlice-a-T-clone_each_from, slice-moves-impl-MutSlice-a-T-fill_with,
+    slice-moves-impl-MutSlice-a-T-swap_each_with
 pub from Rattle.core.crate.invariants.Sort {𝓁} use
     IsBeforePivot, IsHeapBut, IsInserting, IsMerging, IsPastPivot, IsRun, Layout,
     slice-sort-heap-heap_sort, slice-sort-heap-take_roots,
