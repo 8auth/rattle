@@ -76,7 +76,7 @@ impl<'a> Page<'a> {
         inherited: &mut HashMap<ItemId, Vec<Setting>>,
     ) -> Self {
         let text = written(module);
-        let is_rs = module.path().ends_with(".rs");
+        let is_rs = module.is_rs();
         let mut page = Page {
             module,
             items: Vec::new(),

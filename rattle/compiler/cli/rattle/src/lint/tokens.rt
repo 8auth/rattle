@@ -110,7 +110,7 @@ impl<'a> Tokens<'a> {
             if (self.before(open, 2) == "!" && is_name(name))
                 || (name == "!"
                     && is_name(self.before(open, 2))
-                    && !only_reads(self.before(open, 2)))
+                    && !only_reads(bare(self.before(open, 2))))
             {
                 return true;
             }

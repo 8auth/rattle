@@ -274,6 +274,7 @@ pub fn token_from_in(text: &str, position: usize, is_rs: bool) -> (usize, &str) 
         && word_start == name_at
         && !matches!(kind, syntax::TokenKind::Quoted | syntax::TokenKind::Number)
         && !matches!(word, "self" | "Self" | "crate" | "super" | "_")
+        && !word.starts_with("r#")
         && matches!(word.as_bytes().first(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'_'))
         && let Some(end) = name_at.checked_add(word.len())
         && let Some(raw) = text.get(start..end)
