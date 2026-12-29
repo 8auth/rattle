@@ -14,6 +14,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/context_menu.rt`](src/context_menu.rt) | The menu of an area: opens by right click, a long press, the menu key or Shift+F10, and stays inside the window |
 | [`src/tabs.rt`](src/tabs.rt) | Tabs: Left/Right select and go round, only the selected tab takes Tab, other panels hidden |
 | [`src/accordion.rt`](src/accordion.rt) | Headings with buttons that show or hide named regions, one or several open |
+| [`src/collapsible.rt`](src/collapsible.rt) | A button that shows or hides one region |
 | [`src/slider.rt`](src/slider.rt) | A whole-number slider: arrows, Page Up/Down, Home/End, clamped and snapped to steps |
 | [`src/range_slider.rt`](src/range_slider.rt) | Two slider thumbs for a low and a high value: each has its own label and limits, they can meet but not cross |
 | [`src/switch.rt`](src/switch.rt) | An on/off switch: Space or Enter flips it |
