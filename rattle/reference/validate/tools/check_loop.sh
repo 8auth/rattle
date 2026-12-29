@@ -14,7 +14,7 @@ cp src/Lib.antt "$cache/Lib.antt"
 trap 'cp "$cache/Lib.antt" src/Lib.antt; rm -rf "$probe" "$cache"' EXIT
 $ANTT check src > /dev/null
 $ANTT print "$cache/RattleValidate.Max2Mir.oantt" > "$cache/mine.txt"
-bazel run //reference/validate/tools:compare_terms -- data/t1.kernel.txt "Rattle-t1-crate-src.max2" "$cache/mine.txt" "RattleValidate.Max2Mir.max2_mir"
+bazel run //reference/validate/tools:compare_terms -- "$PWD/data/t1.kernel.txt" "Rattle-t1-crate-src.max2" "$cache/mine.txt" "RattleValidate.Max2Mir.max2_mir"
 # The parse: the tree in Max2Ast is what the grammar makes of the text (run, not proved: the kernel's step limit stops
 # the proof of that equation).
 cat > "$probe" <<'AN'

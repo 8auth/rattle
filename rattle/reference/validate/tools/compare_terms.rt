@@ -146,32 +146,36 @@ fn tokenize(text: &[u8]) -> Vec<Vec<u8>> {
 // Python's text reader validates each 8192-byte input chunk before returning its lines. Keep
 // an incomplete UTF-8 sequence for the next chunk, and only look for complete lines in the
 // validated prefix. A trailing carriage return waits for the next byte to distinguish CRLF.
-fn matching_line<'a>(text: &'a [u8], prefix: &[u8], at_end: bool) -> Option<&'a [u8]> {
-    let mut start = 0;
-    let mut i = 0;
-    while i < text.len() {
+// The scan and line start stay in term_of so each chunk continues where the last one stopped.
+fn matching_line(
+    text: &[u8],
+    prefix: &[u8],
+    at_end: bool,
+    line_start: &mut usize,
+    scan: &mut usize,
+) -> Option<usize> {
+    while *scan < text.len() {
+        let i = *scan;
         if text[i] == b'\n' || text[i] == b'\r' {
             if text[i] == b'\r' && i + 1 == text.len() && !at_end {
                 return None;
             }
-            let line = &text[start..i];
-            if starts_with(line, prefix) {
-                return Some(line);
+            if starts_with(&text[*line_start..i], prefix) {
+                return Some(i);
             }
             let mut end = i + 1;
             if text[i] == b'\r' && end < text.len() && text[end] == b'\n' {
                 end += 1;
             }
-            start = end;
-            i = end;
+            *line_start = end;
+            *scan = end;
         } else {
-            i += 1;
+            *scan += 1;
         }
     }
-    if at_end && start < text.len() {
-        let line = &text[start..];
-        if starts_with(line, prefix) {
-            return Some(line);
+    if at_end && *line_start < text.len() {
+        if starts_with(&text[*line_start..], prefix) {
+            return Some(text.len());
         }
     }
     None
@@ -221,6 +225,8 @@ fn term_of(path: &OsString, name: &[u8]) -> Tree {
     let mut text = Vec::new();
     let mut pending = Vec::new();
     let mut offset = 0;
+    let mut line_start = 0;
+    let mut scan = 0;
     while offset < bytes.len() {
         let end = (offset + 8192).min(bytes.len());
         let mut chunk = pending.clone();
@@ -231,16 +237,16 @@ fn term_of(path: &OsString, name: &[u8]) -> Tree {
         };
         text.extend_from_slice(&chunk[..valid]);
         pending = chunk[valid..].to_vec();
-        if let Some(line) = matching_line(&text, &prefix, false) {
-            return parse_line(line);
+        if let Some(end) = matching_line(&text, &prefix, false, &mut line_start, &mut scan) {
+            return parse_line(&text[line_start..end]);
         }
         offset = end;
     }
     if !pending.is_empty() {
         malformed("a file that is not text");
     }
-    if let Some(line) = matching_line(&text, &prefix, true) {
-        return parse_line(line);
+    if let Some(end) = matching_line(&text, &prefix, true, &mut line_start, &mut scan) {
+        return parse_line(&text[line_start..end]);
     }
     process::exit(2);
 }
