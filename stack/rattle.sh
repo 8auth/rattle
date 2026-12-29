@@ -11,6 +11,7 @@
 # core.rtc, core.rtg and core.rts for each of its seven crates): rattle-std.sh makes one from a compiler. Nothing is
 # proved: every build is --unproved, so run this in a sandbox and trust no result as a theorem. No Bazel and no network.
 # .github/scripts/rattle_compiler.py fetch gets the compiler that CI uses, and calls rattle-std.sh.
+# Programs using the stack's foreign bindings may need a hosted image. These links also need the system C compiler.
 # STACK_OUT names the folder for the outputs (default: a new one). STACK_JOBS (a positive integer, default 4) is how many
 # crates run their tests side by side, STACK_TESTS (the same) how many tests of one crate, and STACK_TEST_TIMEOUT
 # (default 60) the seconds that one test may take.
@@ -100,6 +101,7 @@ KNOWN_TEST_FAILS=(
   "server::tests::asynch::a_head_request_gets_no_body_after_a_panicking_handler|a panic aborts the process under Rattle, so catch_unwind catches nothing"
   "server::tests::asynch::a_101_hands_the_socket_over_and_a_switch_that_cannot_be_served_is_refused|a panic aborts the process under Rattle, so catch_unwind catches nothing"
   "server::tests::transport::a_connection_that_fails_to_set_up_is_closed_unanswered_counted_and_leaves_its_place|a panic aborts the process under Rattle, so catch_unwind catches nothing"
+  "ui_desktop::tests::an_app_that_panics_leaves_the_previous_window_and_environment_in_place|a panic aborts the process under Rattle, so catch_unwind catches nothing"
   "ui_desktop::tests::tasks::work_that_panics_is_an_answer|a panic aborts the process under Rattle, so catch_unwind catches nothing"
   "app::tests::a_packaged_app_has_the_program_its_icon_and_its_files|it starts a process, which Rattle's std does not do yet"
   "app::tests::bash_completes_commands_options_folders_and_shells|it starts a process, which Rattle's std does not do yet"
@@ -234,6 +236,19 @@ link_program() {
   if [[ "$seen " == *" gpu "* ]]; then
     "$rattle" imports "${common[@]}" --output "$into/$name.o" "${objects[@]}" || return
     "${CC:-cc}" "$into/$name.o" -pthread -ldl -o "$into/$name.image" || return
+    image=(--image "$into/$name.image")
+  elif [[ "$seen " == *" foreign "* ]]; then
+    # Retry with a host image when a program's foreign calls require one.
+    local link_log="$into/$name.link.log"
+    if "$rattle" link --unproved "${common[@]}" --output "$into/$name" "${objects[@]}" > "$link_log" 2>&1; then
+      return 0
+    fi
+    if ! grep -Fq 'needs an `--image`' "$link_log"; then
+      cat "$link_log" >&2
+      return 1
+    fi
+    "$rattle" imports "${common[@]}" --output "$into/$name.imports.o" "${objects[@]}" || return
+    "${CC:-cc}" "$into/$name.imports.o" -o "$into/$name.image" -ldl || return
     image=(--image "$into/$name.image")
   fi
   "$rattle" link --unproved "${common[@]}" "${image[@]}" --output "$into/$name" "${objects[@]}"
