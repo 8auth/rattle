@@ -1162,9 +1162,11 @@ fn a_binary_query_reads_values_with_max_statements_zero() {
         p.send(&auth(10, b"SCRAM-SHA-256\0\0"));
         assert!(p.scram("pencil", false));
         p.send(&ready(b'I'));
-        let (sql, values) = p.query();
-        assert_eq!(sql, "SELECT $1::int4");
-        assert_eq!(values, vec![Some(b"7".to_vec())]);
+        let frames: Vec<(u8, Vec<u8>)> = (0..5).map(|_| p.msg()).collect();
+        assert_eq!(frames.iter().map(|f| f.0).collect::<Vec<u8>>(), b"PBDES");
+        let bind = &frames[1].1;
+        // Bind asks for binary result format (one result format code = 1).
+        assert_eq!(&bind[bind.len() - 4..], &[0, 1, 0, 1]);
         // Binary row description (format 1) and binary int4 value.
         let mut rd = (1i16).to_be_bytes().to_vec();
         rd.extend(cstr("n"));

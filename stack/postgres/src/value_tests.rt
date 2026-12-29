@@ -759,5 +759,14 @@ fn binary_getters_reject_wrong_type_oid_or_wrong_length() {
     // integer column with wrong length in binary get_f64.
     let row = Row::with_meta(vec![Some(vec![0u8; 3])], vec![Format::Binary], vec![23]);
     assert!(refused(row.get_f64(0)));
+    // Declared OID must govern the width it accepts.
+    let row = Row::with_meta(vec![Some(vec![0u8; 2])], vec![Format::Binary], vec![23]);
+    assert!(refused(row.get_i64(0)));
+    let row = Row::with_meta(vec![Some(vec![0u8; 2])], vec![Format::Binary], vec![23]);
+    assert!(refused(row.get_i32(0)));
+    let row = Row::with_meta(vec![Some(vec![0u8; 4])], vec![Format::Binary], vec![21]);
+    assert!(refused(row.get_i64(0)));
+    let row = Row::with_meta(vec![Some(vec![0u8; 4])], vec![Format::Binary], vec![21]);
+    assert!(refused(row.get_i32(0)));
 }
 

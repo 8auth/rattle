@@ -154,11 +154,17 @@ impl Row {
                     "f" => Ok(Some(false)),
                     _ => Err(Error::BadValue("not a boolean (t or f)")),
                 },
-                Format::Binary => match bytes {
-                    [0] => Ok(Some(false)),
-                    [1] => Ok(Some(true)),
-                    _ => Err(Error::BadValue("a binary boolean has the wrong length")),
-                },
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    if oid != 0 && oid != 16 {
+                        return Err(Error::BadValue("not a boolean column"));
+                    }
+                    match bytes {
+                        [0] => Ok(Some(false)),
+                        [1] => Ok(Some(true)),
+                        _ => Err(Error::BadValue("a binary boolean has the wrong length")),
+                    }
+                }
             },
         }
     }
