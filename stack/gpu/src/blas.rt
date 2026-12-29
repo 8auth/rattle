@@ -79,8 +79,7 @@ impl Blas<'_> {
                 &beta, c.address as *mut f32, n,
             )
         };
-        status("cublasSgemm_v2", code)?;
-        self.gpu.synchronize()
+        self.gpu.finish_sgemm(code)
     }
 }
 
@@ -91,4 +90,33 @@ impl Drop for Blas<'_> {
             unsafe { (self.destroy)(self.handle) };
         }
     }
+}
+
+impl Gpu {
+    fn finish_sgemm(&self, code: c_int) -> Result<(), Error> {
+        // Even a failed call may have queued work that still uses the buffers.
+        let waited = self.synchronize();
+        status("cublasSgemm_v2", code)?;
+        waited
+    }
+}
+
+#[test]
+fn sgemm_waits_on_error_and_reports_the_first_failure() {
+    use crate::driver::Api;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static WAITED: AtomicBool = AtomicBool::new(false);
+    unsafe extern "system" fn failed_wait() -> c_int {
+        WAITED.store(true, Ordering::SeqCst);
+        719
+    }
+
+    let mut api = Api::stub();
+    api.context_synchronize = failed_wait;
+    let gpu = Gpu { api, device: 0, context: std::ptr::null_mut() };
+    let failed = gpu.finish_sgemm(13);
+    assert!(WAITED.load(Ordering::SeqCst));
+    assert!(matches!(failed, Err(Error::Blas { call: "cublasSgemm_v2", code: 13 })));
+    assert!(matches!(gpu.finish_sgemm(0), Err(Error::Driver { call: "cuCtxSynchronize", code: 719 })));
 }

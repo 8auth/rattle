@@ -288,6 +288,10 @@ fn cublas_multiplies_packed_rectangular_matrices() {
         c.read(&mut got).unwrap();
         assert_eq!(got, [13.0, 11.0, -2.0, 11.0, 7.0, 6.0, -2.0, 1.0]);
     }
+    if let Ok(other) = Gpu::new(1) {
+        let foreign = other.buffer::<f32>(a.len()).unwrap();
+        assert!(matches!(blas.sgemm(&shape, &foreign, &b, &mut c), Err(Error::WrongContext)));
+    }
     let mut short = gpu.buffer::<f32>(5).unwrap();
     assert!(matches!(blas.sgemm(&shape, &short, &b, &mut c), Err(Error::Lengths { .. })));
     assert!(matches!(blas.sgemm(&shape, &a, &short, &mut c), Err(Error::Lengths { .. })));
