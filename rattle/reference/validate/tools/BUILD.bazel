@@ -21,3 +21,10 @@ rattle_binary(
     srcs = ["text_to_antt.rt"],
     deps = ["//library/std"],
 )
+
+rattle_binary(
+    name = "compare_terms",
+    root = "compare_terms.rt",
+    srcs = ["compare_terms.rt"],
+    deps = ["//library/std"],
+)

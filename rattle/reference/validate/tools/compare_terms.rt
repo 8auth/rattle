@@ -1,0 +1,630 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+// Compares two kernel terms as `antt print` writes them for cached modules (.oantt).
+//
+// usage: compare_terms THEIRS_FILE THEIRS_NAME MINE_FILE MINE_NAME
+//
+// This is the Rattle port of the term comparison tool, and keeps its interface and its output byte for
+// byte. Each file holds `antt print` output; the line `"NAME" = TERM` is read from it. The terms
+// are compared after two rewrites, and no other: a list is the same list whether the compiler's
+// `RattleGenerated.Terms.cons` or `std.List`'s `∷` builds it, and the type argument that a list
+// constructor carries is dropped. A literal is read as a number. Exit status 0 if equal, 1 if
+// not (and the first difference is printed), 2 if no line.
+//
+// Tokenizing and comparison work on bytes. Input is validated as UTF-8 in Python's 8192-byte
+// chunks, so an early match can precede later invalid input just as it can in the script. Where
+// the script would end in a traceback (a term that `antt print` does not write, a name that is
+// not text, a file that cannot be read), the port says what is wrong on standard error and exits
+// 1, as the script does; the message differs from a traceback, and nothing else can.
+
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::process;
+
+// A term as the tokens make it: one token, or a list of terms.
+enum Tree {
+    Tok(Vec<u8>),
+    List(Vec<Tree>),
+}
+
+// A term after canon. Str is a token's text. Num is a number's bytes, little-endian and without
+// the zeroes at the top, so that [] and [00] are the number 0 and [01 00] is 1. Tup is a tuple.
+enum Value {
+    Str(Vec<u8>),
+    Num(Vec<u8>),
+    Tup(Vec<Value>),
+}
+
+// The list constructor of std.List, `.◌∷◌`, in UTF-8.
+static CONS_SUFFIX: [u8; 10] = [0x2E, 0xE2, 0x97, 0x8C, 0xE2, 0x88, 0xB7, 0xE2, 0x97, 0x8C];
+
+// Where the script ends in a traceback: say what is wrong, and end as the script does.
+fn malformed(what: &'static str) -> ! {
+    eprintln!("compare_terms: {}", what);
+    process::exit(1);
+}
+
+fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn starts_with(hay: &[u8], needle: &[u8]) -> bool {
+    hay.len() >= needle.len() && same(&hay[0..needle.len()], needle)
+}
+
+fn ends_with(hay: &[u8], needle: &[u8]) -> bool {
+    hay.len() >= needle.len() && same(&hay[hay.len() - needle.len()..], needle)
+}
+
+fn has_byte(hay: &[u8], c: u8) -> bool {
+    for &x in hay {
+        if x == c {
+            return true;
+        }
+    }
+    false
+}
+
+// The spaces the script's regex and split() take: the ASCII ones. Text from `antt print` holds
+// no others.
+fn is_space(c: u8) -> bool {
+    c == b' ' || c == b'\t' || c == b'\n' || c == b'\r' || c == 0x0b || c == 0x0c
+}
+
+fn tok_is(x: &Tree, w: &[u8]) -> bool {
+    match x {
+        Tree::Tok(t) => same(t, w),
+        Tree::List(_) => false,
+    }
+}
+
+// A token's text, where the script would call a text method on it.
+fn as_tok<'a>(x: &'a Tree, what: &'static str) -> &'a [u8] {
+    match x {
+        Tree::Tok(t) => t,
+        Tree::List(_) => malformed(what),
+    }
+}
+
+// The tokens the script's regex picks out: a quoted run, `(`, `)`, a bracketed run, and runs of
+// anything that is not space, punctuation or a quote. A quote or a bracket that never closes
+// matches no alternative, and the regex moves on by one character: so does this, and a `]` that
+// opens nothing is skipped the same way.
+fn tokenize(text: &[u8]) -> Vec<Vec<u8>> {
+    let mut toks = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        let c = text[i];
+        if c == b'"' || c == b'[' {
+            let close = if c == b'"' { b'"' } else { b']' };
+            let mut j = i + 1;
+            while j < text.len() && text[j] != close {
+                j += 1;
+            }
+            if j < text.len() {
+                toks.push(text[i..=j].to_vec());
+                i = j + 1;
+            } else {
+                i += 1;
+            }
+        } else if c == b'(' || c == b')' {
+            toks.push(vec![c]);
+            i += 1;
+        } else if c == b']' || is_space(c) {
+            i += 1;
+        } else {
+            let start = i;
+            while i < text.len()
+                && !is_space(text[i])
+                && text[i] != b'('
+                && text[i] != b')'
+                && text[i] != b'['
+                && text[i] != b']'
+                && text[i] != b'"'
+            {
+                i += 1;
+            }
+            toks.push(text[start..i].to_vec());
+        }
+    }
+    toks
+}
+
+// Python's text reader validates each 8192-byte input chunk before returning its lines. Keep
+// an incomplete UTF-8 sequence for the next chunk, and only look for complete lines in the
+// validated prefix. A trailing carriage return waits for the next byte to distinguish CRLF.
+fn matching_line<'a>(text: &'a [u8], prefix: &[u8], at_end: bool) -> Option<&'a [u8]> {
+    let mut start = 0;
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] == b'\n' || text[i] == b'\r' {
+            if text[i] == b'\r' && i + 1 == text.len() && !at_end {
+                return None;
+            }
+            let line = &text[start..i];
+            if starts_with(line, prefix) {
+                return Some(line);
+            }
+            let mut end = i + 1;
+            if text[i] == b'\r' && end < text.len() && text[end] == b'\n' {
+                end += 1;
+            }
+            start = end;
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    if at_end && start < text.len() {
+        let line = &text[start..];
+        if starts_with(line, prefix) {
+            return Some(line);
+        }
+    }
+    None
+}
+
+// The valid prefix of a chunk, or an error for invalid UTF-8. An incomplete sequence at the
+// end is not an error until the next chunk or end of file supplies its remaining bytes.
+fn utf8_prefix(bytes: &[u8]) -> Result<usize, ()> {
+    match std::str::from_utf8(bytes) {
+        Ok(_) => Ok(bytes.len()),
+        Err(error) => match error.error_len() {
+            Some(_) => Err(()),
+            None => Ok(error.valid_up_to()),
+        },
+    }
+}
+
+fn parse_line(line: &[u8]) -> Tree {
+    let mut at = 0;
+    while at + 3 <= line.len() && !same(&line[at..at + 3], b" = ") {
+        at += 1;
+    }
+    if at + 3 > line.len() {
+        // Cannot happen: the prefix holds a ` = `, and the line begins with the prefix.
+        malformed("a line with no ` = `");
+    }
+    let toks = tokenize(&line[at + 3..]);
+    let mut at_tok = 0;
+    parse(&toks, &mut at_tok)
+}
+
+// The term of the first line that begins with `"NAME" = `, as the script reads it: the tokens
+// after the first ` = ` of the whole line, which is not always the one after the name, for a
+// name can hold ` = ` itself. Ends the process at 2 when no line has that name, as the script
+// does, and prints nothing.
+fn term_of(path: &OsString, name: &[u8]) -> Tree {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(_) => malformed("a file that cannot be read"),
+    };
+    let mut prefix = vec![b'"'];
+    prefix.extend_from_slice(name);
+    prefix.push(b'"');
+    prefix.push(b' ');
+    prefix.push(b'=');
+    prefix.push(b' ');
+    let mut text = Vec::new();
+    let mut pending = Vec::new();
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let end = (offset + 8192).min(bytes.len());
+        let mut chunk = pending.clone();
+        chunk.extend_from_slice(&bytes[offset..end]);
+        let valid = match utf8_prefix(&chunk) {
+            Ok(valid) => valid,
+            Err(_) => malformed("a file that is not text"),
+        };
+        text.extend_from_slice(&chunk[..valid]);
+        pending = chunk[valid..].to_vec();
+        if let Some(line) = matching_line(&text, &prefix, false) {
+            return parse_line(line);
+        }
+        offset = end;
+    }
+    if !pending.is_empty() {
+        malformed("a file that is not text");
+    }
+    if let Some(line) = matching_line(&text, &prefix, true) {
+        return parse_line(line);
+    }
+    process::exit(2);
+}
+
+// One term of tokens: a list when it starts with `(`, and one token otherwise.
+fn parse(toks: &Vec<Vec<u8>>, at: &mut usize) -> Tree {
+    if *at >= toks.len() {
+        // The script's next() on an empty token stream ends in StopIteration.
+        malformed("a term that ends inside a list");
+    }
+    let t = toks[*at].clone();
+    *at += 1;
+    if t.len() == 1 && t[0] == b'(' {
+        let mut out = Vec::new();
+        loop {
+            let x = parse(toks, at);
+            if let Tree::Tok(ref close) = x {
+                if close.len() == 1 && close[0] == b')' {
+                    return Tree::List(out);
+                }
+            }
+            out.push(x);
+        }
+    }
+    Tree::Tok(t)
+}
+
+// The two rewrites and nothing else, as the script's canon does.
+fn canon(x: &Tree) -> Value {
+    if let Tree::Tok(s) = x {
+        return Value::Str(s.clone());
+    }
+    let items = match x {
+        Tree::List(items) => items,
+        Tree::Tok(_) => malformed("a term that is not a list"),
+    };
+    if items.is_empty() {
+        return Value::Tup(Vec::new());
+    }
+    if tok_is(&items[0], b"rec") {
+        // The field's name stays as the token is, and its term is canon-ed.
+        let mut out = vec![Value::Str(b"rec".to_vec())];
+        for f in &items[1..] {
+            let parts = match f {
+                Tree::List(parts) if parts.len() >= 2 => parts,
+                _ => malformed("a `rec` field that is not a name and a term"),
+            };
+            let name = match &parts[0] {
+                Tree::Tok(t) => Value::Str(t.clone()),
+                _ => malformed("a `rec` field name that is not text"),
+            };
+            out.push(Value::Tup(vec![name, canon(&parts[1])]));
+        }
+        return Value::Tup(out);
+    }
+    if tok_is(&items[0], b"con") {
+        // (con "T" . "Ns.ctor" args...), as the tokens split it, or (con "T"."Ns.ctor" args...)
+        // when joined: the same tokens either way, and the type argument is dropped.
+        let rest = &items[1..];
+        let (name, args) = if rest.len() >= 2 && tok_is(&rest[1], b".") {
+            if rest.len() < 3 {
+                malformed("a `con` with a dot and no name");
+            }
+            (&rest[2], &rest[3..])
+        } else {
+            if rest.is_empty() {
+                malformed("a bare `con`");
+            }
+            (&rest[0], &rest[1..])
+        };
+        let bare = strip_chars(as_tok(name, "a `con` name that is not text"), b"\"");
+        if ends_with(&bare, b".[]") {
+            return Value::Str(b"nil".to_vec());
+        }
+        if ends_with(&bare, &CONS_SUFFIX) {
+            let mut out = vec![Value::Str(b"cons".to_vec())];
+            for a in args {
+                out.push(canon(a));
+            }
+            return Value::Tup(out);
+        }
+        let mut out = vec![Value::Str(b"con".to_vec()), Value::Str(bare)];
+        for a in args {
+            out.push(canon(a));
+        }
+        return Value::Tup(out);
+    }
+    if tok_is(&items[0], b"lit") {
+        if items.len() < 3 {
+            malformed("a `lit` without its bytes");
+        }
+        return Value::Tup(vec![Value::Str(b"lit".to_vec()), number(&items[2])]);
+    }
+    if items.len() == 2 {
+        if let Tree::List(inner) = &items[0] {
+            if !inner.is_empty() && tok_is(&inner[0], b"def") {
+                if inner.len() < 2 {
+                    malformed("a `def` without its name");
+                }
+                // ((def "Ns.nil") x): an empty generated list, whatever its argument is.
+                if ends_with(as_tok(&inner[1], "a `def` name that is not text"), b".nil\"") {
+                    return Value::Str(b"nil".to_vec());
+                }
+            }
+        }
+        if let Tree::List(left) = &items[0] {
+            if left.len() == 2 {
+                if let Tree::List(f) = &left[0] {
+                    if !f.is_empty() {
+                        if let Tree::List(def_form) = &f[0] {
+                            if !def_form.is_empty() && tok_is(&def_form[0], b"def") {
+                                if def_form.len() < 2 {
+                                    malformed("a `def` without its name");
+                                }
+                                // ((([def "Ns.cons" ...] ...) head) tail): the generated list's
+                                // constructor is nested one list deeper than the nil form.
+                                if ends_with(as_tok(&def_form[1], "a `def` name that is not text"), b".cons\"")
+                                {
+                                    return Value::Tup(vec![
+                                        Value::Str(b"cons".to_vec()),
+                                        canon(&left[1]),
+                                        canon(&items[1]),
+                                    ]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Value::Tup(items.iter().map(canon).collect())
+}
+
+// Python's str.strip(chars): every leading and trailing character of the set, however many.
+fn strip_chars(s: &[u8], chars: &[u8]) -> Vec<u8> {
+    let mut start = 0;
+    let mut end = s.len();
+    while start < end && has_byte(chars, s[start]) {
+        start += 1;
+    }
+    while end > start && has_byte(chars, s[end - 1]) {
+        end -= 1;
+    }
+    s[start..end].to_vec()
+}
+
+// A literal reads as a number: the groups between the brackets are hex, little-endian, and the
+// zeroes at the top go, so that [00] and [] are the number 0.
+fn number(tok: &Tree) -> Value {
+    let inner = strip_chars(as_tok(tok, "a literal that is not text"), b"[]");
+    let mut bytes = Vec::new();
+    let mut i = 0;
+    while i < inner.len() {
+        if is_space(inner[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < inner.len() && !is_space(inner[i]) {
+            i += 1;
+        }
+        bytes.push(hex(&inner[start..i]));
+    }
+    while !bytes.is_empty() && bytes[bytes.len() - 1] == 0 {
+        bytes.pop();
+    }
+    Value::Num(bytes)
+}
+
+// int(h, 16) as the script's bytes() takes it: an optional sign and 0x prefix, hex digits,
+// and underscores in the places Python accepts. A number outside 0..256 is a ValueError there,
+// and so here.
+fn hex(part: &[u8]) -> u8 {
+    let mut i = 0;
+    let mut neg = false;
+    if !part.is_empty() && (part[0] == b'+' || part[0] == b'-') {
+        neg = part[0] == b'-';
+        i = 1;
+    }
+    let mut prefix_underscore = false;
+    if i + 1 < part.len() && part[i] == b'0' && (part[i + 1] == b'x' || part[i + 1] == b'X') {
+        i += 2;
+        if i < part.len() && part[i] == b'_' {
+            if i + 1 >= part.len() {
+                malformed("a literal that is not hex");
+            }
+            i += 1;
+            prefix_underscore = true;
+        }
+    }
+    let mut v: u32 = 0;
+    let mut seen = false;
+    let mut last_digit = false;
+    while i < part.len() {
+        let c = part[i];
+        if c == b'_' {
+            if prefix_underscore || !last_digit || i + 1 >= part.len() {
+                malformed("a literal that is not hex");
+            }
+            last_digit = false;
+            seen = true;
+            i += 1;
+            continue;
+        }
+        prefix_underscore = false;
+        let d = if c >= b'0' && c <= b'9' {
+            (c - b'0') as u32
+        } else if (c >= b'a' && c <= b'f') || (c >= b'A' && c <= b'F') {
+            let base = if c >= b'a' { b'a' } else { b'A' };
+            (c - base + 10) as u32
+        } else {
+            malformed("a literal that is not hex");
+        };
+        v = v * 16 + d;
+        if v > 255 {
+            v = 256; // the check below refuses it, however many digits follow
+        }
+        last_digit = true;
+        seen = true;
+        i += 1;
+    }
+    if !seen || (neg && v != 0) || v > 255 {
+        malformed("a literal that is not a byte");
+    }
+    v as u8
+}
+
+// The number as Python's %r writes it: decimal, with no separators. The bytes are
+// little-endian and without the zeroes at the top, so the top byte is never zero, and an empty
+// list is 0. School-wise over decimal digits: for each byte from the top, digits = digits * 256
+// + byte, and the carry stays below 256.
+fn decimal(bytes: &[u8]) -> Vec<u8> {
+    if bytes.is_empty() {
+        return b"0".to_vec();
+    }
+    let mut digits: Vec<u8> = Vec::new();
+    for k in (0..bytes.len()).rev() {
+        let mut carry = bytes[k] as usize;
+        let mut i = digits.len();
+        while i > 0 {
+            i -= 1;
+            let d = (digits[i] - b'0') as usize * 256 + carry;
+            digits[i] = b'0' + (d % 10) as u8;
+            carry = d / 10;
+        }
+        while carry > 0 {
+            digits.insert(0, b'0' + (carry % 10) as u8);
+            carry /= 10;
+        }
+    }
+    digits
+}
+
+// Python's %r of a text: quoted, with the quote the text does not hold when it holds one, and
+// the escapes a token can need. Text that is not UTF-8 cannot reach here with output the script
+// would give either: the script fails to read such a file.
+fn py_str(s: &[u8]) -> Vec<u8> {
+    let quote = if has_byte(s, b'\'') && !has_byte(s, b'"') {
+        b'"'
+    } else {
+        b'\''
+    };
+    let mut out = vec![quote];
+    for &c in s {
+        if c == quote || c == b'\\' {
+            out.push(b'\\');
+            out.push(c);
+        } else if c == b'\n' {
+            out.push(b'\\');
+            out.push(b'n');
+        } else if c == b'\r' {
+            out.push(b'\\');
+            out.push(b'r');
+        } else if c == b'\t' {
+            out.push(b'\\');
+            out.push(b't');
+        } else if c < 0x20 || c == 0x7f {
+            out.push(b'\\');
+            out.push(b'x');
+            out.push(hex_digit(c >> 4));
+            out.push(hex_digit(c & 0x0f));
+        } else {
+            out.push(c);
+        }
+    }
+    out.push(quote);
+    out
+}
+
+fn hex_digit(v: u8) -> u8 {
+    if v < 10 {
+        b'0' + v
+    } else {
+        b'a' + v - 10
+    }
+}
+
+fn repr(v: &Value) -> Vec<u8> {
+    match v {
+        Value::Str(s) => py_str(s),
+        Value::Num(n) => decimal(n),
+        Value::Tup(items) => {
+            let mut out = vec![b'('];
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(b',');
+                    out.push(b' ');
+                }
+                out.extend_from_slice(&repr(item));
+                if items.len() == 1 {
+                    out.push(b',');
+                }
+            }
+            out.push(b')');
+            out
+        }
+    }
+}
+
+fn repr_text(v: &Value) -> String {
+    match String::from_utf8(repr(v)) {
+        Ok(s) => s,
+        Err(_) => malformed("a term that is not text"),
+    }
+}
+
+// The first difference as the script writes it: the path, then the two values as %r, or the two
+// lengths. None when the terms are the same.
+fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
+    match (a, b) {
+        (Value::Str(x), Value::Str(y)) => {
+            if same(x, y) {
+                None
+            } else {
+                Some(format!("{}: {} vs {}", path, repr_text(a), repr_text(b)))
+            }
+        }
+        (Value::Num(x), Value::Num(y)) => {
+            if same(x, y) {
+                None
+            } else {
+                Some(format!("{}: {} vs {}", path, repr_text(a), repr_text(b)))
+            }
+        }
+        (Value::Tup(x), Value::Tup(y)) => {
+            if x.len() != y.len() {
+                return Some(format!("{}: lengths {} vs {}", path, x.len(), y.len()));
+            }
+            for i in 0..x.len() {
+                if let Some(d) = first_difference(&x[i], &y[i], &format!("{}/{}", path, i)) {
+                    return Some(d);
+                }
+            }
+            None
+        }
+        _ => Some(format!("{}: {} vs {}", path, repr_text(a), repr_text(b))),
+    }
+}
+
+fn next_arg(args: &mut env::ArgsOs) -> OsString {
+    match args.next() {
+        Some(arg) => arg,
+        // The script's sys.argv[i] ends in IndexError.
+        None => malformed("usage: compare_terms THEIRS_FILE THEIRS_NAME MINE_FILE MINE_NAME"),
+    }
+}
+
+fn main() {
+    let mut args = env::args_os();
+    args.next(); // the program's own path
+    // The script reads its four arguments as it goes: theirs is compared before mine is asked
+    // for, and ends at 2 before a missing fourth argument is missed.
+    let theirs_file = next_arg(&mut args);
+    let theirs_name = next_arg(&mut args).into_vec();
+    let theirs = canon(&term_of(&theirs_file, &theirs_name));
+    let mine_file = next_arg(&mut args);
+    let mine_name = next_arg(&mut args).into_vec();
+    let mine = canon(&term_of(&mine_file, &mine_name));
+    match first_difference(&theirs, &mine, "$") {
+        Some(d) => {
+            println!("DIFFERENT {}", d);
+            process::exit(1);
+        }
+        None => println!("SAME"),
+    }
+}
