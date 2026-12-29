@@ -12,14 +12,14 @@ namespace PTXModel
 inductive MemSpace
   | global
   | shared
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- PTX memory ordering scope for scoped atomic operations. -/
 inductive AtomScope
   | cta
   | gpu
   | sys
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 /-- Registers used by the CTA-level barrier, shared-memory, and atomic model. -/
 inductive CtaReg
@@ -104,8 +104,8 @@ def storeAtomU32 (mem : AtomMem) (address : UInt32) (value : UInt32) : Option At
   let index ← byteIndex address
   storeAtomCell index value mem
 
-/-- What an atomic operation does with a 32-bit cell, besides compare-and-exchange. The types are those
-of PTX: `add`, `minU` and `maxU` are `.u32`, `minS` and `maxS` are `.s32`, and the others are `.b32`. -/
+/-- What an atomic operation does with a cell, besides compare-and-exchange. The types are those of PTX: `add`,
+`minU` and `maxU` are `.u32` or `.u64`, `minS` and `maxS` are `.s32` or `.s64`, and the others are `.b32` or `.b64`. -/
 inductive AtomOp
   | add
   | exch
@@ -131,8 +131,21 @@ def AtomOp.apply (op : AtomOp) (old src : UInt32) : UInt32 :=
   | .or => old ||| src
   | .xor => old ^^^ src
 
-/-- What the cell holds after `atom.cas.b32`. -/
-def atomCas (old expected new : UInt32) : UInt32 :=
+/-- `AtomOp.apply` for a cell of 64 bits. -/
+def AtomOp.apply64 (op : AtomOp) (old src : UInt64) : UInt64 :=
+  match op with
+  | .add => old + src
+  | .exch => src
+  | .minU => if old ≤ src then old else src
+  | .maxU => if old ≤ src then src else old
+  | .minS => if old.toInt64 ≤ src.toInt64 then old else src
+  | .maxS => if old.toInt64 ≤ src.toInt64 then src else old
+  | .and => old &&& src
+  | .or => old ||| src
+  | .xor => old ^^^ src
+
+/-- What the cell holds after `atom.cas.b32` or `atom.cas.b64`. -/
+def atomCas {α : Type} [BEq α] (old expected new : α) : α :=
   if old == expected then new else old
 
 /-- The order of two threads does not change what they leave in a cell, for every operation but
@@ -156,6 +169,27 @@ theorem AtomOp.apply_right_comm (op : AtomOp) (h : op ≠ .exch) (old a b : UInt
       | rfl
       | omega
       | (apply same; apply Int32.toInt_inj.mp; omega)
+
+/-- `AtomOp.apply_right_comm` for a cell of 64 bits. -/
+theorem AtomOp.apply64_right_comm (op : AtomOp) (h : op ≠ .exch) (old a b : UInt64) :
+    op.apply64 (op.apply64 old a) b = op.apply64 (op.apply64 old b) a := by
+  cases op with
+  | exch => exact absurd rfl h
+  | add => simp only [AtomOp.apply64]; rw [UInt64.add_assoc, UInt64.add_comm a, ← UInt64.add_assoc]
+  | and => simp only [AtomOp.apply64]; rw [UInt64.and_assoc, UInt64.and_comm a, ← UInt64.and_assoc]
+  | or => simp only [AtomOp.apply64]; rw [UInt64.or_assoc, UInt64.or_comm a, ← UInt64.or_assoc]
+  | xor => simp only [AtomOp.apply64]; rw [UInt64.xor_assoc, UInt64.xor_comm a, ← UInt64.xor_assoc]
+  | minU | maxU =>
+    simp only [AtomOp.apply64, UInt64.le_iff_toNat_le]
+    (repeat' split) <;> first | rfl | omega | (apply UInt64.toNat_inj.mp; omega)
+  | minS | maxS =>
+    have same (x y : UInt64) (h : x.toInt64 = y.toInt64) : x = y := by
+      simpa using congrArg Int64.toUInt64 h
+    simp only [AtomOp.apply64, Int64.le_iff_toInt_le]
+    (repeat' split) <;> first
+      | rfl
+      | omega
+      | (apply same; apply Int64.toInt_inj.mp; omega)
 
 /-- `exch` leaves the value of the thread that came last. -/
 theorem AtomOp.exch_order : AtomOp.exch.apply (AtomOp.exch.apply 0 1) 2 ≠
@@ -206,7 +240,7 @@ inductive CtaAccessKind
   | read
   | write
   | atomicReadWrite (scope : AtomScope)
-deriving DecidableEq, Repr
+deriving DecidableEq, Repr, Hashable
 
 def CtaAccessKind.isRead : CtaAccessKind → Bool
   | .read => true
@@ -217,7 +251,8 @@ def CtaAccessKind.isAtomic : CtaAccessKind → Bool
   | _ => false
 
 /-- One memory access event tagged with its address space and barrier phase.
-`cta` and `device` say where its thread ran: a launch of a single CTA leaves both at 0. -/
+`cta` and `device` say where its thread ran: a launch of a single CTA leaves both at 0. `width` is its size
+in bytes. -/
 structure CtaAccessEvent where
   threadIdx : UInt32
   space : MemSpace
@@ -226,13 +261,16 @@ structure CtaAccessEvent where
   phase : Nat
   cta : UInt32 := 0
   device : Nat := 0
-deriving DecidableEq, Repr
+  width : Nat := 4
+deriving DecidableEq, Repr, Hashable
 
 /-- Errors raised by phase-locked CTA execution. -/
 inductive CtaError
   | divergentBarrier (phase : Nat)
   | outOfFuel
   | trap (threadIdx : UInt32)
+  /-- The kernel has atomics on `.global` and on `.shared` memory. `AtomMem` is one memory for both. -/
+  | mixedAtomics
 deriving DecidableEq, Repr
 
 /-- Per-thread execution state inside a CTA. -/
@@ -514,14 +552,29 @@ def runCtaPhasesLoop (code : List CtaInstr) (phaseFuel : Nat)
       | .divergent =>
           .error (.divergentBarrier phase)
 
+def CtaInstr.isSharedAtomic : CtaInstr → Bool
+  | .atomU32 _ _ .shared .. => true
+  | .atomCasU32 _ .shared .. => true
+  | _ => false
+
+def CtaInstr.isGlobalAtomic : CtaInstr → Bool
+  | .atomU32 _ _ .global .. => true
+  | .atomCasU32 _ .global .. => true
+  | _ => false
+
+/-- Whether the kernel has atomics on both memory spaces, which `AtomMem` can't keep apart. -/
+def mixesAtomics (code : List CtaInstr) : Bool :=
+  code.any (·.isSharedAtomic) && code.any (·.isGlobalAtomic)
+
 /-- Phase-locked CTA execution starting all `blockDimX` threads at `pc = 0`, `phase = 0`.
-Rejects `blockDimX == 0` with `.trap 0` and checks barrier uniformity at every phase boundary.
+Rejects `blockDimX == 0` with `.trap 0` and atomics on both memory spaces with `.mixedAtomics`, and checks barrier uniformity at every phase boundary.
 Both `phaseFuel` and `maxPhases` are recursion budgets for interpretability, not threat-model
 assumptions or hardware guarantees. -/
 def runCtaPhased (code : List CtaInstr) (blockDimX : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel : Nat := 64) (maxPhases : Nat := 64) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
+  else if mixesAtomics code then .error .mixedAtomics
   else
     let threads := mkCtaThreads blockDimX.toNat 0
     runCtaPhasesLoop code phaseFuel 0 threads globalMem sharedMem atomMem [] maxPhases
@@ -553,13 +606,22 @@ def ctaConcurrent (e1 e2 : CtaAccessEvent) : Bool :=
   else
     e1.space == .global && e2.space == .global
 
+/-- Whether the two events have a byte in common, by their addresses alone. -/
+def CtaAccessEvent.overlaps (e1 e2 : CtaAccessEvent) : Bool :=
+  e1.address.toNat < e2.address.toNat + e2.width && e2.address.toNat < e1.address.toNat + e1.width
+
+/-- Whether the two events have all bytes in common. -/
+def CtaAccessEvent.sameBytes (e1 e2 : CtaAccessEvent) : Bool :=
+  e1.address == e2.address && e1.width == e2.width
+
 /-- Two CTA memory access events conflict (form a data race) iff nothing separates them
-(`ctaConcurrent`), they have the same byte address, and they are neither both non-atomic reads nor
-two atomic operations whose scopes fit (`atomicsFit`). -/
+(`ctaConcurrent`), they have a byte in common, and they are neither both non-atomic reads nor two
+atomic operations on the same bytes whose scopes fit (`atomicsFit`). PTX calls two atomic operations
+"morally strong" only when they overlap completely: one of 32 bits and one of 64 bits race. -/
 def ctaConflicts (e1 e2 : CtaAccessEvent) : Bool :=
   ctaConcurrent e1 e2 &&
-  e1.address == e2.address &&
-  !((e1.kind.isRead && e2.kind.isRead) || atomicsFit e1 e2)
+  e1.overlaps e2 &&
+  !((e1.kind.isRead && e2.kind.isRead) || (e1.sameBytes e2 && atomicsFit e1 e2))
 
 def findCtaConflictWith (e : CtaAccessEvent) : List CtaAccessEvent → Option CtaAccessEvent
   | [] => none
@@ -593,11 +655,30 @@ theorem ctaConcurrent_comm (e1 e2 : CtaAccessEvent) :
   rw [e1.sameCta_comm e2, BEq.comm (a := e1.phase), BEq.comm (a := e1.space) (b := e2.space),
     bne_comm (a := e1.threadIdx), Bool.and_comm (e1.space == .global)]
 
+theorem CtaAccessEvent.overlaps_comm (e1 e2 : CtaAccessEvent) :
+    e1.overlaps e2 = e2.overlaps e1 := by
+  simp only [CtaAccessEvent.overlaps, Bool.and_comm]
+
+theorem CtaAccessEvent.sameBytes_comm (e1 e2 : CtaAccessEvent) :
+    e1.sameBytes e2 = e2.sameBytes e1 := by
+  simp only [CtaAccessEvent.sameBytes]
+  rw [BEq.comm (a := e1.address), BEq.comm (a := e1.width)]
+
+/-- Aligned accesses of one width have a byte in common iff they have the same address. -/
+theorem CtaAccessEvent.overlaps_aligned (e1 e2 : CtaAccessEvent) (w : Nat) (size : w = 4 ∨ w = 8)
+    (w1 : e1.width = w) (w2 : e2.width = w)
+    (a1 : e1.address.toNat % w = 0) (a2 : e2.address.toNat % w = 0) :
+    e1.overlaps e2 = (e1.address == e2.address) := by
+  rw [Bool.eq_iff_iff]
+  simp only [CtaAccessEvent.overlaps, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, w1, w2,
+    ← UInt32.toNat_inj]
+  rcases size with rfl | rfl <;> omega
+
 /-- The conflict relation is symmetric. -/
 theorem ctaConflicts_symm (e1 e2 : CtaAccessEvent) :
     ctaConflicts e1 e2 = ctaConflicts e2 e1 := by
   unfold ctaConflicts
-  rw [ctaConcurrent_comm e1 e2, atomicsFit_comm e1 e2, BEq.comm (a := e1.address),
+  rw [ctaConcurrent_comm e1 e2, atomicsFit_comm e1 e2, e1.overlaps_comm e2, e1.sameBytes_comm e2,
     Bool.and_comm e1.kind.isRead]
 
 /-- A single CTA access event never conflicts with itself. -/
@@ -605,13 +686,14 @@ theorem ctaConflicts_irrefl (e : CtaAccessEvent) : ctaConflicts e e = false := b
   simp [ctaConflicts, ctaConcurrent, CtaAccessEvent.sameCta]
 
 /-- Inside one CTA every scope includes both threads. So scopes change nothing there: two events
-conflict iff they are in the same phase, space and cell, of distinct threads, and are neither both
-non-atomic reads nor both atomic operations. -/
+conflict iff they are in the same phase and space, have a byte in common, are of distinct threads, and
+are neither both non-atomic reads nor both atomic operations on the same bytes. -/
 theorem ctaConflicts_same_cta (e1 e2 : CtaAccessEvent) (h : e1.sameCta e2 = true) :
     ctaConflicts e1 e2 =
       (e1.phase == e2.phase && e1.space == e2.space && e1.threadIdx != e2.threadIdx &&
-        e1.address == e2.address &&
-        !((e1.kind.isRead && e2.kind.isRead) || (e1.kind.isAtomic && e2.kind.isAtomic))) := by
+        e1.overlaps e2 &&
+        !((e1.kind.isRead && e2.kind.isRead) ||
+          (e1.sameBytes e2 && (e1.kind.isAtomic && e2.kind.isAtomic)))) := by
   have back : e2.sameCta e1 = true := by rw [e2.sameCta_comm e1]; exact h
   have device : e1.device = e2.device := by
     simp only [CtaAccessEvent.sameCta, Bool.and_eq_true, beq_iff_eq] at h; exact h.1
@@ -634,13 +716,14 @@ least one of them has `cta` scope. -/
 theorem ctaConflicts_atomics_across_ctas (e1 e2 : CtaAccessEvent) (s1 s2 : AtomScope)
     (k1 : e1.kind = .atomicReadWrite s1) (k2 : e2.kind = .atomicReadWrite s2)
     (g1 : e1.space = .global) (g2 : e2.space = .global) (cell : e1.address = e2.address)
+    (width : e1.width = e2.width) (bytes : 0 < e2.width)
     (device : e1.device = e2.device) (apart : e1.cta ≠ e2.cta) :
     ctaConflicts e1 e2 = (s1 == .cta || s2 == .cta) := by
   have ne : e1.sameCta e2 = false := by simp [CtaAccessEvent.sameCta, apart]
   have back : e2.sameCta e1 = false := by rw [e2.sameCta_comm e1]; exact ne
   cases s1 <;> cases s2 <;>
     simp [ctaConflicts, ctaConcurrent, atomicsFit, AtomScope.includes, CtaAccessKind.isRead,
-      k1, k2, g1, g2, cell, device, ne, back]
+      CtaAccessEvent.overlaps, CtaAccessEvent.sameBytes, k1, k2, g1, g2, cell, width, bytes, device, ne, back]
 
 /-- Errors of a launch of several CTAs. -/
 inductive CtaLaunchError
@@ -659,16 +742,12 @@ structure CtaLaunchResult where
   atomMem : AtomMem
   trace : List CtaAccessEvent
 
-def CtaInstr.isSharedAtomic : CtaInstr → Bool
-  | .atomU32 _ _ .shared .. => true
-  | .atomCasU32 _ .shared .. => true
-  | _ => false
-
 /-- Run CTA `ctaId` like `runCtaPhased`, with its number in `.ctaid` and on every event. -/
 def runCtaAt (code : List CtaInstr) (blockDimX ctaId : UInt32)
     (globalMem sharedMem : Memory) (atomMem : AtomMem)
     (phaseFuel maxPhases : Nat) : Except CtaError CtaResult :=
   if blockDimX == 0 then .error (.trap 0)
+  else if mixesAtomics code then .error .mixedAtomics
   else do
     let threads := (mkCtaThreads blockDimX.toNat 0).map fun ts =>
       { ts with regs := setCtaReg .ctaid (.u32 ctaId) ts.regs }

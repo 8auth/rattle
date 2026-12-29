@@ -207,6 +207,14 @@ private def atomicOn (device : Nat) (scope : AtomScope) : CtaAccessEvent :=
 -- An atomic against a plain access stays a race whatever the scope says.
 #guard ctaConflicts (atomicOn 0 .sys) { atomicOn 1 .sys with kind := .write } == true
 #guard ctaConflicts (atomicOn 0 .sys) { atomicOn 1 .sys with kind := .read } == true
+-- Atomic operations fit only on the same bytes: 8 bytes against the lower half, the upper half and what follows.
+#guard ctaConflicts { atomicOn 0 .sys with width := 8 } { atomicOn 1 .sys with width := 8 } == false
+#guard ctaConflicts { atomicOn 0 .sys with width := 8 } (atomicOn 1 .sys) == true
+#guard ctaConflicts { atomicOn 0 .sys with address := 0, width := 8 } { atomicOn 1 .sys with address := 4 } == true
+#guard ctaConflicts { atomicOn 0 .sys with address := 0, width := 8 } { atomicOn 1 .sys with address := 8 } == false
+#guard ctaConflicts { atomicOn 0 .sys with address := 4 } { atomicOn 1 .sys with address := 0, kind := .read, width := 8 } == true
+#guard ctaConflicts { atomicOn 0 .sys with address := 0, kind := .read, width := 8 }
+  { atomicOn 1 .sys with address := 4, kind := .read } == false
 
 -- Launches that the model refuses.
 #guard match runCtas (atomicAddCode .gpu) 0 2 [] [] [0] with
@@ -253,14 +261,46 @@ private def leaves (cell value : UInt32) : Option (AtomMem × Option UInt32) :=
 #guard atomOp .minS 1 0x80000000 == leaves 1 0x80000000
 #guard atomOp .maxS 0xFFFFFFFF 1 == leaves 0xFFFFFFFF 1
 #guard atomOp .maxS 0x7FFFFFFF 0x80000000 == leaves 0x7FFFFFFF 0x7FFFFFFF
+-- The same with 64 bits. 0x8000000000000000 is the smallest `s64`.
+#guard AtomOp.add.apply64 0xFFFFFFFF 2 == 0x100000001
+#guard AtomOp.exch.apply64 5 0x600000000 == 0x600000000
+#guard AtomOp.and.apply64 0xC0000000C 0xA0000000A == 0x800000008
+#guard AtomOp.or.apply64 0xC0000000C 0xA0000000A == 0xE0000000E
+#guard AtomOp.xor.apply64 0xC0000000C 0xA0000000A == 0x600000006
+#guard AtomOp.minU.apply64 0x100000000 0xFFFFFFFF == 0xFFFFFFFF
+#guard AtomOp.maxU.apply64 0xFFFFFFFF 0x100000000 == 0x100000000
+#guard AtomOp.minS.apply64 1 0x8000000000000000 == 0x8000000000000000
+#guard AtomOp.maxS.apply64 0x8000000000000000 1 == 1
 -- Compare-and-exchange: the new value goes in only when the cell held the expected one.
 private def casOnce (cell expected new : UInt32) : Option (AtomMem × Option UInt32) :=
   atomOnce (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) cell expected new
 #guard casOnce 5 5 6 == leaves 5 6
 #guard casOnce 5 4 6 == leaves 5 5
 -- An address that is not aligned, and one past the last cell.
-#guard atomOnce (.atomU32 .exch .gpu .global .old .tmp0 .tmp0) 0 2 == none
-#guard atomOnce (.atomCasU32 .gpu .global .old .tmp0 .tmp0 .tmp0) 0 12 == none
+private def atomFaults (instr : CtaInstr) (address : UInt32) : Bool :=
+  let ts : CtaThreadState :=
+    { threadIdx := 0, regs := [(.gAddr, .u32 address)], pc := 0, halted := false, waitingBarrier := none }
+  (stepCta [instr] 0 ts [] [] [7, 8, 9]).isNone
+#guard [2, 12].all fun address =>
+  atomFaults (.atomU32 .exch .gpu .global .old .gAddr .tmp0) address &&
+  atomFaults (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) address
+#guard !atomFaults (.atomU32 .exch .gpu .global .old .gAddr .tmp0) 8 &&
+  !atomFaults (.atomCasU32 .gpu .global .old .gAddr .tmp0 .tmp1) 8
+-- One CTA can count in either memory, but not in both: they would be the same cells here.
+private def countsIn (spaces : List MemSpace) : Except CtaError AtomMem :=
+  (runCtaPhased ([.movU32 .gAddr 0, .movU32 .tmp0 1] ++
+    spaces.map (.atomU32 .add .cta · .old .gAddr .tmp0) ++ [.ret]) 4 [] [] [0]).map (·.atomMem)
+#guard match countsIn [.global], countsIn [.shared] with
+  | .ok g, .ok s => g == [4] && s == [4]
+  | _, _ => false
+#guard match countsIn [.global, .shared], countsIn [.shared, .global] with
+  | .error .mixedAtomics, .error .mixedAtomics => true
+  | _, _ => false
+-- `runCtaAt` refuses the same, for a caller that doesn't come through `runCtas`.
+#guard match runCtaAt [.movU32 .gAddr 0, .movU32 .tmp0 1, .atomU32 .add .cta .global .old .gAddr .tmp0,
+    .atomU32 .add .cta .shared .old .gAddr .tmp0, .ret] 4 1 [] [] [0] 64 64 with
+  | .error .mixedAtomics => true
+  | _ => false
 
 -- Every thread of two CTAs applies one operation with its own number to the same cell.
 private def eachThread (op : AtomOp) (scope : AtomScope) (init : UInt32) : Option (AtomMem × Bool) :=
