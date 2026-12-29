@@ -4141,11 +4141,14 @@ rows:
     area: compute
     feature: "NVIDIA: call cuBLAS"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/gpu/src/blas.rt, stack/gpu/src/driver.rs, stack/gpu/README.md]
+    test_file: stack/gpu/src/tests.rt
+    test_name: cublas_multiplies_packed_rectangular_matrices
     issue: 297
-    reason: "rattle/examples/ptx-host calls cuBLAS from a Rust host; a Rattle host is not built yet."
-    done_steps: [called from a Rust program]
-    open_steps: [called from a Rattle program]
+    reason: "A Rattle host on Linux called cuBLAS SGEMM on an RTX 5090 and checked the product."
+    achieved_at: 2026-12-29
   - id: compute-blas-amd
     area: compute
     feature: "AMD: call rocBLAS"
