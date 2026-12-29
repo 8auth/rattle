@@ -181,6 +181,8 @@ def one(base, sizes, random_bit22=False):
 
 
 def extend_value(value, option, amount):
+    # Deliberate independent copy of the extend/shift rule for the hardware
+    # harness input generator; the model's owner is A64/Exec.lean extendReg.
     value &= MASK
     if option == 0:
         e = value & 0xFF
