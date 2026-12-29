@@ -7,21 +7,33 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
+use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::process::ExitCode;
 
 #[unconfined]
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<OsString> = std::env::args_os().collect();
     match &arguments[..] {
-        [src, name, out] => match run(src, name, out) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(message) => {
-                eprintln!("error: {message}");
-                ExitCode::FAILURE
+        [src, name, out] => {
+            let src = src.clone();
+            let out = out.clone();
+            let name = match name.clone().into_string() {
+                Ok(value) => value,
+                Err(_) => {
+                    eprintln!("error: NAME must be UTF-8");
+                    return ExitCode::FAILURE;
+                }
+            };
+            match run(src, name, out) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(message) => {
+                    eprintln!("error: {message}");
+                    ExitCode::FAILURE
+                }
             }
-        },
+        }
         _ => {
             eprintln!("usage: text_to_antt FILE.rt NAME OUT.antt");
             ExitCode::FAILURE
@@ -30,8 +42,8 @@ fn main() -> ExitCode {
 }
 
 #[unconfined]
-fn run(src: &str, name: &str, out: &str) -> Result<(), String> {
-    let data = std::fs::read(src).map_err(|error| format!("{}", error))?;
+fn run(src: OsString, name: String, out: OsString) -> Result<(), String> {
+    let data = std::fs::read(&src).map_err(|error| format!("{}", error))?;
     if data.contains(&b'\r') {
         return Err(String::from("the compiler reads LF files"));
     }
@@ -40,14 +52,14 @@ fn run(src: &str, name: &str, out: &str) -> Result<(), String> {
         .write(true)
         .create(true)
         .truncate(true)
-        .open(out)
+        .open(&out)
         .map_err(|error| format!("{}", error))?;
 
     file.write_all(b"-- Copyright 2026 Open Rattle contributors\n")
         .map_err(|error| format!("{}", error))?;
     file.write_all(b"-- SPDX-License-Identifier: Apache-2.0\n\n")
         .map_err(|error| format!("{}", error))?;
-    file.write_all(format!("-- Written by tools/text_to_antt.rt from {}.\n", src).as_bytes())
+    file.write_all(format!("-- Written by tools/text_to_antt.rt from {}.\n", src.to_string_lossy()).as_bytes())
         .map_err(|error| format!("{}", error))?;
     file.write_all(b"from Rattle.base.specs.Text use Text\n")
         .map_err(|error| format!("{}", error))?;
@@ -66,7 +78,7 @@ fn run(src: &str, name: &str, out: &str) -> Result<(), String> {
             }
             chunk.push_str(&byte.to_string());
         }
-        file.write_all(format!("    {} \u{2237}\n", chunk).as_bytes())
+        file.write_all(format!("    {} ∷\n", chunk).as_bytes())
             .map_err(|error| format!("{}", error))?;
         index = end;
     }
