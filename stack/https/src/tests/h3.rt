@@ -663,7 +663,7 @@ fn what_takes_too_long_is_given_up() {
     assert_eq!(it.get("/hi").0, 200);
     let begun = Instant::now();
     assert_eq!(it.closed(), 0x100);
-    assert!(begun.elapsed() > Duration::from_millis(700), "{:?}", begun.elapsed());
+    assert!(begun.elapsed() > Duration::from_millis(2100), "{:?}", begun.elapsed());
     assert_eq!(it.heard[&3].0.last_chunk::<3>(), Some(&[7, 1, 12]), "GOAWAY for the next request");
     let stopper = running.stopper.clone();
     assert_eq!(running.stop().cut_off, 0);
