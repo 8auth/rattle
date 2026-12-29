@@ -502,7 +502,7 @@ fn the_listening_check_has_a_short_time_limit() {
     });
     let pool = Pool::new(
         &Config::new("127.0.0.1", port, "alice"),
-        &Options { timeout: Duration::from_secs(30), ..options() },
+        &Options { timeout: Duration::from_secs(30), cancel_timeout: Duration::from_secs(20), ..options() },
         &PoolOptions { max_size: 1, checkout_timeout: Duration::from_secs(10), ..PoolOptions::default() },
     )
     .unwrap();
