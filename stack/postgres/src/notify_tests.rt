@@ -503,16 +503,16 @@ fn the_listening_check_has_a_short_time_limit() {
         &PoolOptions { max_size: 1, checkout_timeout: Duration::from_secs(10), ..PoolOptions::default() },
     )
     .unwrap();
-    {
-        let mut db = pool.get().unwrap();
-        db.query("SELECT 1", &[]).unwrap();
-    }
+    let mut db = pool.get().unwrap();
+    db.query("SELECT 1", &[]).unwrap();
     let start = std::time::Instant::now();
+    drop(db); // runs the listener check
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(10), "the listening check waited for the connection timeout: {took:?}");
     {
         let mut db = pool.get().unwrap();
         db.query("SELECT 2", &[]).unwrap();
     }
-    assert!(start.elapsed() < Duration::from_secs(10), "the listening check waited for the connection timeout");
     pool.close();
     thread.join().expect("the script of the fake server failed");
 }

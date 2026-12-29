@@ -1745,7 +1745,7 @@ impl Many {
 }
 
 fn pool_of(many: &Many, max_size: usize) -> Pool {
-    Pool::new(&many.config(), &options(), &PoolOptions { max_size, checkout_timeout: Duration::from_secs(5), max_lifetime: None, max_idle_age: None }).unwrap()
+    Pool::new(&many.config(), &options(), &PoolOptions { max_size, checkout_timeout: Duration::from_secs(5), max_lifetime: None, max_idle_age: None, check_listening: true }).unwrap()
 }
 
 fn one_row(db: &mut Connection) {

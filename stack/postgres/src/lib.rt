@@ -718,7 +718,7 @@ impl Connection {
     fn read_listening(&mut self) -> Result<Vec<String>, Error> {
         // Plain and unnamed: the internal check must not use or evict a kept statement.
         let bytes = frontend::query("SELECT pg_catalog.pg_listening_channels()", &[])?;
-        let rows = self.run_with_timeout(&bytes, LISTENING_CHECK_TIMEOUT)?;
+        let rows = self.run_with_timeout(&bytes, LISTENING_CHECK_TIMEOUT.min(self.options.timeout))?;
         let mut channels = Vec::new();
         for row in rows.iter() {
             let name = row.get_text(0)?.ok_or(Error::Protocol("pg_listening_channels returned NULL"))?;
@@ -876,30 +876,30 @@ impl Connection {
             Plan::Prepare { name, close } => (frontend::prepare(close, name, sql, values)?, Exchange::named(limits, close.len())),
             Plan::Reuse { name, close } => (frontend::reuse(close, name, values)?, Exchange::kept(limits, close.len())),
         };
-        let result = self.converse(&bytes, &mut exchange, deadline)?;
+        let result = self.converse(&bytes, &mut exchange, deadline, true)?;
         self.statements.settle(plan, sql, exchange.closed(), exchange.parsed(), exchange.failed());
         Ok((result, exchange.failed()))
     }
 
     fn run(&mut self, bytes: &[u8]) -> Result<Rows, Error> {
-        self.run_with_timeout(bytes, self.options.timeout)
+        self.run_with_timeout(bytes, self.options.timeout, true)
     }
 
-    fn run_with_timeout(&mut self, bytes: &[u8], timeout: Duration) -> Result<Rows, Error> {
+    fn run_with_timeout(&mut self, bytes: &[u8], timeout: Duration, cancel_on_timeout: bool) -> Result<Rows, Error> {
         let deadline = Instant::now().checked_add(timeout).ok_or(Error::BadRequest("the timeout is too long"))?;
         let mut exchange = Exchange::new(Limits { max_rows: self.options.max_rows, max_bytes: self.options.max_result_bytes });
-        self.converse(bytes, &mut exchange, deadline)?.map_err(Error::Server)
+        self.converse(bytes, &mut exchange, deadline, cancel_on_timeout)?.map_err(Error::Server)
     }
 
     /// Writes `bytes` and reads the answer with `exchange` up to `ReadyForQuery`. When the deadline passes while the
     /// server works, and `Options::cancel_timeout` allows it, the statement is cancelled and its answer read after
     /// all. A commit is then not reported as a success.
-    fn converse(&mut self, bytes: &[u8], exchange: &mut Exchange, mut deadline: Instant) -> Result<Result<Rows, ServerError>, Error> {
+    fn converse(&mut self, bytes: &[u8], exchange: &mut Exchange, mut deadline: Instant, cancel_on_timeout: bool) -> Result<Result<Rows, ServerError>, Error> {
         self.wire.write(bytes, deadline)?;
         let mut cancelled = false;
         loop {
             let message = match self.wire.read_message(deadline) {
-                Err(Error::Timeout) if !cancelled && !self.options.cancel_timeout.is_zero() => {
+                Err(Error::Timeout) if cancel_on_timeout && !cancelled && !self.options.cancel_timeout.is_zero() => {
                     cancelled = true;
                     deadline = Instant::now().checked_add(self.options.cancel_timeout).ok_or(Error::Timeout)?;
                     // The caller's trouble is the statement's deadline, not what went wrong with the cancel.
