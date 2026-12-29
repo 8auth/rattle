@@ -1692,7 +1692,7 @@ Open an issue with your macOS version, chip and the last 20 lines of the build o
 
 ## Questions and answers
 
-Source: https://openrattle.org/
+Source: https://en.openrattle.org/
 
 ### What is Rattle?
 

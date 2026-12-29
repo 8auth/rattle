@@ -105,6 +105,8 @@
     { "pattern": "oc.openrattle.org", "custom_domain": true },
     { "pattern": "ast.openrattle.org", "custom_domain": true },
     { "pattern": "tt.openrattle.org", "custom_domain": true },
-    { "pattern": "war.openrattle.org", "custom_domain": true }
+    { "pattern": "war.openrattle.org", "custom_domain": true },
+    { "pattern": "openrattle.org/", "zone_name": "openrattle.org" },
+    { "pattern": "openrattle.org/articles*", "zone_name": "openrattle.org" }
   ]
 }

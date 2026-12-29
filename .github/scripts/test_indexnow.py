@@ -10,9 +10,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class Body(unittest.TestCase):
     def test_the_real_site_has_a_key_and_urls(self):
-        b = next(b for b in I.bodies(ROOT / "site") if b["host"] == "openrattle.org")
-        self.assertEqual(b["keyLocation"], f"https://openrattle.org/{b['key']}.txt")
-        self.assertIn("https://openrattle.org/", b["urlList"])
+        b = next(b for b in I.bodies(ROOT / "site") if b["host"] == "en.openrattle.org")
+        self.assertEqual(b["keyLocation"], f"https://en.openrattle.org/{b['key']}.txt")
+        self.assertIn("https://en.openrattle.org/", b["urlList"])
 
     def test_a_txt_that_is_not_a_key_is_skipped(self):
         with tempfile.TemporaryDirectory() as d:

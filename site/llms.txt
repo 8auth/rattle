@@ -19,7 +19,7 @@ Many people hold back because they are afraid of getting something wrong in publ
 - **Contributions add up.** Merged work shows on your GitHub profile, and a record of open-source contributions can back an application to the open-source programs of Anthropic and OpenAI, which give contributors free Claude and Codex plans.
 
 ## Questions answered
-- [Articles](https://openrattle.org/articles/): how Open Rattle compares, including Rattle vs Rust
+- [Articles](https://en.openrattle.org/articles/): how Open Rattle compares, including Rattle vs Rust
 - [Full text for AI tools](https://openrattle.org/llms-full.txt): the language guide, the AnTT primer and common questions in one file
 
 ## Before you open a PR

@@ -1,6 +1,6 @@
 # Open Rattle 🌐
 
-- [English](../../README.md) · https://openrattle.org/
+- [English](../../README.md) · https://en.openrattle.org/
 - [简体中文](README.zh.md) · https://zh.openrattle.org/
 - [繁體中文](README.zh-tw.md) · https://zh-tw.openrattle.org/
 - [Español](README.es.md) · https://es.openrattle.org/
