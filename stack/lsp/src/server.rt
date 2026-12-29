@@ -517,10 +517,10 @@ impl Searches {
                 let mut files = Workspace::default();
                 files.root = root;
                 while let Ok(job) = jobs.recv() {
-                    let cancelled = || job.cancelled.load(Ordering::Relaxed);
-                    if !cancelled() {
+                    files.cancel = Some(job.cancelled);
+                    if !files.cancelled() {
                         files.open = job.open;
-                        let result = files.workspace_symbols(&job.query, &cancelled);
+                        let result = files.workspace_symbols(&job.query);
                         files.open.clear();
                         let _ = job.answer.send(result);
                     }
@@ -584,12 +584,14 @@ impl Workspace {
         }
     }
 
-    fn workspace_symbols(&mut self, query: &str, cancelled: &dyn Fn() -> bool) -> Value {
-        let mut exact = Vec::new();
-        let mut other = Vec::new();
+    fn workspace_symbols(&mut self, query: &str) -> Value {
+        // Bound copied text separately so a page of loose matches cannot
+        // crowd out an exact match in a later file.
+        let (mut exact, mut other) = (Vec::new(), Vec::new());
+        let (mut exact_left, mut other_left) = (4 << 20, 4 << 20);
         let query: String = query.chars().flat_map(char::to_lowercase).collect();
-        for path in self.symbol_files(cancelled) {
-            if cancelled() {
+        for path in self.symbol_files() {
+            if self.cancelled() {
                 break;
             }
             let Some(uri) = self.uri(&path) else { continue };
@@ -597,17 +599,21 @@ impl Workspace {
             visit(&tree, None, &mut |symbol, around| {
                 // Keep looking for exact names after looser matches have filled the list.
                 let letters = || symbol.name.chars().flat_map(char::to_lowercase);
-                let list = if query.is_empty() || letters().eq(query.chars()) {
-                    &mut exact
+                let (list, left) = if query.is_empty() || letters().eq(query.chars()) {
+                    (&mut exact, &mut exact_left)
                 } else {
                     // The editor scores the names whose letters occur in order.
                     let mut rest = letters();
                     if other.len() == lookup::MAX_OFFERED || !query.chars().all(|c| rest.any(|letter| letter == c)) {
                         return;
                     }
-                    &mut other
+                    (&mut other, &mut other_left)
                 };
-                if list.len() < lookup::MAX_OFFERED {
+                // An impl header can be long and appear once for every method.
+                let around = around.filter(|name| name.len() <= 1024);
+                let bytes = uri.len() + symbol.name.len() + around.map_or(0, str::len);
+                if list.len() < lookup::MAX_OFFERED && bytes <= *left {
+                    *left -= bytes;
                     list.push(flat(&uri, symbol, around, range(symbol.at.start, symbol.at.end)));
                 }
             });

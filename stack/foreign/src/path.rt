@@ -1,6 +1,8 @@
-#![dialect(Rust)]
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+#![conditional]
 
 //! The path of an open file. It can change as soon as the call returns.
 
