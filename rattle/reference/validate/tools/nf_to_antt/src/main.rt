@@ -44,7 +44,7 @@ fn main() -> ExitCode {
 
     let mut output = String::new();
     output.push_str("-- Copyright 2026 Open Rattle contributors\n-- SPDX-License-Identifier: Apache-2.0\n\n");
-    output.push_str("-- Written by tools/nf_to_antt.rt from the normal form of `Grammar.file` on the text of the file.\n");
+    output.push_str("-- Written by tools/nf_to_antt/src/main.rt from the normal form of `Grammar.file` on the text of the file.\n");
     output.push_str("from Rattle.syntax.specs.Ast use Ast, Sort\nuse Rattle.syntax.types as Types\nuse std.Bool as Bool\nuse std.Option as Option\nfrom std.List use [], ◌∷◌\n\n");
     output.push_str(&format!(
         "abbrev pub {name} : Ast (Sort.many Sort.item)\n{name} = {tree}\n",
