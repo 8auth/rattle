@@ -23,6 +23,7 @@ match table.put(&item, If::Equals("Version", &seen)) {
 ```
 
 `If::Absent("ForumName")` writes only when there is no such item yet.
+With `seen` read again from the table,
 `table.update(&key, &[Change::Set("Title", &title), Change::Add("Views", &one), Change::Add("Version", &one)], If::Equals("Version", &seen))`
 changes single attributes in place (`SET`, `ADD`, `REMOVE`, `DELETE`) and returns
 the updated item (`ReturnValues: ALL_NEW`).
