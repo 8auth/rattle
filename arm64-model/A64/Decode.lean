@@ -186,14 +186,6 @@ def decodeSized (x : Nat) : Option Instr :=
     if rn.val != 31 && rt == rn then none else some (.ldrPre size rt rn (f 20 12))
   else if x &&& 0x3FE00C00 == 0x38000C00 then
     if rn.val != 31 && rt == rn then none else some (.strPre size rt rn (f 20 12))
-  else if x &&& 0x3FE00C00 == 0x38400400 then
-    if rn.val != 31 && rt == rn then none else some (.ldrPost size rt rn (f 20 12))
-  else if x &&& 0x3FE00C00 == 0x38000400 then
-    if rn.val != 31 && rt == rn then none else some (.strPost size rt rn (f 20 12))
-  else if x &&& 0x3FE00C00 == 0x38400C00 then
-    if rn.val != 31 && rt == rn then none else some (.ldrPre size rt rn (f 20 12))
-  else if x &&& 0x3FE00C00 == 0x38000C00 then
-    if rn.val != 31 && rt == rn then none else some (.strPre size rt rn (f 20 12))
   else if x &&& 0x3F800000 == 0x39800000 then
     let wide := !x.testBit 22
     match mkFin (f 31 30) 3 with

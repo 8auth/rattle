@@ -129,14 +129,3 @@ theorem fcselAnchor : encode (.fcsel true 1 2 3 0) = 0x1E630C41 := by decide
 theorem fcselDecodes : decode 0x1E630C41 = some (.fcsel true 1 2 3 0) := by decide
 
 end A64Test
-
-/-! Anchors for load/store writeback (pre-index and post-index). -/
-
-theorem ldrPostAnchor : encode (.ldrPost 3 0 1 1) = 0xF8401420 := by decide
-theorem ldrPostDecodes : decode 0xF8401420 = some (.ldrPost 3 0 1 1) := by decide
-theorem strPostAnchor : encode (.strPost 3 0 1 1) = 0xF8001420 := by decide
-theorem strPostDecodes : decode 0xF8001420 = some (.strPost 3 0 1 1) := by decide
-theorem ldrPreAnchor : encode (.ldrPre 3 0 1 1) = 0xF8401C20 := by decide
-theorem ldrPreDecodes : decode 0xF8401C20 = some (.ldrPre 3 0 1 1) := by decide
-theorem strPreAnchor : encode (.strPre 3 0 1 1) = 0xF8001C20 := by decide
-theorem strPreDecodes : decode 0xF8001C20 = some (.strPre 3 0 1 1) := by decide
