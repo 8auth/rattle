@@ -1093,7 +1093,11 @@ impl Row {
             None => Ok(None),
             Some(bytes) => match self.format(i)? {
                 Format::Text => Bytea::from_text(std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?).map(Some),
-                Format::Binary => Bytea::from_binary(bytes).map(Some),
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    if oid != 0 && oid != 17 { return Err(Error::BadValue("not a bytea column")); }
+                    Bytea::from_binary(bytes).map(Some)
+                }
             },
         }
     }
@@ -1104,7 +1108,11 @@ impl Row {
             None => Ok(None),
             Some(bytes) => match self.format(i)? {
                 Format::Text => Uuid::from_text(std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?).map(Some),
-                Format::Binary => Uuid::from_binary(bytes).map(Some),
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    if oid != 0 && oid != 2950 { return Err(Error::BadValue("not a uuid column")); }
+                    Uuid::from_binary(bytes).map(Some)
+                }
             },
         }
     }
@@ -1120,7 +1128,11 @@ impl Row {
             None => Ok(None),
             Some(bytes) => match self.format(i)? {
                 Format::Text => TimestampTz::from_text(std::str::from_utf8(bytes).map_err(|_| Error::BadValue("not UTF-8 text"))?).map(Some),
-                Format::Binary => TimestampTz::from_binary(bytes).map(Some),
+                Format::Binary => {
+                    let oid = self.type_oid(i)?;
+                    if oid != 0 && oid != 1184 { return Err(Error::BadValue("not a timestamptz column")); }
+                    TimestampTz::from_binary(bytes).map(Some)
+                }
             },
         }
     }
