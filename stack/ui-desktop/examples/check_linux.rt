@@ -1,6 +1,6 @@
 #![dialect(Rust)]
 
-//! Drives the shared desktop bridge from a real Linux view. test_linux.py supplies the input.
+//! Drives the shared desktop bridge from a real Linux view. test.py supplies the input.
 
 use ui::element::{Element, Node};
 use ui_desktop::{Config, this};

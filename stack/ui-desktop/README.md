@@ -391,7 +391,7 @@ To test real input and close under X11, install `xvfb xauth xdotool openbox dbus
 The test builds the examples with the stack's Rattle compiler and uses `cc` for the hosted image. Run:
 
 ```sh
-dbus-run-session -- xvfb-run -a python3 -B stack/ui-desktop/test_linux.py
+dbus-run-session -- xvfb-run -a python3 -B stack/ui-desktop/test.py
 ```
 
 ## What it doesn't do yet
@@ -408,7 +408,7 @@ The scripts for macOS and Windows wait until Rattle builds programs for those sy
 ```sh
 stack/test.sh ui-desktop
 stack/controls.py ui-desktop    # and foreign
-python3 -B stack/ui-desktop/test.py          # macOS
+python3 -B stack/ui-desktop/test.py          # macOS; for Linux see above
 python3 -B stack/ui-desktop/native.py        # macOS
 python -B stack/ui-desktop/click.py          # Windows; shows windows and takes the mouse for a second
 ```

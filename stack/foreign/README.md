@@ -52,5 +52,5 @@ about a second screen and check nothing without one. All leave WebView2's files 
 `stack/test.sh foreign`: a window off the main thread is refused, and what it was given is dropped, and a picture of an
 impossible size is refused; the window itself is tested by `stack/ui-desktop/test.py`. Outside an app `platform` finds no
 reason and asks nothing, and leaves the Dock icon alone without a window; `stack/ui-desktop/native.py` uses it in an app.
-On Linux the unit tests cover request size limits and what counts as a clicked link.
-`stack/ui-desktop/test_linux.py` exercises real window startup, input and teardown. Nothing here is proved.
+On Linux the unit tests cover request size limits and what counts as a clicked link, and
+`stack/ui-desktop/test.py` tests a real window with its startup, input and teardown. Nothing here is proved.
