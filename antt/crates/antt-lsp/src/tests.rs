@@ -354,6 +354,35 @@ fn framing_round_trips_and_skips_other_headers() {
 }
 
 #[test]
+fn framing_rejects_an_overlong_header_line_and_a_duplicate_content_length() {
+    // A header line far past the 8 KiB bound is an error, not an allocation: before this
+    // bound, such a line was read whole before `Content-Length` was ever checked.
+    let long = format!("X-Pad: {}\r\n\r\n", "a".repeat(9000));
+    assert!(read_message(&mut long.as_bytes()).is_err());
+    // The same with no newline at all (the input ends inside the line).
+    let unterminated = "a".repeat(9000);
+    assert!(read_message(&mut unterminated.as_bytes()).is_err());
+    // A line exactly at the bound (8192 bytes including the CRLF) is still accepted.
+    let at_limit = format!(
+        "X-Pad: {}\r\nContent-Length: 2\r\n\r\n{{}}",
+        "a".repeat(8192 - "X-Pad: ".len() - 2)
+    );
+    assert_eq!(
+        read_message(&mut at_limit.as_bytes()).unwrap(),
+        Some(b"{}".to_vec())
+    );
+    // One byte past it is not.
+    let past_limit = format!(
+        "X-Pad: {}\r\nContent-Length: 2\r\n\r\n{{}}",
+        "a".repeat(8193 - "X-Pad: ".len() - 2)
+    );
+    assert!(read_message(&mut past_limit.as_bytes()).is_err());
+    // Two Content-Length headers, even agreeing ones, leave the body length ambiguous.
+    assert!(read_message(&mut &b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}"[..]).is_err());
+    assert!(read_message(&mut &b"Content-Length: 2\r\ncontent-length: 99\r\n\r\n{}"[..]).is_err());
+}
+
+#[test]
 fn positions_convert_both_ways_in_utf16_units() {
     let text = "ab\nλ x. 𝕀y\n";
     let idx = LineIndex::new(text);
@@ -365,6 +394,20 @@ fn positions_convert_both_ways_in_utf16_units() {
     assert_eq!(idx.offset(9, 0), text.len());
     assert_eq!(idx.position(0), (0, 0));
     assert_eq!(idx.line_span(1), (3, text.len() - 1));
+}
+
+#[test]
+fn columns_stop_before_the_entire_line_ending() {
+    for n in [0, 1, 1023, 1024, 1025, 2049] {
+        for ending in ["\n", "\r\n"] {
+            let text = format!("{}{ending}𝕀{ending}", "a".repeat(n));
+            let idx = LineIndex::new(&text);
+            assert_eq!(idx.offset(0, n as u32), n);
+            assert_eq!(idx.offset(0, 9999), n);
+            assert_eq!(idx.position(n + ending.len() - 1), (0, n as u32));
+            assert_eq!(idx.offset(1, 9999), n + ending.len() + 4);
+        }
+    }
 }
 
 #[test]
@@ -1895,6 +1938,12 @@ fn what_a_glob_brings_has_a_key_of_its_own() {
 #[test]
 fn uris_and_paths() {
     use crate::server::{path_to_uri, uri_to_path};
+    for escape in ["%+1", "%G0", "%0", "%"] {
+        assert_eq!(
+            uri_to_path(&format!("file:///a{escape}")),
+            format!("/a{escape}")
+        );
+    }
     assert_eq!(uri_to_path("file:///a/b%20c.antt"), "/a/b c.antt");
     // (RFC 8089 §2: the authority may be left out, empty or `localhost`, and all three name the same file)
     assert_eq!(uri_to_path("file:/a/b%20c.antt"), "/a/b c.antt");
@@ -1916,6 +1965,13 @@ fn uris_and_paths() {
 #[test]
 fn a_drive_letter_is_part_of_the_path() {
     use crate::server::{path_to_uri, uri_to_path};
+    for path in ["C:/", "C:/..", "C:/dir/../.."] {
+        assert_eq!(uri_to_path(&path_to_uri(path)), "C:/");
+    }
+    assert_eq!(
+        uri_to_path(&path_to_uri(r"C:\dir/../../file.antt")),
+        "C:/file.antt"
+    );
     assert_eq!(uri_to_path("file:///C:/a/b%20c.antt"), "C:/a/b c.antt");
     assert_eq!(uri_to_path("file:///c%3A/a.antt"), "c:/a.antt");
     assert_eq!(path_to_uri("C:\\a\\b c.antt"), "file:///C%3A/a/b%20c.antt");

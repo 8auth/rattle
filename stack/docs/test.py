@@ -25,15 +25,16 @@ FOUND = "[...document.querySelectorAll('#results a')].map((a) => a.textContent).
 
 
 def main():
-    with tempfile.TemporaryDirectory() as tmp:
+    # Chrome's children may still write to its profile for a moment after it was killed.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp).resolve()
         out = tmp / "out"
         subprocess.run([str(HERE.parent / "test.sh"), "docs"], check=True, stdout=subprocess.DEVNULL,
                        env={**os.environ, "STACK_OUT": str(out)})
         source = tmp / "sample" / "src"
         source.mkdir(parents=True)
-        (source / "lib.rs").write_text("//! See [`part::Gear`].\npub mod part;\n/// <img src=x> Turns.\npub fn turn() {}\n")
-        (source / "part.rs").write_text("/// Has teeth.\npub struct Gear {}\n")
+        (source / "lib.rt").write_text("//! See [`part::Gear`].\npub mod part;\n/// <img src=x> Turns.\npub fn turn() {}\n")
+        (source / "part.rt").write_text("/// Has teeth.\npub struct Gear {}\n")
         pages = tmp / "pages"
         subprocess.run([str(out / "docs"), str(tmp / "sample"), str(pages)], check=True, stdout=subprocess.DEVNULL)
         chrome = Chrome(tmp / "profile")
