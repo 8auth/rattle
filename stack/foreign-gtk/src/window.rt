@@ -4,6 +4,8 @@
 
 mod gtk;
 mod request;
+#[cfg(test)]
+mod tests;
 pub use foreign::program::*;
 
 use self::gtk::{Api, Callback, Ptr};

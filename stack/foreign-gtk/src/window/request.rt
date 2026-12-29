@@ -9,7 +9,7 @@ use std::mem::transmute;
 use std::ptr::{null, null_mut};
 
 /// A page event is held in memory while the program answers it.
-const MAX_BODY: usize = 8 * 1024 * 1024;
+pub(super) const MAX_BODY: usize = 8 * 1024 * 1024;
 
 pub(super) unsafe extern "C" fn serve(request: Ptr, _: Ptr) {
     let Some(api) = gtk::loaded() else { return };
@@ -68,7 +68,7 @@ fn body(api: &'static Api, request: Ptr) -> Result<Vec<u8>, u16> {
     }
 }
 
-fn check_length(before: usize, received: usize) -> Result<(), u16> {
+pub(super) fn check_length(before: usize, received: usize) -> Result<(), u16> {
     if received > MAX_BODY.saturating_sub(before) { Err(413) } else { Ok(()) }
 }
 
@@ -110,7 +110,7 @@ pub(super) fn connect_policy(api: &Api, view: Ptr) {
 const NAVIGATION: c_int = 0;
 const NEW_WINDOW: c_int = 1;
 const RESPONSE: c_int = 2;
-const LINK_CLICKED: c_int = 0;
+pub(super) const LINK_CLICKED: c_int = 0;
 
 unsafe extern "C" fn decide_policy(view: Ptr, decision: Ptr, kind: c_int, _: Ptr) -> c_int {
     let Some(api) = gtk::loaded() else { return 0 };
@@ -161,27 +161,6 @@ fn navigation(run: &Running, decision: Ptr, kind: c_int) -> bool {
     }
 }
 
-fn clicked(kind: c_int, gesture: c_int, redirect: c_int) -> bool {
+pub(super) fn clicked(kind: c_int, gesture: c_int, redirect: c_int) -> bool {
     kind == LINK_CLICKED && gesture != 0 && redirect == 0
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_redirect_or_script_navigation_is_not_a_click() {
-        assert!(clicked(LINK_CLICKED, 1, 0));
-        assert!(!clicked(LINK_CLICKED, 0, 0));
-        assert!(!clicked(LINK_CLICKED, 1, 1));
-        assert!(!clicked(5, 1, 0)); // WEBKIT_NAVIGATION_TYPE_OTHER.
-    }
-
-    #[test]
-    fn the_body_limit_applies_to_the_sum_of_reads() {
-        assert_eq!(check_length(0, 0), Ok(()));
-        assert_eq!(check_length(MAX_BODY - 4096, 4096), Ok(()));
-        assert_eq!(check_length(MAX_BODY - 4096, 4097), Err(413));
-        assert_eq!(check_length(MAX_BODY, 1), Err(413));
-    }
 }
