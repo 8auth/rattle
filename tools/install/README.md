@@ -2,7 +2,7 @@
 
 *This page is Open Rattle's, not upstream's (#1371). It is kept beside the script, under `tools/`, where the owner reads a change before it merges: it holds the command that people paste into a shell, and the steps that make the release key.*
 
-**No release has been published yet.** Everything below is ready for the first one, which is the owner's decision. Until then, contributors use the compiler that CI uses, which [stack/README.md](../../stack/README.md#build-and-test) says how to fetch, and everyone else builds it from source as [the README](../../rattle/README.md#building-from-source) says. `install.sh` installs nothing: its release key is empty until the owner makes the key, and after that there is nothing to download until the first release is published.
+**No release has been published yet.** Everything below is ready for the first one, which is the owner's decision. Until then, contributors use the compiler that CI uses, which [stack/README.md](../../stack/README.md#build-and-test) says how to fetch, and everyone else builds it from source as [the README](../../rattle/README.md#building-from-source) says. `install.sh` installs nothing: it holds the project's release key, and there is nothing to download until the first release is published.
 
 ## One command
 
@@ -23,7 +23,7 @@ curl --proto '=https' --tlsv1.2 -sSf -o install.sh https://raw.githubusercontent
 
 It needs a POSIX shell, `curl`, `tar`, `gzip`, `find`, `readlink`, `sha256sum` (or `shasum`), and `ssh-keygen` from OpenSSH 8.1 or later, which checks the signature. To use the compiler you also need Python 3.11 or later for `cargo-rattle`. Rust, Bazel and a C compiler are not needed.
 
-This is a real run, on x86-64 Linux, of a package made by `package.sh` and signed with a key made for the test, installed from a folder (`--base-url file://…`) because no release exists yet. The `install.sh` it ran is a copy with that test key on its `RELEASE_KEY` line: the script in this repository has no key yet and installs nothing.
+This is a real run, on x86-64 Linux, of a package made by `package.sh` and signed with a key made for the test, installed from a folder (`--base-url file://…`) because no release exists yet. The `install.sh` it ran is a copy with that test key on its `RELEASE_KEY` line: the script in this repository holds the project's own key, and there is no release to install yet.
 
 ```console
 $ sh install.sh --base-url file:///tmp/rattle-demo/release
