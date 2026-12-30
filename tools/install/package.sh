@@ -99,7 +99,6 @@ git -C "$root" ls-files -- rattle antt |
 
 # The compiler is linked statically: the Rust standard library, musl, LLVM's
 # unwinder and AnTT's outside crates are in it, and their notices go with it.
-(cd "$root/antt" && rustup target add x86_64-unknown-linux-musl)
 "$root/rattle/bootstrap/notices.sh"
 cp -R "$root/rattle/build/notices" "$dest/licenses/linked"
 
