@@ -25,7 +25,8 @@ Widths and heights support `auto` and decimal pixels. Padding takes one
 to four decimal pixel lengths or the individual side declarations.
 Unitless zero is accepted. CSS decimal lengths round to nearest-even
 binary32, then down to 1/64 CSS px. The conversion uses integer arithmetic.
-From 131,072 px on, a length may have at most seven decimals.
+A length that lies next to the middle between two binary32 values, but not
+on it, is refused, since a browser's rounding to binary64 could tip it.
 A parenthesis that a declaration leaves open is refused.
 Used lengths, viewport sizes and edges range from zero to 1,000,000 CSS px.
 

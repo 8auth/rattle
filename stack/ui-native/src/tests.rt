@@ -176,10 +176,21 @@ fn a_semicolon_inside_parentheses_starts_no_declaration() {
 }
 
 #[test]
-fn long_fractions_of_large_lengths_are_refused() {
+fn lengths_that_binary64_could_tip_are_refused() {
     assert_eq!(css_pixels("524288.03125000000001"), None);
     assert_eq!(css_pixels("524288.03125000000000"), Some(Px::whole(524288)));
     assert_eq!(css_pixels("131071.99999999"), Some(Px::whole(131072)));
+    // 1 - 2^-25 is the middle between 1 - 2^-24 and 1.
+    assert_eq!(css_pixels("0.9999999701976776123046875"), Some(Px::whole(1)));
+    assert_eq!(css_pixels("0.999999970197677612304"), None);
+    assert_eq!(css_pixels("0.99999997019767761230468751"), None);
+    assert_eq!(css_pixels("0.9999999701"), Some(Px::from_units(63)));
+    assert_eq!(css_pixels("0.9999999702"), Some(Px::whole(1)));
+    assert_eq!(css_pixels("131071.99609375"), Some(Px::whole(131072)));
+    assert_eq!(css_pixels("131071.996093749999"), None);
+    assert_eq!(css_pixels("131071.99609374"), Some(Px::from_units(8_388_607)));
+    let root = node("div", "height:0.999999970197677612304px", vec![]);
+    assert_eq!(layout(&page(&root)).unwrap_err().diagnostics()[0].kind, Kind::Declaration);
 }
 
 #[test]

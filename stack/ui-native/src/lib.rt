@@ -214,21 +214,27 @@ fn css_pixels(number: &str) -> Option<Px> {
     let number = number.trim_start_matches(['+', '-']);
     let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
     let integer = if whole.is_empty() { 0 } else { whole.parse::<i64>().ok()? };
-    // Browsers round to binary64 first. From 131,072 px on, where a step of binary32 is a layout unit or more,
-    // more digits than a midpoint has could then round the other way.
-    if floor.units() >= 1 << 23 && fraction.trim_end_matches('0').len() > 7 { return None; }
 
     // Decimal long multiplication keeps the leading discarded digit and
     // whether any following digit was nonzero, even for a long fraction.
     let mut carry = 0;
     let mut remainder = 0;
     let mut sticky = false;
+    // The first twelve decimals of the part below one step, and whether anything follows them.
+    let mut below = 0;
+    let mut more = false;
     for digit in fraction.bytes().rev() {
         let scaled = i64::from(digit - b'0') * factor + carry;
         carry = scaled / 10;
         sticky |= remainder != 0;
         remainder = scaled % 10;
+        more |= below % 10 != 0;
+        below = remainder * 100_000_000_000 + below / 10;
     }
+    // Browsers round to binary64 first, which moves a number by up to 2^-30 of a binary32 step. So close to the
+    // middle of a step, but not on it, that could turn the second rounding the other way.
+    let middle = 500_000_000_000;
+    if (below != middle || more) && (below - middle).abs() <= 1_000 { return None; }
     let mantissa = integer * factor + carry;
     let rounded = mantissa + i64::from(remainder > 5 || (remainder == 5 && (sticky || mantissa % 2 != 0)));
     size(rounded * 64 / factor)
