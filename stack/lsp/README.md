@@ -10,10 +10,10 @@ with it over standard input and output. AnTT files have
 | Feature | Where the answer comes from |
 |---|---|
 | Errors and warnings as you type | A command that you give, such as a step of the `rattle` compiler |
-| Go to definition | The text of the crate, by names and scopes |
+| Go to definition | Names and scopes, with the compiler's choice of method when available |
 | Hover: the declaration and its doc comment | The same |
-| Completion: variables, items, fields, methods, variants, keywords | The same |
-| Find references | The same, over the workspace if the name is public |
+| Completion: variables, items, fields, methods, variants, keywords | Names and scopes |
+| Find references | Names and scopes, over the workspace if the name is public |
 | Document symbols: fields in their type, methods in their `impl` | The text of the file |
 | Workspace symbols: search for a declaration by name | The outlines of the files in the workspace |
 | Rename | The same as references, and only where no place is in doubt |
@@ -37,7 +37,44 @@ lsp -- rattle mir src/lib.rt --crate-name hello --output {out} --interface /path
 - The command comes from your editor's settings alone. Nothing in a workspace
   can choose what runs, but the command itself reads the workspace's files.
 
-Without a command, everything else still works.
+Without a command, navigation uses names and scopes alone.
+
+## Go to a method
+
+When two types have a method called `len`, the compiler can tell which one
+`x.len()` calls. To use its answer for go to definition and hover, run
+`analysis` as the check command.
+
+```
+lsp -- rattle analysis src/lib.rt --crate-name hello --output {analysis} --interface /path/to/core.interface
+```
+
+The server replaces the argument `{analysis}` with a temporary file name.
+The compiler checks the crate and writes one line per place it can report.
+Each line starts with a kind, a file, a start and an end, separated by tabs.
+Offsets count bytes from zero after any leading UTF-8 byte order mark
+and exclude the end. A `method` line gives
+the span of the call, then the file, start and end of the method's name.
+The server skips unknown kinds and ignores reports larger than 4 MiB.
+
+After a successful check, the server uses these answers to choose among
+the declarations it found itself. An edit in the editor discards them.
+Before using an answer, the server also compares the names and file
+metadata of closed source files under the crate folder with those at the
+start of the check. It cannot detect edits to files outside that folder,
+including files loaded through `--source-folder`. If a tracked file
+changes, the server gives the usual candidates and schedules
+another check. The comparison includes modules in hidden folders, `target`
+and `node_modules`. If a folder cannot be read, a link leads to a source
+or folder, or the walk exceeds 20,000 entries, the server keeps the usual
+candidates. It checks the metadata of closed files over 8 MiB but does
+not search them for declarations.
+
+This covers ordinary calls to methods in the same crate. If a function calls a macro,
+the compiler reports no method targets for that function, even for calls
+outside the expansion. Those calls, calls through traits and calls with
+explicit type arguments can still give several answers. References and
+rename keep their usual rules.
 
 ## What it reads
 
@@ -96,16 +133,15 @@ crate after a rename.
 
 ## What it does not know
 
-It has no types. `x.len` therefore leads to every field and method `len` of the
-crate, and completion after `x.` offers those of all types; after `self.` and
+Without a compiler answer, `x.len` leads to every field and method `len` of the
+crate. Completion after `x.` offers those of all types. After `self.` and
 `Self::` only the type's own. Items that a macro writes, names renamed with `as`
 in other files, and lifetime and const parameters are not found. When the crate
 has no such name, the rest of the workspace is searched. The check needs symbolic links,
 so it runs on macOS and Linux only.
 
-For the same reason references show each place that has the name and could mean
-it, which can be too many. Better answers need three things that no step of
-`rattle` prints today: where each name was declared, the type of each
+References show each place that has the name and could mean it, which can be
+too many. Better answers need the declaration of each name, the type of each
 expression, and which name of AnTT each name in a contract or proof stands for.
 
 ## Find a symbol in the workspace
@@ -150,8 +186,8 @@ program, so they belong in your own settings and not in a project's.
 
 [editor/](editor) is an extension without dependencies. It gives `.rt` files
 highlighting, and starts the program for errors, hover, go to definition,
-find references, completion and workspace symbol search (Go to Symbol in
-Workspace). Open a folder containing a `.rt` file to search before opening
+find references, completion, rename and workspace symbol search (Go to Symbol
+in Workspace). Open a folder containing a `.rt` file to search before opening
 the file itself. To try the unpublished extension, run:
 
 ```

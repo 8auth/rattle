@@ -156,6 +156,13 @@ logic_test(
 )
 
 logic_test(
+    name = "analysis_test",
+    size = "small",
+    compiler = "//bazel:rattle",
+    program = "analysis.sh",
+)
+
+logic_test(
     name = "kernel_calls_test",
     size = "small",
     compiler = "//bazel:rattle",

@@ -522,14 +522,14 @@ rows:
     rust: "rust-analyzer"
     openrattle: "No"
     issue: 1163
-    reason: "stack/lsp shows the compiler's errors as you type and answers hover, go to definition, completion, references and document symbols by name and scope. It knows no types, so it does not resolve methods, it refuses a rename that needs them, and it has no code actions. antt-lsp serves AnTT files."
+    reason: "stack/lsp shows the compiler's errors as you type and answers hover, go to definition, completion, references and document symbols by name and scope. With rattle analysis, hover and go to definition can use the compiler's choice of method. Rename still refuses ambiguous calls. Code actions are missing. antt-lsp serves AnTT files."
   - id: tool-rattle-lsp-types
     area: tooling
     feature: "Editor help that knows types: methods, code actions, inlay hints and signature help"
     rust: "rust-analyzer"
     openrattle: "No"
     issue: 1365
-    reason: "stack/lsp reads names and scopes, not types."
+    reason: "With rattle analysis, stack/lsp can use the compiler's choice of method for hover and go to definition. Code actions, inlay hints and signature help are missing."
   - id: tool-antt-lsp
     area: tooling
     feature: "A language server for AnTT proofs"
@@ -4141,11 +4141,14 @@ rows:
     area: compute
     feature: "NVIDIA: call cuBLAS"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/gpu/src/blas.rt, stack/gpu/src/driver.rs, stack/gpu/README.md]
+    test_file: stack/gpu/src/tests.rt
+    test_name: cublas_multiplies_packed_rectangular_matrices
     issue: 297
-    reason: "rattle/examples/ptx-host calls cuBLAS from a Rust host; a Rattle host is not built yet."
-    done_steps: [called from a Rust program]
-    open_steps: [called from a Rattle program]
+    reason: "A Rattle host on Linux called cuBLAS SGEMM on an RTX 5090 and checked the product."
+    achieved_at: 2026-12-29
   - id: compute-blas-amd
     area: compute
     feature: "AMD: call rocBLAS"
@@ -4454,18 +4457,22 @@ rows:
     rust: "Rust GPU and Python crates"
     openrattle: "No"
     issue: 1443
-    reason: "rattle/examples/ptx-host uses CUDA streams from a Rust host."
-    done_steps: [NVIDIA - streams from a Rust program on Windows]
-    open_steps: [NVIDIA - a run on Linux, NVIDIA - the same from a Rattle program, Other chips - the same for the other makers]
+    reason: "The Rattle host ran overlapping kernels on two CUDA streams on Linux. Other GPU backends are missing."
+    test_file: stack/gpu/src/tests.rt
+    test_name: two_streams_time_independent_launches
+    done_steps: [NVIDIA - streams from a Rust program on Windows, NVIDIA - a run on Linux, NVIDIA - the same from a Rattle program]
+    open_steps: [Other chips - the same for the other makers]
   - id: compute-events
     area: compute
     feature: "Wait for work on a chip to finish, and time it"
     rust: "Rust GPU and Python crates"
     openrattle: "No"
     issue: 1443
-    reason: "rattle/examples/ptx-host uses CUDA events from a Rust host."
-    done_steps: [NVIDIA - events that wait and time from a Rust program on Windows]
-    open_steps: [NVIDIA - a run on Linux, NVIDIA - the same from a Rattle program, Other chips - the same for the other makers]
+    reason: "CUDA events timed both streams on Linux. Other GPU backends are missing."
+    test_file: stack/gpu/src/tests.rt
+    test_name: two_streams_time_independent_launches
+    done_steps: [NVIDIA - events that wait and time from a Rust program on Windows, NVIDIA - a run on Linux, NVIDIA - the same from a Rattle program]
+    open_steps: [Other chips - the same for the other makers]
   - id: compute-group-memory
     area: compute
     feature: "Memory and barriers shared by a group of GPU threads"
@@ -4488,9 +4495,14 @@ rows:
     area: compute
     feature: "A failed launch or copy comes back as a Rattle error"
     rust: "Rust GPU and Python crates"
-    openrattle: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/gpu/src/lib.rt, stack/gpu/src/stream.rt, stack/gpu/src/memory.rt]
+    test_file: stack/gpu/src/tests.rt
+    test_name: launch_and_copy_errors_keep_the_driver_call_and_code
     issue: 1443
-    reason: "Not built yet."
+    reason: "A driver stub checks that launch and copy errors keep the CUDA call and code without a GPU."
+    achieved_at: 2026-12-29
   - id: compute-float32
     area: compute
     feature: "32-bit float maths in kernels"
@@ -4592,15 +4604,23 @@ rows:
     feature: "Rattle kernels show up in the chip maker's profiler"
     rust: "Rust GPU and Python crates"
     openrattle: "No"
+    test_file: rattle/tests/ptx/build_check.sh
+    test_name: check_kernel_line
     issue: 1448
-    reason: "Not built yet."
+    reason: "Nsight Systems reported vector_add under its Rattle name on an RTX 5090."
+    done_steps: [NVIDIA - identify the Rattle kernel by name in Nsight Systems]
+    open_steps: [Other chips - check names in their profilers]
   - id: compute-debuggers
     area: compute
     feature: "Step through a Rattle kernel in the chip maker's debugger"
     rust: "Rust GPU and Python crates"
     openrattle: "No"
+    test_file: rattle/tests/ptx/build_check.sh
+    test_name: check_kernel_line
     issue: 1448
-    reason: "Not built yet."
+    reason: "CUDA-GDB stopped at the Rattle declaration and stepped through device instructions. Source locations cover kernel entries only."
+    done_steps: [NVIDIA - break on the kernel declaration and step device instructions in CUDA-GDB]
+    open_steps: [NVIDIA - step through individual Rattle statements, Other chips - check their debuggers]
   - id: compute-test-without-chip
     area: compute
     feature: "Test a kernel on a computer without the chip"
