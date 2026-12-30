@@ -2,7 +2,13 @@
 
 # Open Rattle: AI කේතකරණය සඳහා විවෘත මූලාශ්‍ර Rattle භාෂාව
 
-**අනුග්‍රාහකයෝ:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [අනුග්‍රාහකයෙකු වන්න →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**අනුග්‍රාහකයෝ:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[අනුග්‍රාහකයෙකු වන්න →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 AI හට නිවැරදි බව ඔප්පු කළ හැකි වේගවත් භාෂාවක්.
 

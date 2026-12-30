@@ -2,7 +2,13 @@
 
 # Open Rattle: Limbajul Rattle open source pentru programare cu IA
 
-**Sponsori:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Devino sponsor →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Sponsori:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Devino sponsor →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Un limbaj rapid și modular pe care IA îl poate demonstra corect.
 

@@ -2,7 +2,13 @@
 
 # Open Rattle: de open-sourcetaal Rattle voor programmeren met AI
 
-**Sponsors:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Word sponsor →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Sponsors:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Word sponsor →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Een snelle, modulaire taal die AI kan gebruiken en als correct bewijzen, voor front-end en back-end op elk platform, openlijk gebouwd door mensen en AI-agents.
 

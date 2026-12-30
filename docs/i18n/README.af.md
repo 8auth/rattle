@@ -2,7 +2,13 @@
 
 # Open Rattle: Die oopbrontaal Rattle vir programmering met KI
 
-**Borge:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Word ’n borg →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Borge:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Word ’n borg →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 ’n Vinnige, modulêre taal wat KI korrek kan bewys.
 

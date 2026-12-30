@@ -2,7 +2,13 @@
 
 # Open Rattle: An teanga fhoinse oscailte Rattle do chódú le hIS
 
-**Urraitheoirí:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Bí i d'urraitheoir →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Urraitheoirí:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Bí i d'urraitheoir →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Teanga thapa mhodúlach ar féidir le hIS a cruinneas a chruthú.
 

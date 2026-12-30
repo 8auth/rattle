@@ -2,7 +2,13 @@
 
 # Open Rattle: otwarty język Rattle do programowania z AI
 
-**Sponsorzy:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Zostań sponsorem →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Sponsorzy:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Zostań sponsorem →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Szybki, modułowy język, którego AI może używać i dowodzić jego poprawności, na front end i back end na każdej platformie, tworzony otwarcie przez ludzi i agentów AI.
 

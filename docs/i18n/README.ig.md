@@ -2,7 +2,13 @@
 
 # Open Rattle: Asụsụ Rattle mepere emepe maka ide koodu site na AI
 
-**Ndị nkwado:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Bụrụ onye nkwado →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Ndị nkwado:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Bụrụ onye nkwado →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Asụsụ dị ngwa nke AI nwere ike igosi na o ziri ezi.
 
