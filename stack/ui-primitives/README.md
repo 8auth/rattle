@@ -14,9 +14,11 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/context_menu.rt`](src/context_menu.rt) | The menu of an area: opens by right click, a long press, the menu key or Shift+F10, and stays inside the window |
 | [`src/tabs.rt`](src/tabs.rt) | Tabs: Left/Right select and go round, only the selected tab takes Tab, other panels hidden |
 | [`src/accordion.rt`](src/accordion.rt) | Headings with buttons that show or hide named regions, one or several open |
+| [`src/collapsible.rt`](src/collapsible.rt) | A button that shows or hides one region |
 | [`src/slider.rt`](src/slider.rt) | A whole-number slider: arrows, Page Up/Down, Home/End, clamped and snapped to steps |
 | [`src/range_slider.rt`](src/range_slider.rt) | Two slider thumbs for a low and a high value: each has its own label and limits, they can meet but not cross |
 | [`src/switch.rt`](src/switch.rt) | An on/off switch: Space or Enter flips it |
+| [`src/checkbox.rt`](src/checkbox.rt) | A checkbox: on, off or mixed; Space flips it, a mixed box becomes checked |
 | [`src/tooltip.rt`](src/tooltip.rt) | A tip shown on focus or hover that describes its trigger; Escape hides it |
 | [`src/hover_card.rt`](src/hover_card.rt) | A link with a panel about where it leads: opens on hover after a rest or on focus at once, stays while the pointer or focus is on it, Escape closes it |
 | [`src/select.rt`](src/select.rt) | A combobox over a listbox: opens on the choice, Up/Down, typeahead, Enter chooses, Escape cancels |
@@ -53,8 +55,10 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/rich_text.rt`](src/rich_text.rt) and [`src/rich_text/`](src/rich_text/) | The document of a rich text editor: paragraphs, headings and lists with bold, italic and links, a selection, undo by the word, compositions, and pasted HTML read down to those. [Browser editing](#rich-text) |
 | [`src/toast.rt`](src/toast.rt) | Toasts in a polite region, errors in an assertive one, closing on time, by button or by Escape |
 | [`src/progress.rt`](src/progress.rt) | A read-only progress bar: a value in a range, or no value while it is indeterminate |
+| [`src/meter.rt`](src/meter.rt) | A read-only meter: a value in a range marked as low, good or high, named in text as well as colour |
 | [`src/loading.rt`](src/loading.rt) | A spinner and a skeleton: announced waits that take no focus |
 | [`src/avatar.rt`](src/avatar.rt) | An avatar: the image, or the name's initials when it fails |
+| [`src/avatar_group.rt`](src/avatar_group.rt) | A group of avatars: the first few, then one item for the rest |
 | [`src/badge.rt`](src/badge.rt) | A badge: a count that caps at its maximum and hides at zero |
 | [`src/separator.rt`](src/separator.rt) | A horizontal or vertical divider: announced when meaningful, ignored when decorative; never a Tab stop |
 | [`src/breadcrumb.rt`](src/breadcrumb.rt) | A breadcrumb: the trail ending in the current page, with decorative separators |

@@ -5,17 +5,6 @@ load("//bazel:rules.bzl", "rattle_binary", "rattle_test")
 load("//tests:defs.bzl", "program_test", "verdict_test")
 
 rattle_binary(
-    name = "nf_to_antt",
-    root = "nf_to_antt.rt",
-    deps = ["//library/std"],
-)
-
-verdict_test(
-    name = "nf_to_antt_verdict_test",
-    program = ":nf_to_antt",
-)
-
-rattle_binary(
     name = "text_to_antt",
     root = "text_to_antt.rt",
     srcs = ["text_to_antt.rt"],
@@ -60,3 +49,8 @@ rattle_test(
         ("missing", "Missing", "Missing", 2, None),
     ]
 ]
+
+verdict_test(
+    name = "text_to_antt_verdict_test",
+    program = ":text_to_antt",
+)

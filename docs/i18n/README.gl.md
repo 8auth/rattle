@@ -1,0 +1,21 @@
+[English](../../README.md) · [🌐](README.md)
+
+# Open Rattle: A linguaxe Rattle de código aberto para programar con IA
+
+**Patrocinadores:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Faite patrocinador →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
+Unha linguaxe rápida e modular que a IA pode demostrar correcta.
+
+
+
+## Open Rattle
+
+Rattle é unha linguaxe semellante a Rust con probas verificadas por máquina. Open Rattle é o fork aberto da comunidade.
+
+## GitHub
+
+Todo o mundo é benvido. Abre unha issue ou unha pull request.
+
+[Únete en GitHub](https://github.com/openrattleorg/rattle) · [Únete a Discord](https://discord.gg/gbQxNXMdR2) · [English](../../README.md) · [https://gl.openrattle.org/](https://gl.openrattle.org/)
+
+Proxecto independente, sen afiliación con Anthropic.
