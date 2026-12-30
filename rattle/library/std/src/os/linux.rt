@@ -6229,33 +6229,51 @@ mod raw {
     #[system_call = "sched_getscheduler"]
     pub unsafe fn sched_getscheduler(number_1: u32) -> isize;
 
+    /// Reads scheduling attributes for process `number_1` into `buffer_2`.
+    /// `number_3` is the buffer size in bytes and `number_4` must be 0; pass a null `buffer_2` only with `number_3` of 0.
     #[system_call = "sched_getattr"]
     pub unsafe fn sched_getattr(number_1: u32, buffer_2: *mut u8, number_3: u32, number_4: u32) -> isize;
 
+    /// Reads the CPU affinity mask for process `number_1` into `buffer_3`.
+    /// `number_2` is the size of `buffer_3` in bytes and must match the buffer.
     #[system_call = "sched_getaffinity"]
     pub unsafe fn sched_getaffinity(number_1: u32, number_2: u32, buffer_3: *mut u8) -> isize;
 
+    /// Reads the round-robin time quantum for process `number_1` into `buffer_2`.
+    /// `buffer_2` must point to a 16-byte `timespec`.
     #[system_call = "sched_rr_get_interval"]
     pub unsafe fn sched_rr_get_interval(number_1: u32, buffer_2: *mut u8) -> isize;
 
+    /// Returns the maximum priority value for the scheduling policy `number_1`.
     #[system_call = "sched_get_priority_max"]
     pub unsafe fn sched_get_priority_max(number_1: u32) -> isize;
 
+    /// Returns the minimum priority value for the scheduling policy `number_1`.
     #[system_call = "sched_get_priority_min"]
     pub unsafe fn sched_get_priority_min(number_1: u32) -> isize;
 
+    /// Compares kernel resources of type `number_3` for processes `number_1` and `number_2`, using indices `number_4` and `number_5`.
+    /// The caller needs permission to compare the two processes.
     #[system_call = "kcmp_file"]
     pub unsafe fn kcmp_file(number_1: u32, number_2: u32, number_3: u32, number_4: u32, number_5: u32) -> isize;
 
+    /// Reads the kernel log using action `number_1` into `buffer_2`.
+    /// `buffer_2` must have room for `number_3` bytes, and the caller needs permission for the requested action.
     #[system_call = "syslog_read_all"]
     pub unsafe fn syslog_read_all(number_1: u32, buffer_2: *mut u8, number_3: u32) -> isize;
 
+    /// Returns the kernel log buffer size for action `number_1`.
+    /// The caller needs permission for the requested action.
     #[system_call = "syslog_size_buffer"]
     pub unsafe fn syslog_size_buffer(number_1: u32) -> isize;
 
+    /// Reads disk quota information for user `number_3` on the filesystem named by `string_2` (length `string_2_size`) into `buffer_4`.
+    /// `number_1` is the quota command, `string_2` must name the target filesystem, and `buffer_4` must point to a 72-byte quota structure.
     #[system_call = "quotactl_get_user"]
     pub unsafe fn quotactl_get_user(number_1: u32, string_2: *const u8, number_3: u32, buffer_4: *mut u8, string_2_size: usize) -> isize;
 
+    /// Reads disk quota information for user `number_3` on the filesystem identified by file descriptor `number_1` into `buffer_4`.
+    /// `number_2` is the quota command and `buffer_4` must point to a 72-byte quota structure.
     #[system_call = "quotactl_fd_get_user"]
     pub unsafe fn quotactl_fd_get_user(number_1: u32, number_2: u32, number_3: u32, buffer_4: *mut u8) -> isize;
 
