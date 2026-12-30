@@ -1304,9 +1304,14 @@ rows:
     area: frontend
     feature: "Multiple windows, popups, zoom and window events"
     rust: "Rust UI libraries: desktop window APIs"
-    openrattle: "No"
+    openrattle: "Yes"
     issue: 347
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-desktop/src/windows.rs, stack/ui-desktop/examples/check.rt]
+    test_file: stack/ui-desktop/src/tests.rs
+    test_name: closing_a_child_tells_its_opener_once_and_leaves_it_running
+    reason: "On macOS and Windows, ui_desktop::open gives each window its own app. A child can be a dialog or a titleless popup. Window commands include zoom, size and position. The opener receives the close event and keeps its state. Linux still supports a single native window."
+    achieved_at: 2026-12-30
   - id: ui-desktop-tray-menu
     area: frontend
     feature: "Icon in the system tray or menu bar"
