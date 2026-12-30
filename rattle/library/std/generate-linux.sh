@@ -460,7 +460,7 @@ wrap() {
   getpgid) doc='    /// Returns the process group ID of process `number_1`, or of the calling process when `number_1` is 0.' ;;
   getsid) doc='    /// Returns the session ID of process `number_1`, or of the calling process when `number_1` is 0.' ;;
   getpriority) doc='    /// Returns the scheduling priority of the process, process group, or real user selected by `number_1` and `number_2`.
-    /// `number_2` of 0 means the calling process, process group, or real user for the selected kind.' ;;
+    /// On success the kernel returns `20 - nice` (1 to 40), not the nice value itself; `number_2` of 0 means the caller for the selected kind.' ;;
   ioprio_get) doc='    /// Returns the I/O scheduling class and priority of the target selected by `number_1` and `number_2`.
     /// `number_2` of 0 means the calling thread, process, process group, or user for the selected kind.' ;;
   sched_getparam) doc='    /// Reads the scheduling parameters of thread `number_1` into `buffer_2`.
