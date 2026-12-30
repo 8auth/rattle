@@ -423,6 +423,12 @@ class Landing(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("the page goes out", out.stdout)
 
+    def test_a_stack_only_pr_ignores_a_dispatched_landing_run(self):
+        landing = ('[{"id": 9, "event": "workflow_dispatch", "path": ".github/workflows/landing.yml",'
+                   ' "status": "completed", "conclusion": "skipped", "run_started_at": "2026-12-24T08:00:00Z"}]')
+        out, merges = self.land(green="all", RUNS=landing)
+        self.assertEqual((out.returncode, len(merges)), (0, 1), out.stderr)
+
     def test_a_green_reviewed_commit_lands_without_a_new_push(self):
         self.move_main()
         out, merges = self.land(green=self.reviewed)
@@ -485,6 +491,26 @@ class Landing(unittest.TestCase):
         self.assertEqual((merges, out.returncode), ([], 1), out.stderr)
         self.assertIn("FAILED   not both", out.stderr)
         self.assertIn("main moved", out.stderr)
+        self.assertEqual(self.git("branch", "--list", "land-*"), "")
+
+    def test_main_that_renames_a_path_into_scope_holds_the_merge(self):
+        self.git("switch", "-q", "main")
+        self.put("docs/x.rs", "base\n")
+        self.commit("docs file")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "topic")
+        self.git("merge", "-q", "main", "-m", "main")
+        self.put("docs/x.rs", "mine\n")
+        self.reviewed = self.commit("edit docs")
+        self.git("push", "-q", "origin", "topic")
+        self.git("switch", "-q", "main")
+        other = self.top / "other"
+        self.git("clone", "-q", "https://github.com/openrattleorg/rattle.git", str(other), cwd=self.top)
+        rename = ("cd '%s' && git pull -q && mkdir -p antt && git mv docs/x.rs antt/x.rs && "
+                  "git commit -qm rename && git push -q origin main") % other
+        out, merges = self.land(green="all", MEANWHILE=rename)
+        self.assertEqual((merges, out.returncode), ([], 1), out.stderr)
+        self.assertIn("landing hold is not satisfied", out.stderr)
         self.assertEqual(self.git("branch", "--list", "land-*"), "")
 
     def test_no_landing_merges_with_administrator_rights(self):

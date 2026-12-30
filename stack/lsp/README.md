@@ -15,6 +15,7 @@ with it over standard input and output. AnTT files have
 | Completion: variables, items, fields, methods, variants, keywords | Names and scopes |
 | Find references | Names and scopes, over the workspace if the name is public |
 | Document symbols: fields in their type, methods in their `impl` | The text of the file |
+| Workspace symbols: search for a declaration by name | The outlines of the files in the workspace |
 | Rename | The same as references, and only where no place is in doubt |
 
 ## Errors
@@ -143,6 +144,38 @@ References show each place that has the name and could mean it, which can be
 too many. Better answers need the declaration of each name, the type of each
 expression, and which name of AnTT each name in a contract or proof stands for.
 
+## Find a symbol in the workspace
+
+`workspace/symbol` searches the first folder the editor opened, including
+unsaved text. Without a folder it returns an empty list. Type the letters
+of a name in order, in either case. For example, `fb` finds `find_book`.
+Exact names come first. The answer has at most 500 entries, even for an
+empty query. Each entry leads to the name. The enclosing symbol helps
+tell methods apart. The server omits that label if it exceeds 1 KiB.
+Exact and partial matches each have a 4 MiB budget for names, URIs and
+labels before JSON encoding.
+
+Search runs in the background on the open documents as they were when
+you asked. The server still handles edits and other requests while it reads
+the folder. Send `$/cancelRequest` to stop a search between files.
+The server accepts up to 16 outstanding searches. Further requests get
+`RequestFailed` (−32803). Cancellation and shutdown answer outstanding
+searches with `RequestCancelled` (−32800).
+
+An unsaved buffer opened through a link inside the folder can supply
+the text of a file found directly by the search. If both are open, the
+direct path wins. Links never add files to the search.
+
+On Unix, the worker caches outlines for up to 512 files of at most
+64 KiB each. It compares inode, change time, modification time and size.
+On other platforms it reads closed files again for each search.
+
+Before reading a closed file or using its cached symbols, the server asks
+the OS for the path of the open file. It skips the file if the path is
+unavailable or differs from the one expected in the folder. On Linux this
+needs `/proc/self/fd`. On Unix the server opens the file in nonblocking
+mode so a named pipe cannot leave it waiting for a writer.
+
 ## Use it in an editor
 
 Build it: `STACK_OUT=DIR stack/test.sh lsp` leaves the program at `DIR/lsp`. Open
@@ -153,7 +186,9 @@ program, so they belong in your own settings and not in a project's.
 
 [editor/](editor) is an extension without dependencies. It gives `.rt` files
 highlighting, and starts the program for errors, hover, go to definition,
-find references, completion and rename. To try the unpublished extension, run:
+find references, completion, rename and workspace symbol search (Go to Symbol
+in Workspace). Open a folder containing a `.rt` file to search before opening
+the file itself. To try the unpublished extension, run:
 
 ```
 code --extensionDevelopmentPath=/path/to/rattle/stack/lsp/editor /path/to/project
