@@ -38,12 +38,7 @@ impl AvatarGroup {
     /// they can be translated.
     pub fn view(&self, label: &str, more: &str) -> Result<Element, BuildError> {
         let shown = self.max.min(self.items.len());
-        let avatars = self
-            .items
-            .iter()
-            .take(shown)
-            .map(Avatar::view)
-            .collect::<Result<Vec<_>, _>>()?;
+        let avatars = self.items.iter().take(shown).map(Avatar::view);
         let rest = (self.items.len() > shown).then(|| {
             Part::new("span", "more").attr("data-state", "overflow").text(more).build()
         });
