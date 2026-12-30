@@ -2,7 +2,13 @@
 
 # Open Rattle: AI কোডিংয়ের জন্য ওপেন সোর্স Rattle ভাষা
 
-**স্পনসর:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [স্পনসর হোন →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**স্পনসর:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[স্পনসর হোন →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 দ্রুত, মডুলার এক ভাষা যা AI ব্যবহার করতে ও সঠিক প্রমাণ করতে পারে, সব প্ল্যাটফর্মের ফ্রন্ট এন্ড ও ব্যাক এন্ডের জন্য, মানুষ ও AI এজেন্ট খোলাখুলি তৈরি করছে।
 

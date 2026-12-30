@@ -2,7 +2,13 @@
 
 # Open Rattle: ЖИ көмегімен бағдарламалауға арналған ашық Rattle тілі
 
-**Демеушілер:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Демеуші болыңыз →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Демеушілер:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Демеуші болыңыз →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Дұрыстығын ЖИ дәлелдей алатын жылдам, модульді тіл.
 

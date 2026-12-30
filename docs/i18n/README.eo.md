@@ -2,7 +2,13 @@
 
 # Open Rattle: La malfermkoda lingvo Rattle por programado kun AI
 
-**Subtenantoj:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Fariĝu subtenanto →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Subtenantoj:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Fariĝu subtenanto →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Rapida, modula lingvo, kies ĝustecon AI povas pruvi.
 
