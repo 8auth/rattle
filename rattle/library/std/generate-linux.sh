@@ -532,10 +532,10 @@ comments = {}
 for m in re.finditer(r"((?:    ///[^\n]*\n)+)    #\[system_call = \"([^\"]+)\"\]", old):
     comments[m.group(2)] = m.group(1)
 def repl(m):
-    name = m.group(1)
+    name = m.group(2)
     c = comments.get(name)
-    return (c + m.group(0)) if c else m.group(0)
-sys.stdout.write(re.sub(r"    #\[system_call = \"([^\"]+)\"\]", repl, new))
+    return (c or m.group(1)) + f"    #[system_call = \"{name}\"]"
+sys.stdout.write(re.sub(r"((?:    ///[^\n]*\n)*)    #\[system_call = \"([^\"]+)\"\]", repl, new))
 ' "$1" <<< "$body")
   fi
   printf '%s\n' "$head$body" > "$1"
