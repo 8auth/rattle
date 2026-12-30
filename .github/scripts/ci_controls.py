@@ -536,8 +536,8 @@ CONTROLS = [
     ("scripts/automerge_bot.py", 'if (c.get("user") or {}).get("login") == "github-actions[bot]" and CI_MARK in body:', "if CI_MARK in body:",
      "test_automerge_bot.HeadAndCaps", "test_only_the_bots_own_comments_count_as_ci_starts_of_an_author"),
     # One waiting run that GitHub refuses to start ends the step, and with it every merge (#2301).
-    ("scripts/automerge_bot.py", "            except subprocess.CalledProcessError as e:  # one run that GitHub won't start",
-     "            except ZeroDivisionError as e:  # one run that GitHub won't start",
+    ("scripts/automerge_bot.py", "            except subprocess.CalledProcessError as e:\n                reason",
+     "            except ZeroDivisionError as e:\n                reason",
      "test_automerge_bot.HeadAndCaps", "test_a_run_that_github_refuses_to_start_holds_up_no_other"),
     # /claim releases and /release claims.
     ("scripts/claim.py", '    if first == "/claim":\n        return claim(', '    if first == "/release":\n        return claim(',
@@ -1088,6 +1088,13 @@ CONTROLS = [
     # (MISTAKES.yaml bot-greets-its-own-branch).
     ("scripts/automerge_bot.py", "        if own_branch(raw):\n", "        if False:\n",
      "test_automerge_gate", "test_the_bots_own_branch_gets_no_first_contribution_note"),
+    # A review shares the head of a pull request and is sent for approval too.
+    ("scripts/automerge_bot.py", 'if run.get("event") == "pull_request"]', 'if run.get("event")]',
+     "test_automerge_bot.ApproveCi", "test_a_review_on_the_same_head_is_left_alone"),
+    # Giving up on one approval gives up on all the runs behind it.
+    ("scripts/automerge_bot.py", 'refused by GitHub: {reason}")\n                continue',
+     'refused by GitHub: {reason}")\n                break',
+     "test_automerge_bot.ApproveCi", "test_a_refusal_takes_no_slot_and_the_next_run_starts"),
     # One pusher may fill every slot (MISTAKES.yaml own-pushes-crowd-out-contributors).
     (S, 'if own >= limits["author_runs"]:', 'if own > limits["pr_runs"]:',
      "test_ci_slots", "test_one_pusher_starts_no_more_than_their_share"),
@@ -1126,7 +1133,8 @@ CONTROLS = [
     (S, 'return bool(left) and all(', 'return all(',
      "test_ci_slots", ("test_a_run_whose_jobs_cannot_be_read_takes_a_slot",
                        "test_a_mac_job_beside_a_linux_job_takes_a_slot",
-                       "test_the_pump_fills_the_slot_of_a_run_with_only_a_mac_left")),
+                       "test_the_pump_fills_the_slot_of_a_run_with_only_a_mac_left",
+                       "test_failed_tests_do_not_hold_back_long_jobs")),
     # The admit step counts by a rule of its own.
     (S, 'in_the_way(runs["workflow_runs"], jobs_of), limits)', 'runs["workflow_runs"], limits)',
      "test_ci_slots", "test_a_run_with_only_mac_jobs_left_takes_no_slot"),
@@ -1143,7 +1151,7 @@ CONTROLS = [
      "test_ci_slots", "test_the_hold_label_stops_merging_and_nothing_else"),
     # Two long jobs run while test runs wait for a machine.
     (S, '(limits["long_jobs"] if tests_wait else limits["long_jobs_idle"])', 'limits["long_jobs_idle"]',
-     "test_ci_slots", "test_one_long_job_while_tests_wait"),
+     "test_ci_slots", ("test_one_long_job_while_tests_wait", "test_failed_tests_do_not_hold_back_long_jobs")),
     # A run of main that got no machine is taken for a verdict, so main waits for the next merge.
     (S, 'verdict(jobs_of(newest["id"])) is not None or', 'verdict(jobs_of(newest["id"])) is None or',
      "test_ci_slots", "test_main_gets_a_run_when_its_newest_commit_has_no_verdict"),
@@ -1386,7 +1394,8 @@ CONTROLS = [
     # Nobody starts the required check again, and a finished pull request stays red.
     ("scripts/ci_slots.py", "(1 if run[\"conclusion\"] == \"success\" else 0)", "None",
      "test_ci_slots", ("test_trusted_base_is_asked_again_when_the_other_runs_have_ended",
-                       "test_one_pass_of_the_pump_starts_trusted_base_again")),
+                       "test_one_pass_of_the_pump_starts_trusted_base_again",
+                       "test_trusted_base_asks_again_for_stale_duplicate_red_runs")),
     # The landing by hand does not look at the other workflows.
     ("../tools/maintainer/land-pr.sh", ' || ! python3 -B "$red_runs" "$repo" "$head" --wait >&2 ||\n', " ||\n",
      "test_land_pr.Landing", ("test_a_red_run_of_another_workflow_stops_the_landing",

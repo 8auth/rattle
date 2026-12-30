@@ -1,11 +1,15 @@
 # Copyright 2026 Open Rattle contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Run the Wasm editor in Chrome with trusted key and clipboard events."""
+"""Check the mounted or native-model rich-text editor in Chrome."""
 
+import argparse
+from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 from threading import Thread
@@ -14,6 +18,7 @@ from build import HERE, build
 
 sys.path.insert(0, str(HERE.parent))
 from chrome import Chrome
+from programs import build as build_programs
 
 
 def check(chrome, expression, expected):
@@ -49,6 +54,11 @@ def compose(chrome, text, replace=None):
 
 def commit(chrome, text):
     chrome.page("Input.insertText", {"text": text})
+
+
+def grant_clipboard(chrome, url):
+    chrome.send("Browser.grantPermissions", {
+        "origin": url.removesuffix("/"), "permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
 
 
 def run(chrome, url):
@@ -127,8 +137,7 @@ def run(chrome, url):
     check(chrome, "two.firstChild.textContent", "Other editor")
 
     # Use Chrome's real clipboard for copy, cut and paste.
-    chrome.send("Browser.grantPermissions", {
-        "origin": url.removesuffix("/"), "permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
+    grant_clipboard(chrome, url)
     check(chrome, "at(one.children[3].firstChild, 2, one.children[3].firstChild, 0); true", True)
     key(chrome, "c", "KeyC", modifiers=2, command="Copy")
     check(chrome, "navigator.clipboard.readText()", "של")
@@ -245,8 +254,7 @@ def integration(chrome, url):
 def transfers(chrome, url):
     chrome.page("Page.navigate", {"url": url})
     chrome.wait("document.querySelector('#second > div')?.textContent", "Other editor", "transfer editor ready")
-    chrome.send("Browser.grantPermissions", {
-        "origin": url.removesuffix("/"), "permissions": ["clipboardReadWrite", "clipboardSanitizedWrite"]})
+    grant_clipboard(chrome, url)
     check(chrome, """(async () => {
         window.target = document.querySelector('#second > div');
         target.focus();
@@ -596,28 +604,150 @@ class Site(SimpleHTTPRequestHandler):
         pass
 
 
-if __name__ == "__main__":
+@contextmanager
+def served_site(folder, handler=Site):
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(handler, directory=folder)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield server, f"http://127.0.0.1:{server.server_port}/"
+        finally:
+            server.shutdown()
+
+
+@contextmanager
+def chrome_fixture(folder, profile):
+    with served_site(folder) as (_, url):
+        chrome = Chrome(profile)
+        try:
+            print(chrome.send("Browser.getVersion")["product"], flush=True)
+            yield chrome, url
+        finally:
+            chrome.close()
+
+
+NATIVE_PAGE = """<!doctype html><meta charset="utf-8">
+<title>Native editor fixture</title>
+<rattle-rich-text id="editor" aria-label="Editor"></rattle-rich-text>
+<script type="module">
+import {richTextOutput, startRichText} from './rich-text.js';
+const slot = document.getElementById('editor');
+window.messages = [];
+window.stateChanges = 0;
+window.pasteTrusted = false;
+slot.addEventListener('rich-text', event => messages.push(event.detail));
+slot.addEventListener('rich-text-state', () => stateChanges++);
+document.addEventListener('paste', event => { pasteTrusted = event.isTrusted; }, true);
+window.paint = detail => richTextOutput(document, 'rich-text-patch', detail);
+startRichText(document);
+</script>"""
+
+
+def pump_native(chrome, driver, history):
+    painted = set()
+    for _ in range(32):
+        message = chrome.evaluate("messages.shift() ?? null")
+        if message is None:
+            return painted
+        action = message.split(maxsplit=1)[0]
+        history.append(message)
+        try:
+            patch = json.loads(subprocess.check_output([driver, *history], text=True))
+        except subprocess.CalledProcessError as error:
+            raise AssertionError(f"The native driver rejected {action}") from error
+        if patch is not None:
+            applied = chrome.evaluate(f"""(() => {{
+                const before = stateChanges;
+                paint({json.dumps(patch)});
+                return stateChanges === before + 1;
+            }})()""")
+            assert applied, f"The editor did not acknowledge the {action} patch"
+            painted.add(action)
+    raise AssertionError("The editor kept sending events after its patch")
+
+
+def check_native(chrome, driver, url):
+    grant_clipboard(chrome, url)
+    chrome.page("Page.navigate", {"url": url})
+    chrome.page("Page.bringToFront")
+    chrome.wait("typeof paint", "function", "editor adapter loaded")
+    history = []
+    assert pump_native(chrome, driver, history), "The editor did not paint its initial document"
+    check(chrome, """window.surface = document.getElementById('editor').firstElementChild;
+        surface.focus(); getSelection().collapse(surface.firstChild, 0); surface.textContent""", "")
+
+    key(chrome, "x", "KeyX", text="x")
+    assert pump_native(chrome, driver, history), "Typing did not paint a native edit"
+    check(chrome, "surface.textContent", "x")
+    key(chrome, "z", "KeyZ", modifiers=2, command="Undo")
+    assert pump_native(chrome, driver, history), "Undo did not paint a native edit"
+    check(chrome, "surface.textContent", "")
+
+    check(chrome, """(async () => {
+        const html = new Blob(['<strong>Rich</strong>'], {type: 'text/html'});
+        const plain = new Blob(['Fallback'], {type: 'text/plain'});
+        await navigator.clipboard.write([new ClipboardItem({'text/html': html, 'text/plain': plain})]);
+        return true;
+    })()""", True)
+    key(chrome, "v", "KeyV", modifiers=2, command="Paste")
+    chrome.wait("messages.some(message => message.startsWith('paste-html '))", True, "rich clipboard paste")
+    assert pump_native(chrome, driver, history), "Pasting did not paint a native edit"
+    check(chrome, "[pasteTrusted, surface.textContent, surface.querySelector('strong').textContent]",
+          [True, "Rich", "Rich"])
+
+    compose(chrome, "e")
+    pump_native(chrome, driver, history)
+    commit(chrome, "é")
+    chrome.wait("messages.some(message => message.startsWith('compose-end'))", True, "input method committed")
+    assert "compose-end" in pump_native(chrome, driver, history), "Composition did not paint a native edit"
+    check(chrome, "surface.textContent", "Riché")
+    key(chrome, "x", "KeyX", text="x")
+    assert "type" in pump_native(chrome, driver, history), "Typing after composition did not paint a native edit"
+    check(chrome, "surface.textContent", "Richéx")
+    print("Native rich text in Chrome: typing, undo, trusted HTML paste and composition passed")
+
+
+def run_native(work):
+    driver = build_programs(work / "out", ["json", "ui", "ui-primitives"], {
+        "editor": HERE / "examples/rich_text_native.rt",
+    })["editor"]
+    page = work / "page"
+    page.mkdir()
+    (page / "index.html").write_text(NATIVE_PAGE, encoding="utf-8")
+    shutil.copyfile(HERE / "rich-text.js", page / "rich-text.js")
+    with chrome_fixture(page, work / "profile") as (chrome, url):
+        check_native(chrome, driver, url)
+
+
+def run_mounted(chrome, url):
+    run(chrome, url)
+    shadow(chrome)
+    integration(chrome, url)
+    transfers(chrome, url)
+    input_methods(chrome, url)
+    model_paint_during_composition(chrome, url)
+    stale_composition_target(chrome, url)
+    composition_beside_other_changes(chrome, url)
+    late_paint_before_composition_preview(chrome, url)
+    deletion_during_composition(chrome, url)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", nargs="?", default="chrome", choices=("chrome", "native"))
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
         folder = Path(work)
+        if args.engine == "native":
+            run_native(folder)
+            return
         build(HERE / "examples/rich_text.rs", folder / "rich_text.wasm", also=("ui-primitives",),
               options=("--cfg", "rich_text_tests"))
         for source, target in (("examples/rich_text.html", "index.html"), ("src/ui.js", "ui.js"),
                                ("rich-text.js", "rich-text.js"), ("element.js", "element.js")):
             shutil.copyfile(HERE / source, folder / target)
-        with ThreadingHTTPServer(("127.0.0.1", 0), partial(Site, directory=work)) as server:
-            Thread(target=server.serve_forever, daemon=True).start()
-            chrome = Chrome(folder / "profile")
-            try:
-                print(chrome.send("Browser.getVersion")["product"], flush=True)
-                run(chrome, f"http://127.0.0.1:{server.server_port}/")
-                shadow(chrome)
-                integration(chrome, f"http://127.0.0.1:{server.server_port}/")
-                transfers(chrome, f"http://127.0.0.1:{server.server_port}/")
-                input_methods(chrome, f"http://127.0.0.1:{server.server_port}/")
-                model_paint_during_composition(chrome, f"http://127.0.0.1:{server.server_port}/")
-                stale_composition_target(chrome, f"http://127.0.0.1:{server.server_port}/")
-                composition_beside_other_changes(chrome, f"http://127.0.0.1:{server.server_port}/")
-                late_paint_before_composition_preview(chrome, f"http://127.0.0.1:{server.server_port}/")
-                deletion_during_composition(chrome, f"http://127.0.0.1:{server.server_port}/")
-            finally:
-                chrome.close()
+        with chrome_fixture(folder, folder / "profile") as (chrome, url):
+            run_mounted(chrome, url)
+
+
+if __name__ == "__main__":
+    main()

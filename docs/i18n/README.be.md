@@ -1,0 +1,21 @@
+[English](../../README.md) · [🌐](README.md)
+
+# Open Rattle: Адкрытая мова Rattle для праграмавання з ШІ
+
+**Спонсары:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Стаць спонсарам →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+
+Хуткая модульная мова, правільнасць якой ШІ можа даказаць.
+
+
+
+## Open Rattle
+
+Rattle — падобная да Rust мова з машынна праверанымі доказамі. Open Rattle — адкрыты форк супольнасці.
+
+## GitHub
+
+Рады ўсім. Адкрыйце issue або pull request.
+
+[Далучайцеся на GitHub](https://github.com/openrattleorg/rattle) · [Далучыцца ў Discord](https://discord.gg/gbQxNXMdR2) · [English](../../README.md) · [https://be.openrattle.org/](https://be.openrattle.org/)
+
+Незалежны праект, не звязаны з Anthropic.

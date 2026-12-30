@@ -4,10 +4,12 @@
 mod accordion;
 mod alert_dialog;
 mod avatar;
+mod avatar_group;
 mod badge;
 mod breadcrumb;
 mod calendar;
 mod carousel;
+mod checkbox;
 mod collapsible;
 mod color_picker;
 mod combobox;
