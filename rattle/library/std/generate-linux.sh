@@ -436,6 +436,59 @@ ${requires:+    let asked = $asked
   sed 's/^./  &/' <<< "$text"
 }
 
+doc_comment() {
+  case $1 in
+  sched_getattr) cat << 'DOC'
+    /// Reads scheduling attributes for process `number_1` into `buffer_2`.
+    /// `number_3` is the buffer size in bytes and `number_4` must be 0; pass a null `buffer_2` only with `number_3` of 0.
+DOC
+    ;;
+  sched_getaffinity) cat << 'DOC'
+    /// Reads the CPU affinity mask for process `number_1` into `buffer_3`.
+    /// `number_2` is the size of `buffer_3` in bytes and must match the buffer.
+DOC
+    ;;
+  sched_rr_get_interval) cat << 'DOC'
+    /// Reads the round-robin time quantum for process `number_1` into `buffer_2`.
+    /// `buffer_2` must point to a 16-byte `timespec`.
+DOC
+    ;;
+  sched_get_priority_max) cat << 'DOC'
+    /// Returns the maximum priority value for the scheduling policy `number_1`.
+DOC
+    ;;
+  sched_get_priority_min) cat << 'DOC'
+    /// Returns the minimum priority value for the scheduling policy `number_1`.
+DOC
+    ;;
+  kcmp_file) cat << 'DOC'
+    /// Compares kernel resources of type `number_3` for processes `number_1` and `number_2`, using indices `number_4` and `number_5`.
+    /// The caller needs permission to compare the two processes.
+DOC
+    ;;
+  syslog_read_all) cat << 'DOC'
+    /// Reads the kernel log using action `number_1` into `buffer_2`.
+    /// `buffer_2` must have room for `number_3` bytes, and the caller needs permission for the requested action.
+DOC
+    ;;
+  syslog_size_buffer) cat << 'DOC'
+    /// Returns the kernel log buffer size for action `number_1`.
+    /// The caller needs permission for the requested action.
+DOC
+    ;;
+  quotactl_get_user) cat << 'DOC'
+    /// Reads disk quota information for user `number_3` on the block device named by `string_2` (length `string_2_size`) into `buffer_4`.
+    /// `number_1` is the quota command, `string_2` must be the block device containing the filesystem (not a mount point), and `buffer_4` must point to a 72-byte quota structure.
+DOC
+    ;;
+  quotactl_fd_get_user) cat << 'DOC'
+    /// Reads disk quota information for user `number_3` on the filesystem identified by file descriptor `number_1` into `buffer_4`.
+    /// `number_2` is the quota command and `buffer_4` must point to a 72-byte quota structure.
+DOC
+    ;;
+  esac
+}
+
 wrap() {
   local request="(specs.linux.request \"$call\" $(list "${numbers[@]}") ${sent_as:-$(flattened "${sent[@]}")})"
   local changed=${filled_as:-$(flattened "${buffers[@]}")} passes=refl
@@ -451,8 +504,11 @@ wrap() {
   write) limit='λ _ number_1 _. call_on "write" number_1' ;;
   esac
 
+  local doc
+  doc=$(doc_comment "$call")
   declarations+="
-
+${doc:+
+$doc}
     #[system_call = \"$call\"]
     pub unsafe fn $call($(joined ', ' "${operands[@]}" "${last_operands[@]}")) -> isize;"
   wrappers+="

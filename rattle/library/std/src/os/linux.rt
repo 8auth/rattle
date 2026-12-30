@@ -6267,8 +6267,8 @@ mod raw {
     #[system_call = "syslog_size_buffer"]
     pub unsafe fn syslog_size_buffer(number_1: u32) -> isize;
 
-    /// Reads disk quota information for user `number_3` on the filesystem named by `string_2` (length `string_2_size`) into `buffer_4`.
-    /// `number_1` is the quota command, `string_2` must name the target filesystem, and `buffer_4` must point to a 72-byte quota structure.
+    /// Reads disk quota information for user `number_3` on the block device named by `string_2` (length `string_2_size`) into `buffer_4`.
+    /// `number_1` is the quota command, `string_2` must be the block device containing the filesystem (not a mount point), and `buffer_4` must point to a 72-byte quota structure.
     #[system_call = "quotactl_get_user"]
     pub unsafe fn quotactl_get_user(number_1: u32, string_2: *const u8, number_3: u32, buffer_4: *mut u8, string_2_size: usize) -> isize;
 
