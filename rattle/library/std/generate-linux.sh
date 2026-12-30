@@ -451,8 +451,26 @@ wrap() {
   write) limit='λ _ number_1 _. call_on "write" number_1' ;;
   esac
 
-  declarations+="
+  local doc=
+  case $call in
+  getpid) doc='    /// Returns the process ID of the calling process.' ;;
+  gettid) doc='    /// Returns the thread ID of the calling thread.' ;;
+  getppid) doc='    /// Returns the process ID of the parent of the calling process.' ;;
+  getpgrp) doc='    /// Returns the process group ID of the calling process.' ;;
+  getpgid) doc='    /// Returns the process group ID of process `number_1`, or of the calling process when `number_1` is 0.' ;;
+  getsid) doc='    /// Returns the session ID of process `number_1`, or of the calling process when `number_1` is 0.' ;;
+  getpriority) doc='    /// Returns the scheduling priority of the process, process group, or real user selected by `number_1` and `number_2`.
+    /// `number_2` of 0 means the calling process, process group, or real user for the selected kind.' ;;
+  ioprio_get) doc='    /// Returns the I/O scheduling class and priority of the target selected by `number_1` and `number_2`.
+    /// `number_2` of 0 means the calling thread, process, process group, or user for the selected kind.' ;;
+  sched_getparam) doc='    /// Reads the scheduling parameters of thread `number_1` into `buffer_2`.
+    /// `number_1` of 0 means the calling thread, and `buffer_2` must point to a `sched_param`.' ;;
+  sched_getscheduler) doc='    /// Returns the scheduling policy of thread `number_1`, or of the calling thread when `number_1` is 0.' ;;
+  esac
 
+  declarations+="
+${doc:+$doc
+}
     #[system_call = \"$call\"]
     pub unsafe fn $call($(joined ', ' "${operands[@]}" "${last_operands[@]}")) -> isize;"
   wrappers+="
