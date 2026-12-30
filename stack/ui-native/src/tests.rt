@@ -165,6 +165,24 @@ fn paint_declarations_leave_geometry_alone() {
 }
 
 #[test]
+fn a_semicolon_inside_parentheses_starts_no_declaration() {
+    for css in ["cursor:url(a;width:5px;color:b)", "color:)(;width:5px", "color:rgb(1,2,3;height:4px"] {
+        let error = layout(&page(&node("div", css, vec![]))).unwrap_err();
+        assert_eq!(error.diagnostics()[0].kind, Kind::Declaration, "{css}");
+    }
+    let root = node("div", "color:rgb(1,2,3);width:5px", vec![]);
+    let boxes = layout(&page(&root)).unwrap();
+    assert_eq!(boxes.border_box(boxes.find(&[]).unwrap()).width, Px::whole(5));
+}
+
+#[test]
+fn long_fractions_of_large_lengths_are_refused() {
+    assert_eq!(css_pixels("524288.03125000000001"), None);
+    assert_eq!(css_pixels("524288.03125000000000"), Some(Px::whole(524288)));
+    assert_eq!(css_pixels("131071.99999999"), Some(Px::whole(131072)));
+}
+
+#[test]
 fn omitted_markup_cannot_move_boxes_or_apply_css() {
     let paragraph = Element::node(Node::new("p").unwrap().attr("hidden", "").unwrap()
         .child(node("div", "height:10px", vec![])).unwrap());

@@ -73,6 +73,16 @@ fn plain_inline(tag: &str) -> bool {
 /// Checks whether a tag can occur in the input HTML tree.
 pub(super) fn supported_tag(tag: &str) -> bool { default_block(tag) || plain_inline(tag) }
 
+/// Whether every parenthesis closes in its order. A browser takes a `;` inside an open one as part of the value.
+fn closes(text: &str) -> bool {
+    let mut open = 0i32;
+    for byte in text.bytes() {
+        open += i32::from(byte == b'(') - i32::from(byte == b')');
+        if open < 0 { return false; }
+    }
+    open == 0
+}
+
 impl<'a> Style<'a> {
     /// Applies one supported inline declaration.
     fn apply(&mut self, name: &str, value: &'a str) -> Option<()> {
@@ -131,6 +141,11 @@ impl<'a> Style<'a> {
                     }
                     for declaration in value.split(';').map(|value: &str| value.trim_matches(space)) {
                         if declaration.is_empty() { continue; }
+                        if !closes(declaration) {
+                            refused.add(Kind::Declaration, Some(path), name, declaration);
+                            if refused.more() { return None; }
+                            continue;
+                        }
                         match declaration.split_once(':') {
                             Some((name, value)) => {
                                 let name = name.trim_matches(space);

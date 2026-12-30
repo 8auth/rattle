@@ -214,6 +214,9 @@ fn css_pixels(number: &str) -> Option<Px> {
     let number = number.trim_start_matches(['+', '-']);
     let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
     let integer = if whole.is_empty() { 0 } else { whole.parse::<i64>().ok()? };
+    // Browsers round to binary64 first. From 131,072 px on, where a step of binary32 is a layout unit or more,
+    // more digits than a midpoint has could then round the other way.
+    if floor.units() >= 1 << 23 && fraction.trim_end_matches('0').len() > 7 { return None; }
 
     // Decimal long multiplication keeps the leading discarded digit and
     // whether any following digit was nonzero, even for a long fraction.
