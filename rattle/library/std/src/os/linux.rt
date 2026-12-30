@@ -6224,8 +6224,7 @@ mod raw {
     pub unsafe fn getsid(number_1: u32) -> isize;
 
     /// Returns the scheduling priority of the process, process group, or real user selected by `number_1` and `number_2`.
-    /// `number_2` of 0 means the calling process, process group, or real user for the selected kind.
-    /// On success the raw Linux syscall returns `20 - nice` (1..40), not the nice value; errors are negative `-errno`.
+    /// On success the kernel returns `20 - nice` (1 to 40), not the nice value itself; `number_2` of 0 means the caller for the selected kind.
     #[system_call = "getpriority"]
     pub unsafe fn getpriority(number_1: u32, number_2: u32) -> isize;
 
