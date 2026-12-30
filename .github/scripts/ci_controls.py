@@ -1389,7 +1389,8 @@ CONTROLS = [
     # Nobody starts the required check again, and a finished pull request stays red.
     ("scripts/ci_slots.py", "(1 if run[\"conclusion\"] == \"success\" else 0)", "None",
      "test_ci_slots", ("test_trusted_base_is_asked_again_when_the_other_runs_have_ended",
-                       "test_one_pass_of_the_pump_starts_trusted_base_again")),
+                       "test_one_pass_of_the_pump_starts_trusted_base_again",
+                       "test_trusted_base_asks_again_for_stale_duplicate_red_runs")),
     # The landing by hand does not look at the other workflows.
     ("../tools/maintainer/land-pr.sh", ' || ! python3 -B "$red_runs" "$repo" "$head" --wait >&2 ||\n', " ||\n",
      "test_land_pr.Landing", ("test_a_red_run_of_another_workflow_stops_the_landing",

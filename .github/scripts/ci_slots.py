@@ -441,19 +441,24 @@ def ask_again(prs: list[dict], gates: list[dict], others: list[dict], holds, lim
 
     gates: the runs of trusted-base; others: runs that ended; holds(sha): the exit code of red_runs.py. A red one may
     have another reason too, and then its new run says so. Nothing is asked again before one more run has ended.
+    Every run at the head matters: a stale duplicate red run blocks merge even when a newer one is green.
     """
     ended: dict[str, str] = {}
     for run in others:
         if red_runs.file_of(run) not in REQUIRED and run.get("conclusion") != "skipped":
             ended[run["head_sha"]] = max(ended.get(run["head_sha"], ""), run["updated_at"])
-    at, out = newest_at_head(gates), []
-    for pr in prs:
-        run = at.get(pr["head"]["sha"])
-        if run is None or parked(pr) or run.get("conclusion") not in ("success", "failure") \
-                or run.get("run_attempt", 1) >= limits["max_waits"] or ended.get(run["head_sha"], "") <= run["run_started_at"]:
+    heads = {pr["head"]["sha"] for pr in prs if not parked(pr)}
+    out, seen, verdict = [], set(), {}
+    for run in gates:
+        sha = run.get("head_sha")
+        if sha not in heads or sha in seen or run.get("conclusion") not in ("success", "failure") \
+                or run.get("run_attempt", 1) >= limits["max_waits"] or ended.get(sha, "") <= run["run_started_at"]:
             continue
-        if holds(run["head_sha"]) == (1 if run["conclusion"] == "success" else 0):
+        if sha not in verdict:
+            verdict[sha] = holds(sha)
+        if verdict[sha] == (1 if run["conclusion"] == "success" else 0):
             out.append(run)
+            seen.add(sha)  # one retry per head at a time; a new attempt can cancel the other
     return out
 
 

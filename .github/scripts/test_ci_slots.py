@@ -456,6 +456,20 @@ class Pump(unittest.TestCase):
         # Not without end.
         self.assertFalse(self.again("failure", 0, run_attempt=L["max_waits"]))
 
+    def test_trusted_base_asks_again_for_stale_duplicate_red_runs(self):
+        """Issue #2131: stale duplicate red trusted-base runs must not block merge when the head is free."""
+        other = dict(done(9, "success", sha="a"), path=".github/workflows/rattle-programs.yml", updated_at=ago(30))
+        # A newer green run does not clear an older red duplicate.
+        new_green = dict(done(2, "success", sha="a"), run_started_at=ago(50))
+        old_red = dict(done(1, "failure", sha="a"), run_started_at=ago(60))
+        out = S.ask_again([pr(1, "a")], [new_green, old_red], [other], lambda sha: 0, L)
+        self.assertEqual([run["id"] for run in out], [1])
+        # One retry at a time: parallel reruns share trusted-base concurrency and can cancel each other.
+        new_red = dict(done(2, "failure", sha="a"), run_started_at=ago(50))
+        old_red = dict(done(1, "failure", sha="a"), run_started_at=ago(60))
+        out = S.ask_again([pr(1, "a")], [new_red, old_red], [other], lambda sha: 0, L)
+        self.assertEqual([run["id"] for run in out], [2])
+
     def test_one_pass_of_the_pump_starts_trusted_base_again(self):
         gate = dict(done(1, "failure", sha="a"), run_started_at="2026-12-20T00:00:00Z")
         other = dict(done(2, "success", sha="a"), path=".github/workflows/x86-run.yml", updated_at="2026-12-20T01:00:00Z",
