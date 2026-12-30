@@ -6321,11 +6321,11 @@ mod raw {
     #[system_call = "mq_unlink"]
     pub unsafe fn mq_unlink(string_1: *const u8, string_1_size: usize) -> isize;
 
-    /// Sends `number_3` bytes from `bytes_2` to POSIX message queue `number_1` with priority `number_4`, stopping when timeout `bytes_5` passes.
+    /// Sends `number_3` bytes from `bytes_2` to POSIX message queue `number_1` with priority `number_4`; `bytes_5` is an absolute deadline, not a relative timeout.
     #[system_call = "mq_timedsend"]
     pub unsafe fn mq_timedsend(number_1: u32, bytes_2: *const u8, number_3: usize, number_4: u32, bytes_5: *const u8) -> isize;
 
-    /// Receives up to `buffer_2_size` bytes from POSIX message queue `number_1` into `buffer_2`, writes the priority to `buffer_3` when it is not null, and stops when timeout `bytes_4` passes.
+    /// Receives up to `buffer_2_size` bytes from POSIX message queue `number_1` into `buffer_2`, writes the priority to `buffer_3` when it is not null; `bytes_4` is an absolute deadline, not a relative timeout.
     #[system_call = "mq_timedreceive"]
     pub unsafe fn mq_timedreceive(number_1: u32, buffer_2: *mut u8, buffer_2_size: usize, buffer_3: *mut u8, bytes_4: *const u8) -> isize;
 
