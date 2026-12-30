@@ -56,6 +56,7 @@ Each component is a plain state value, with a `key` method for the keyboard on t
 | [`src/progress.rt`](src/progress.rt) | A read-only progress bar: a value in a range, or no value while it is indeterminate |
 | [`src/loading.rt`](src/loading.rt) | A spinner and a skeleton: announced waits that take no focus |
 | [`src/avatar.rt`](src/avatar.rt) | An avatar: the image, or the name's initials when it fails |
+| [`src/avatar_group.rt`](src/avatar_group.rt) | A group of avatars: the first few, then one item for the rest |
 | [`src/badge.rt`](src/badge.rt) | A badge: a count that caps at its maximum and hides at zero |
 | [`src/separator.rt`](src/separator.rt) | A horizontal or vertical divider: announced when meaningful, ignored when decorative; never a Tab stop |
 | [`src/breadcrumb.rt`](src/breadcrumb.rt) | A breadcrumb: the trail ending in the current page, with decorative separators |
