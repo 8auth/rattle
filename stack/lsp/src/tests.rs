@@ -13,7 +13,7 @@ use std::{env, fs, io, process};
 use json::Value;
 
 use crate::check::PAUSE;
-use crate::lexer::{lex, Kind};
+use crate::lexer::{is_word, lex, Kind};
 use crate::lookup::{completions, definitions, Found};
 use crate::place::{path_of, uri_of, Lines};
 use crate::report::{problems, Place};
@@ -170,6 +170,23 @@ fn a_uri_and_its_path_give_each_other() {
     assert_eq!(path_of("file://localhost/a/./b/../c").unwrap(), Path::new("/a/c"));
     for bad in ["http://a/b", "file://host/a", "file:///%2", "file:///%+1", "file:///%FF", "untitled:1"] {
         assert_eq!(path_of(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn word_characters_include_letters_digits_and_underscore() {
+    for (c, word) in [
+        ('a', true),
+        ('7', true),
+        ('_', true),
+        ('é', true),
+        ('٣', true),
+        ('.', false),
+        (' ', false),
+        ('\u{301}', false),
+        ('🦀', false),
+    ] {
+        assert_eq!(is_word(c), word, "character {c:?}");
     }
 }
 
