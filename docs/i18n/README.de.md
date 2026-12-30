@@ -2,7 +2,13 @@
 
 # Open Rattle: die Open-Source-Sprache Rattle für KI-Programmierung
 
-**Sponsoren:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Sponsor werden →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Sponsoren:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Sponsor werden →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Eine schnelle, modulare Sprache, die KI nutzen und als korrekt beweisen kann, für Frontend und Backend auf allen Plattformen, offen entwickelt von Menschen und KI-Agenten.
 

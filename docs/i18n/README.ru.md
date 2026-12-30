@@ -2,7 +2,13 @@
 
 # Open Rattle: открытый язык Rattle для программирования с ИИ
 
-**Спонсоры:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Стать спонсором →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Спонсоры:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Стать спонсором →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Быстрый модульный язык, который ИИ может использовать и доказывать корректность, для фронтенда и бэкенда на всех платформах; его открыто создают люди и ИИ-агенты.
 

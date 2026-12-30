@@ -2,7 +2,13 @@
 
 # Open Rattle：AI コーディングのためのオープンソース Rattle 言語
 
-**スポンサー:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [スポンサーになる →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**スポンサー:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[スポンサーになる →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 AI が使いこなし正しさを証明できる、高速でモジュール式の言語。あらゆるプラットフォームのフロントエンドとバックエンドに向けて、人と AI エージェントが公開で開発しています。
 

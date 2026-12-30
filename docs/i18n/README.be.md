@@ -2,7 +2,13 @@
 
 # Open Rattle: Адкрытая мова Rattle для праграмавання з ШІ
 
-**Спонсары:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Стаць спонсарам →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Спонсары:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Стаць спонсарам →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Хуткая модульная мова, правільнасць якой ШІ можа даказаць.
 

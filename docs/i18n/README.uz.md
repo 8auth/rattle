@@ -2,7 +2,13 @@
 
 # Open Rattle: SI bilan dasturlash uchun ochiq kodli Rattle tili
 
-**Homiylar:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Homiy boʻling →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Homiylar:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Homiy boʻling →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Toʻgʻriligini SI isbotlay oladigan tez, modulli til.
 

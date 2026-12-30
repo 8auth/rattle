@@ -2,7 +2,13 @@
 
 # Open Rattle: ภาษา Rattle โอเพนซอร์สสำหรับการเขียนโค้ดด้วย AI
 
-**ผู้สนับสนุน:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [ร่วมเป็นผู้สนับสนุน →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**ผู้สนับสนุน:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[ร่วมเป็นผู้สนับสนุน →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 ภาษาที่เร็วและเป็นโมดูล ซึ่ง AI ใช้และพิสูจน์ความถูกต้องได้
 

@@ -2,7 +2,13 @@
 
 # Open Rattle: AI કોડિંગ માટે ઓપન સોર્સ Rattle ભાષા
 
-**પ્રાયોજકો:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [પ્રાયોજક બનો →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**પ્રાયોજકો:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[પ્રાયોજક બનો →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 ઝડપી, મોડ્યુલર ભાષા જેની સાચાઈ AI સાબિત કરી શકે.
 

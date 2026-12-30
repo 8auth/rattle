@@ -2,7 +2,13 @@
 
 # Open Rattle: Lo lengatge Rattle liure per programar amb l’IA
 
-**Sosteneires:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Venètz sosteneire →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Sosteneires:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Venètz sosteneire →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Un lengatge rapid que l’IA pòt provar corrècte.
 

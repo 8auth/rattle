@@ -2,7 +2,13 @@
 
 # Open Rattle: Բաց կոդով Rattle լեզուն՝ ԱԲ-ով ծրագրավորման համար
 
-**Հովանավորներ:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [Դարձեք հովանավոր →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**Հովանավորներ:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Դարձեք հովանավոր →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 Արագ, մոդուլային լեզու, որի ճշտությունը ԱԲ-ն կարող է ապացուցել։
 

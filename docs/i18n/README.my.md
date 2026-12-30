@@ -2,7 +2,13 @@
 
 # Open Rattle: AI ကုဒ်ရေးရန် open source Rattle ဘာသာစကား
 
-**ပံ့ပိုးသူများ:** [GitHub](https://github.com) · [CodeRabbit](https://www.coderabbit.ai) · [Latchkey](https://latchkey.dev) · [ပံ့ပိုးသူ ဖြစ်ပါ →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+**ပံ့ပိုးသူများ:**
+
+<a href="https://github.com"><img src="../../site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="../../site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="../../site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[ပံ့ပိုးသူ ဖြစ်ပါ →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
 
 AI က မှန်ကန်ကြောင်း သက်သေပြနိုင်သော မြန်ဆန်သည့် ဘာသာစကား။
 
