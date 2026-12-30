@@ -701,7 +701,8 @@ CONTROLS = [
      "test_rustc_uses", ("test_a_call_is_found_in_each_kind_of_file", "test_every_rust_tool_is_a_call_and_so_is_installing_one")),
     # The text of a document counts as well as its code blocks.
     ("scripts/rustc_uses.py", "code = not path.endswith(\".md\")", "code = True",
-     "test_rustc_uses", ("test_a_document_counts_by_its_code_blocks", "test_what_starts_no_program_is_no_call")),
+     "test_rustc_uses", ("test_a_document_counts_by_its_code_blocks", "test_what_starts_no_program_is_no_call",
+                          "test_a_translation_may_repeat_the_lines_of_its_english_page_and_no_others")),
     # Shipped text that is no longer the proved one passes.
     ("scripts/proved_text.py", "        if a != b:\n", "        if False:\n",
      "test_proved_text", ("test_a_changed_line_is_named", "test_a_shipped_file_of_rattle_is_read_too")),
