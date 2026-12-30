@@ -22,7 +22,7 @@ const HEAD: &str = concat!(
     "//! has one module for each DLL. Do not edit. The program's `--check` fails if this file and that folder differ.\n",
 );
 
-// Python's abspath also removes `.` and `..` without resolving links.
+/// `path` made absolute with `.` and `..` removed and links left alone, as Python's `abspath` does.
 fn absolute(path: &Path) -> PathBuf {
     let text = path.as_os_str().to_string_lossy();
     let doubled = text.starts_with("//") && !text.starts_with("///");
@@ -47,10 +47,12 @@ fn absolute(path: &Path) -> PathBuf {
     out
 }
 
+/// Whether `character` can be part of a name.
 fn is_word(character: char) -> bool {
     character == '_' || character.is_alphanumeric()
 }
 
+/// `body` without its comment lines and attributes.
 fn clean_body(body: &str) -> String {
     let mut uncommented = String::new();
     for line in body.split_inclusive('\n') {
@@ -72,6 +74,7 @@ fn clean_body(body: &str) -> String {
     out
 }
 
+/// The names of the public functions a block declares.
 fn declarations(body: &str) -> Vec<String> {
     let body = clean_body(body);
     let chars: Vec<(usize, char)> = body.char_indices().collect();
@@ -117,6 +120,7 @@ fn declarations(body: &str) -> Vec<String> {
     found
 }
 
+/// Adds each function of every `win64` block in `text` to `found`, under `dll`.
 fn blocks(text: &str, dll: &str, found: &mut Vec<(String, String)>) {
     let mut rest = text;
     while let Some(start) = rest.find(MARKER) {
@@ -132,6 +136,7 @@ fn blocks(text: &str, dll: &str, found: &mut Vec<(String, String)>) {
     }
 }
 
+/// Every `(dll, function)` of the Windows modules under `folder`.
 fn functions(folder: &Path) -> Result<Vec<(String, String)>, String> {
     let source = folder
         .join("library")
@@ -177,6 +182,7 @@ fn functions(folder: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(found)
 }
 
+/// The text of the generated list.
 fn render(found: &[(String, String)]) -> String {
     let mut text = String::from(HEAD);
     text.push_str("\n/// `(dll, function)`. A function is in one DLL only. The order of the table is this one\n");
@@ -192,6 +198,7 @@ fn render(found: &[(String, String)]) -> String {
     text
 }
 
+/// How many times `needle` occurs in `text`.
 fn count(text: &str, needle: &str) -> usize {
     let mut count = 0;
     let mut rest = text;
@@ -202,6 +209,7 @@ fn count(text: &str, needle: &str) -> usize {
     count
 }
 
+/// The `("dll", "function")` pairs written in `text`.
 fn pairs(text: &str) -> BTreeSet<(String, String)> {
     let bytes = text.as_bytes();
     let mut found = BTreeSet::new();
@@ -232,6 +240,7 @@ fn pairs(text: &str) -> BTreeSet<(String, String)> {
     found
 }
 
+/// Writes, lists or checks the list; returns the exit status.
 fn run() -> u8 {
     let argv: Vec<String> = env::args().collect();
     let args: Vec<&String> = argv
