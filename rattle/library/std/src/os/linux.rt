@@ -6252,18 +6252,18 @@ mod raw {
     #[system_call = "sched_get_priority_min"]
     pub unsafe fn sched_get_priority_min(number_1: u32) -> isize;
 
-    /// Compares kernel resources of type `number_3` for processes `number_1` and `number_2`, using indices `number_4` and `number_5`.
-    /// The caller needs permission to compare the two processes.
+    /// Compares two open file descriptors with `kcmp`: `number_4` in process `number_1` and `number_5` in process `number_2`.
+    /// `number_3` must be `KCMP_FILE` (0); the caller needs permission to compare the two processes.
     #[system_call = "kcmp_file"]
     pub unsafe fn kcmp_file(number_1: u32, number_2: u32, number_3: u32, number_4: u32, number_5: u32) -> isize;
 
-    /// Reads the kernel log using action `number_1` into `buffer_2`.
-    /// `buffer_2` must have room for `number_3` bytes, and the caller needs permission for the requested action.
+    /// Reads the whole kernel log ring buffer (syslog action 3, `SYSLOG_ACTION_READ_ALL`) into `buffer_2`.
+    /// `number_1` must be 3, `buffer_2` must have room for `number_3` bytes, and the caller needs permission for this action.
     #[system_call = "syslog_read_all"]
     pub unsafe fn syslog_read_all(number_1: u32, buffer_2: *mut u8, number_3: u32) -> isize;
 
-    /// Returns the kernel log buffer size for action `number_1`.
-    /// The caller needs permission for the requested action.
+    /// Returns the size of the kernel log ring buffer (syslog action 10, `SYSLOG_ACTION_SIZE_BUFFER`).
+    /// `number_1` must be 10; the caller needs permission for this action.
     #[system_call = "syslog_size_buffer"]
     pub unsafe fn syslog_size_buffer(number_1: u32) -> isize;
 
