@@ -6424,8 +6424,8 @@ mod raw {
         -38
     }
 
-    /// Reads the whole kernel log ring buffer (syslog action 3, `SYSLOG_ACTION_READ_ALL`) into `buffer_2`.
-    /// `number_1` must be 3, `buffer_2` must have room for `number_3` bytes, and the caller needs permission for this action.
+    /// Reads up to `number_3` bytes of kernel log messages since the last clear (syslog action 3, `SYSLOG_ACTION_READ_ALL`) into `buffer_2`.
+    /// `number_1` must be 3 and `buffer_2` must have room for `number_3` bytes; the read is non-consuming and needs permission.
     pub unsafe fn syslog_read_all(number_1: u32, buffer_2: *mut u8, number_3: u32) -> isize {
         -38
     }
