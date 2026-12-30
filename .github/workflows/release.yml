@@ -485,6 +485,8 @@ jobs:
             echo
             echo "The compiler was bootstrapped from source by bootstrap.yml and is unverified: tools/install/README.md says what that means."
             echo
+            echo 'Versions below 1.0 make no compatibility promise: any release may change things.'
+            echo
             echo '```'
             echo "$version"
             cat "$release/SHA256SUMS"

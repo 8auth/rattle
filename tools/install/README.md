@@ -104,6 +104,8 @@ A port that ships a package adds one line to the platform table in `install.sh` 
   A project that fails at the same step with both compilers does not hold the release. Read the table before you approve.
 - **`sign`** waits for the owner to approve the run. It downloads the same ID, checks the archive against the trial's digest, and checks both tools against their release inputs. It checks the names and modes of all 42 library files. Their contents come from the package build and are covered by the trial digest. The signing job does not rebuild them, and hello world exercises only part of the library. It stops if the tag moved or already has a draft or release. It signs `SHA256SUMS`, installs with the tag's own `install.sh` and uploads the three files to a **draft**. It never runs the installed programs.
 
+Version numbers below 1.0 make no compatibility promise: any release may change things. The first test release is `v0.20.0-rc.1`, and the draft's notes say the same.
+
 Publishing the draft is the owner's decision. A published release also gets its entry in [`RELEASE_NOTES.yaml`](../../RELEASE_NOTES.yaml), which holds one for each release tag, by a pull request.
 
 The one command installs the release that GitHub marks as the latest. A tag with a `-` in it, such as `v0.2.0-rc.1`, is drafted as a pre-release, and GitHub never gives a pre-release that mark. A release of an older line that is published after a newer one would take the mark: when publishing it, the owner deselects "Set as the latest release".
