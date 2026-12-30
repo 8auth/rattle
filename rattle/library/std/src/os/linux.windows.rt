@@ -6430,42 +6430,76 @@ mod raw {
         -38
     }
 
+    /// Enforces a Landlock ruleset on the calling thread.
+    ///
+    /// `number_1` is the ruleset file descriptor and `number_2` is flags, which must be 0.
     pub unsafe fn landlock_restrict_self(number_1: u32, number_2: u32) -> isize {
         -38
     }
 
+    /// Sets the calling thread's capability sets.
+    ///
+    /// `bytes_1` points to the capability header and `bytes_2` points to the capability data.
     pub unsafe fn capset(bytes_1: *const u8, bytes_2: *const u8) -> isize {
         -38
     }
 
+    /// Adds a Landlock path-beneath rule to a ruleset.
+    ///
+    /// `number_1` is the ruleset file descriptor, `number_2` is the rule type, `bytes_3`
+    /// points to the path-beneath attribute, and `number_4` is flags, which must be 0.
     pub unsafe fn landlock_add_rule_path_beneath(number_1: u32, number_2: u32, bytes_3: *const u8, number_4: u32) -> isize {
         -38
     }
 
+    /// Adds a Landlock network-port rule to a ruleset.
+    ///
+    /// `number_1` is the ruleset file descriptor, `number_2` is the rule type, `bytes_3`
+    /// points to the network-port attribute, and `number_4` is flags, which must be 0.
     pub unsafe fn landlock_add_rule_net_port(number_1: u32, number_2: u32, bytes_3: *const u8, number_4: u32) -> isize {
         -38
     }
 
+    /// Creates a new session and makes the calling process its session and process-group leader.
     pub unsafe fn setsid() -> isize {
         -38
     }
 
+    /// Sets the scheduling priority of a process, process group, or user.
+    ///
+    /// `number_1` selects the target kind (`PRIO_PROCESS`, `PRIO_PGRP`, or `PRIO_USER`),
+    /// `number_2` is the target id (0 means the caller), and `number_3` is the new nice value.
     pub unsafe fn setpriority(number_1: u32, number_2: u32, number_3: u32) -> isize {
         -38
     }
 
+    /// Sets the time of a clock.
+    ///
+    /// `number_1` is the clock id and `bytes_2` points to a `timespec` with the new time.
     pub unsafe fn clock_settime(number_1: u32, bytes_2: *const u8) -> isize {
         -38
     }
 
+    /// Sets the system clock and, optionally, the timezone.
+    ///
+    /// `bytes_1` points to a `timeval` with the new time, or is null to leave the time unchanged.
+    /// `bytes_2` points to a `timezone` and should be null.
     pub unsafe fn settimeofday(bytes_1: *const u8, bytes_2: *const u8) -> isize {
         -38
     }
 
+    /// Reads and optionally adjusts the kernel clock.
+    ///
+    /// `buffer_1` points to a `timex` structure that supplies the requested settings and
+    /// receives the current clock state.
     pub unsafe fn adjtimex(buffer_1: *mut u8) -> isize {
         -38
     }
 
+    /// Reads and optionally adjusts a named clock.
+    ///
+    /// `number_1` is the clock id and `buffer_2` points to a `timex` structure that supplies
+    /// the requested settings and receives the current clock state.
     pub unsafe fn clock_adjtime(number_1: u32, buffer_2: *mut u8) -> isize {
         -38
     }
