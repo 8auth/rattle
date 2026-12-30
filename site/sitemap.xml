@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://openrattle.org/</loc><lastmod>git:site/index.html</lastmod><priority>1.0</priority></url>
-  <url><loc>https://openrattle.org/discord/</loc><lastmod>git:site/discord/index.html</lastmod><priority>0.6</priority></url>
-  <url><loc>https://openrattle.org/llms.txt</loc><lastmod>git:site/llms.txt</lastmod><priority>0.5</priority></url>
+  <url><loc>https://zh.openrattle.org/</loc><lastmod>git:site/zh/index.html</lastmod></url>
+  <url><loc>https://zh-tw.openrattle.org/</loc><lastmod>git:site/zh-tw/index.html</lastmod></url>
+  <url><loc>https://es.openrattle.org/</loc><lastmod>git:site/es/index.html</lastmod></url>
+  <url><loc>https://pt.openrattle.org/</loc><lastmod>git:site/pt/index.html</lastmod></url>
+  <url><loc>https://hi.openrattle.org/</loc><lastmod>git:site/hi/index.html</lastmod></url>
+  <url><loc>https://ja.openrattle.org/</loc><lastmod>git:site/ja/index.html</lastmod></url>
+  <url><loc>https://de.openrattle.org/</loc><lastmod>git:site/de/index.html</lastmod></url>
+  <url><loc>https://fr.openrattle.org/</loc><lastmod>git:site/fr/index.html</lastmod></url>
+  <url><loc>https://ru.openrattle.org/</loc><lastmod>git:site/ru/index.html</lastmod></url>
+  <url><loc>https://ko.openrattle.org/</loc><lastmod>git:site/ko/index.html</lastmod></url>
+  <url><loc>https://id.openrattle.org/</loc><lastmod>git:site/id/index.html</lastmod></url>
+  <url><loc>https://vi.openrattle.org/</loc><lastmod>git:site/vi/index.html</lastmod></url>
+  <url><loc>https://tr.openrattle.org/</loc><lastmod>git:site/tr/index.html</lastmod></url>
+  <url><loc>https://ar.openrattle.org/</loc><lastmod>git:site/ar/index.html</lastmod></url>
+  <url><loc>https://it.openrattle.org/</loc><lastmod>git:site/it/index.html</lastmod></url>
+  <url><loc>https://pl.openrattle.org/</loc><lastmod>git:site/pl/index.html</lastmod></url>
+  <url><loc>https://bn.openrattle.org/</loc><lastmod>git:site/bn/index.html</lastmod></url>
+  <url><loc>https://uk.openrattle.org/</loc><lastmod>git:site/uk/index.html</lastmod></url>
+  <url><loc>https://nl.openrattle.org/</loc><lastmod>git:site/nl/index.html</lastmod></url>
+  <url><loc>https://en.openrattle.org/</loc><lastmod>git:site/index.html</lastmod></url>
+  <url><loc>https://en.openrattle.org/articles/</loc><lastmod>git:site/articles/index.html</lastmod></url>
+  <url><loc>https://en.openrattle.org/articles/best-language-for-ai-coding/</loc><lastmod>git:site/articles/best-language-for-ai-coding/index.html</lastmod></url>
+  <url><loc>https://en.openrattle.org/articles/rattle-vs-rust/</loc><lastmod>git:site/articles/rattle-vs-rust/index.html</lastmod></url>
+  <url><loc>https://en.openrattle.org/articles/rust-alternatives/</loc><lastmod>git:site/articles/rust-alternatives/index.html</lastmod></url>
+  <url><loc>https://en.openrattle.org/articles/make-rust-compile-faster/</loc><lastmod>git:site/articles/make-rust-compile-faster/index.html</lastmod></url>
 </urlset>
