@@ -534,7 +534,7 @@ for m in re.finditer(r"((?:    ///[^\n]*\n)+)    #\[system_call = \"([^\"]+)\"\]
 def repl(m):
     name = m.group(2)
     c = comments.get(name)
-    return (c or m.group(1)) + f"    #[system_call = \"{name}\"]"
+    return (m.group(1) or c or "") + f"    #[system_call = \"{name}\"]"
 sys.stdout.write(re.sub(r"((?:    ///[^\n]*\n)*)    #\[system_call = \"([^\"]+)\"\]", repl, new))
 ' "$1" <<< "$body")
   fi
