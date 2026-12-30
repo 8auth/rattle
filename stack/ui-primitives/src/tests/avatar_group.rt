@@ -36,6 +36,10 @@ fn a_group_shows_the_first_few_avatars_then_one_item_for_the_rest() {
     assert_eq!(attr(&view, &more, "data-part").as_deref(), Some("more"));
     assert_eq!(attr(&view, &more, "data-state").as_deref(), Some("overflow"));
     assert_eq!(at(&view, &more).children(), &[text("2 more")], "the caller gives the words");
+    assert!(
+        with_role(&view, Role::Text).iter().any(|node| node.name == "2 more"),
+        "the overflow count is read"
+    );
     assert!(focus_order(&view).is_empty(), "a row of pictures is no tab stop");
 }
 
@@ -48,6 +52,10 @@ fn the_more_item_reads_as_the_callers_words_and_is_absent_without_overflow() {
     assert_eq!(root.children().len(), 4, "three avatars and one more item");
     let more = vec![3];
     assert_eq!(at(&view, &more).children(), &[text("noch 1")], "translated words, not +1");
+    assert!(
+        with_role(&view, Role::Text).iter().any(|node| node.name == "noch 1"),
+        "the overflow count is read"
+    );
 
     let all = AvatarGroup::new(people(), 4);
     assert_eq!(all.hidden(), 0);
