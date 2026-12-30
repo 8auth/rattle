@@ -23,6 +23,8 @@ goals:
     goal: Stack. HTTP/2 in the server crate (prior-knowledge h2c first, then TLS with ALPN).
   - issue: 360
     goal: UI. Test UI components headless and end to end in a browser.
+  - issue: 347
+    goal: UI. Multiple windows, popups, zoom and window events.
   - issue: 359
     goal: UI. Developer tools, logging and a dev overlay.
   - issue: 897
