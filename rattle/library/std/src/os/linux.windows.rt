@@ -6432,7 +6432,7 @@ mod raw {
 
     /// Enforces a Landlock ruleset on the calling thread.
     ///
-    /// `number_1` is the ruleset file descriptor and `number_2` is flags, which must be 0.
+    /// `number_1` is the ruleset file descriptor and `number_2` is flags (only bits 0-2 may be set).
     pub unsafe fn landlock_restrict_self(number_1: u32, number_2: u32) -> isize {
         -38
     }
@@ -6447,7 +6447,7 @@ mod raw {
     /// Adds a Landlock path-beneath rule to a ruleset.
     ///
     /// `number_1` is the ruleset file descriptor, `number_2` is the rule type, `bytes_3`
-    /// points to the path-beneath attribute, and `number_4` is flags, which must be 0.
+    /// points to the path-beneath attribute, and `number_4` is flags.
     pub unsafe fn landlock_add_rule_path_beneath(number_1: u32, number_2: u32, bytes_3: *const u8, number_4: u32) -> isize {
         -38
     }
@@ -6455,7 +6455,7 @@ mod raw {
     /// Adds a Landlock network-port rule to a ruleset.
     ///
     /// `number_1` is the ruleset file descriptor, `number_2` is the rule type, `bytes_3`
-    /// points to the network-port attribute, and `number_4` is flags, which must be 0.
+    /// points to the network-port attribute, and `number_4` is flags.
     pub unsafe fn landlock_add_rule_net_port(number_1: u32, number_2: u32, bytes_3: *const u8, number_4: u32) -> isize {
         -38
     }
