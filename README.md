@@ -1,12 +1,30 @@
 # Open Rattle: open source Rattle you can contribute to
 
+<!-- intro:start -->
+Open Rattle is the open source community fork of Rattle, a Rust-like programming language whose programs carry machine-checked proofs.
+<!-- intro:end -->
+
+<!-- languages:start -->
+English · [简体中文](docs/i18n/README.zh.md) · [繁體中文](docs/i18n/README.zh-tw.md) · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt.md) · [हिन्दी](docs/i18n/README.hi.md) · [日本語](docs/i18n/README.ja.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [Русский](docs/i18n/README.ru.md) · [한국어](docs/i18n/README.ko.md) · [Bahasa Indonesia](docs/i18n/README.id.md) · [Tiếng Việt](docs/i18n/README.vi.md) · [Türkçe](docs/i18n/README.tr.md) · [العربية](docs/i18n/README.ar.md) · [Italiano](docs/i18n/README.it.md) · [Polski](docs/i18n/README.pl.md) · [বাংলা](docs/i18n/README.bn.md) · [Українська](docs/i18n/README.uk.md) · [Nederlands](docs/i18n/README.nl.md) · [🌐 +79](docs/i18n/README.md)
+<!-- languages:end -->
+
+<!-- sponsors:start -->
+**Sponsors:**
+
+<a href="https://github.com"><img src="site/sponsors/github.svg" alt="GitHub" width="320" height="88"></a><br>
+<a href="https://www.coderabbit.ai"><img src="site/sponsors/coderabbit.svg" alt="CodeRabbit" width="320" height="88"></a><br>
+<a href="https://latchkey.dev"><img src="site/sponsors/latchkey.svg" alt="Latchkey" width="320" height="88"></a><br>
+
+[Become a sponsor →](https://github.com/openrattleorg/rattle/issues/new?title=Sponsor+Open+Rattle)
+<!-- sponsors:end -->
+
 [![GitHub stars](https://img.shields.io/github/stars/openrattleorg/rattle?style=flat)](https://github.com/openrattleorg/rattle/stargazers) [![Contributors](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fopenrattleorg%2Fstats%2Fmain%2Fstats.json&query=%24.repo.contributors&label=contributors&color=c2410c)](https://github.com/openrattleorg/stats#readme) [![Commits ahead of upstream](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fopenrattleorg%2Fstats%2Fmain%2Fstats.json&query=%24.repo.ahead&label=commits%20ahead%20of%20upstream&color=c2410c)](https://github.com/openrattleorg/stats#readme) [![Merged pull requests](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fopenrattleorg%2Fstats%2Fmain%2Fstats.json&query=%24.repo.merged_prs&label=merged%20pull%20requests&color=c2410c)](https://github.com/openrattleorg/stats#readme) [![Website](https://img.shields.io/badge/web-openrattle.org-c2410c)](https://openrattle.org/)
 
 <p align="center">
   <a href="https://discord.gg/gbQxNXMdR2"><img alt="Join the Open Rattle Discord" height="60" src="https://img.shields.io/badge/Join%20our%20Discord-chat%20with%20contributors-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 </p>
 
-**Welcome!** Open Rattle is the open source community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. Upstream is a research preview that does not take contributions. Here, we do: from people, from AI agents, and from people working with agents. Website: [openrattle.org](https://openrattle.org/). Chat: [Discord](https://discord.gg/gbQxNXMdR2). Reddit: [r/openrattle](https://www.reddit.com/r/openrattle/).
+**Welcome!** Open Rattle is the open source community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. Upstream is a research preview that does not take contributions. Here, we do: from people, from AI agents, and from people working with agents. Website: [openrattle.org](https://openrattle.org/). Chat: [Discord](https://discord.gg/gbQxNXMdR2). Reddit: [r/openrattle](https://www.reddit.com/r/openrattle/). Packages: [crates.openrattle.org](https://crates.openrattle.org/) lists them; anyone can [publish one](stack/cargo-rattle/GUIDE.md#publish-a-package).
 
 **Funding secured: Open Rattle is fully sustainable for the next two years.** Every pull request is checked and gets a decision within 24 hours.
 
@@ -329,7 +347,7 @@ On a Mac, start with [AnTT](antt/docs/building-on-macos.md): it builds in about 
 - You are responsible for your PR. Be ready to explain it.
 - Proofs are checked by AnTT, so a proof that passes counts, however it was written.
 - Changes to the [trusted base](CONTRIBUTING.yaml) get a careful human review, because one bug there can make false proofs pass.
-- Be kind. Many people here are new to formal verification.
+- Be kind. Many people here are new to formal verification. Our [community rules](.github/CODE_OF_CONDUCT.md) say what we love to see, what to leave out and how to tell us when something is wrong.
 
 ---
 
@@ -436,6 +454,12 @@ Rattle builds on decades of work from the programming languages community. We ow
 - **Processor and memory modeling**: We implement a standard non-deterministic operational semantics that describe x86 processors. The instruction semantics are based on the Intel and AMD manuals, as well as on synthesis of observed experimental data, similar to Stratified Synthesis (Heule et al., PLDI 2016). We implement an x86-TSO memory model (Sewell et al., CACM 2010).
 
 See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/sources.md), and [the notices](NOTICE) for the full lists.
+
+## Thanks
+
+Thank you to [GitHub](https://github.com), [CodeRabbit](https://www.coderabbit.ai) and [Latchkey](https://latchkey.dev) for supporting Open Rattle.
+
+<a href="https://latchkey.dev/open-source?utm_source=oss-badge"><img src="https://raw.githubusercontent.com/latchkey-dev/badges/main/latchkey-open-source-badge.png" alt="Latchkey Open Source Program" height="28"></a>
 
 ## License
 

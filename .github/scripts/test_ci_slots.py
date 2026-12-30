@@ -216,6 +216,56 @@ class Pump(unittest.TestCase):
         with mock.patch.object(pr_box, "read", mock.Mock(side_effect=ValueError)), mock.patch.object(S, "log"):
             self.assertFalse(S.box_open("o/r", 7))
 
+    def test_box_open_checks_policy_at_the_runs_frozen_base(self):
+        import base64
+        import pr_box
+        from unittest import mock
+        said = {"body": pr_box.receipt("0123456789ab") + "\n- [x] No LLM was used.",
+                "created_at": "2026-12-24T00:00:00Z", "user": {"type": "User", "login": "newbie"},
+                "commits": ["0123456789ab" + "c" * 28], "files": ["stack/controls.py"], "started_by": []}
+        old_text = "Core maintainers: @alice\n"
+        new_text = "Core maintainers: @alice @newbie\n"
+        protected_owners = "*\n/stack/controls.py @noler-projects @openrattleorg/core-maintainers\n"
+        open_owners = "*\n"
+
+        def b64(text):
+            return {"content": base64.b64encode(text.encode()).decode()}
+
+        def make_api(expected_ref, sha, maintainers, codeowners):
+            def fake_api(path, check=True):
+                if f"commits?sha={expected_ref}&" in path:
+                    return [{"sha": sha}]
+                if f"contents/MAINTAINERS?ref={sha}" in path:
+                    return b64(maintainers)
+                if f"contents/.github/CODEOWNERS?ref={sha}" in path:
+                    return b64(codeowners)
+                return None
+            return fake_api
+
+        orig_maintainers = pr_box.trusted_base.core_maintainers
+
+        def fake_maintainers(text=None):
+            return {"alice", "newbie"} if text is None else orig_maintainers(text)
+
+        with mock.patch.object(pr_box, "read", lambda repo, number: said), \
+                mock.patch.object(pr_box.trusted_base, "core_maintainers", side_effect=fake_maintainers), \
+                mock.patch.object(S, "log"):
+            old_api = make_api("release", "oldbase", old_text, protected_owners)
+            # Base branch policy protects stack/controls.py and does not list @newbie yet: do not loop.
+            self.assertFalse(S.box_open("o/r", 7, since="2026-12-27T13:17:09Z", api=old_api, base_ref="release"))
+            # Coherent historical policy: if stack/controls.py was unprotected at that base, allow rerun.
+            unprotected_api = make_api("release", "oldbase", old_text, open_owners)
+            self.assertTrue(S.box_open("o/r", 7, since="2026-12-27T13:17:09Z", api=unprotected_api, base_ref="release"))
+            # Once someone who was already in the frozen base approves or comments /ci, allow rerun.
+            said_approved = dict(said, started_by=["alice"])
+            with mock.patch.object(pr_box, "read", lambda repo, number: said_approved):
+                self.assertTrue(S.box_open("o/r", 7, since="2026-12-27T13:17:09Z", api=old_api, base_ref="release"))
+            # If the API cannot read the historical policy snapshot, fall back without blocking normal runs.
+            self.assertTrue(S.box_open("o/r", 7, since="2026-12-27T13:17:09Z", api=lambda *a, **k: None))
+            # If the frozen base already listed @newbie, allow rerun.
+            new_api = make_api("main", "newbase", new_text, protected_owners)
+            self.assertTrue(S.box_open("o/r", 7, since="2026-12-27T14:00:00Z", api=new_api))
+
     def test_the_waiting_runs_are_the_newest_at_each_open_head(self):
         runs = [done(1, "failure", sha="a"), done(2, "cancelled", sha="b"), done(3, "success", sha="c"),
                 run(4, sha="d"), done(5, "failure", sha="e"), done(6, "failure", sha="a2"),
@@ -359,6 +409,35 @@ class Pump(unittest.TestCase):
         # GitHub may answer 201 for it and start nothing, so it would stay first in line for ever.
         self.assertEqual(self.started(conflicting=[1]), [2, 3])
 
+    def test_failed_tests_do_not_hold_back_long_jobs(self):
+        limits = dict(L, long_jobs=2, long_jobs_idle=4, pr_runs=1, contributor_runs=0)
+        prs = [pr(n, f"sha{n}") for n in range(1, 6)]
+        passed = [done(n, "success") for n in range(1, 5)]
+        lanes = [done(n + 10, "skipped", sha=f"sha{n}") for n in range(1, 5)]
+
+        def api(path, *args, check=True):
+            if "-X" in args:
+                started.append(int(path.split("/")[-2]))
+                return {}
+            if "/pulls?" in path:
+                return prs
+            if "/jobs?" in path:
+                return {"jobs": jobs}
+            if path.endswith("&page=1") and "branch=main" not in path:
+                if S.TESTS in path:
+                    return {"workflow_runs": passed + tests}
+                if S.LANE in path:
+                    return {"workflow_runs": lanes}
+            return {"workflow_runs": []}
+
+        for tests, jobs, expected in (([done(5, "failure")], FAILED, [11, 12, 13, 14]),
+                                      ([done(5, "failure")], [], [11, 12]),
+                                      ([done(5, "cancelled"), run(6)], [], [11, 12])):
+            started = []
+            with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(S, "load_budget", return_value=(limits, KINDS)):
+                S.pump("o/r", False, now=NOW, api=api)
+            self.assertEqual(started, expected)
+
     def test_a_landing_run_below_the_first_page_still_starts(self):
         # Every antt push leaves a skipped landing run, so an older pull request's
         # newest one falls below the first page; its gate must still be found.
@@ -405,6 +484,20 @@ class Pump(unittest.TestCase):
         self.assertFalse(self.again("failure", 0, file="antt.yml"))
         # Not without end.
         self.assertFalse(self.again("failure", 0, run_attempt=L["max_waits"]))
+
+    def test_trusted_base_asks_again_for_stale_duplicate_red_runs(self):
+        """Issue #2131: stale duplicate red trusted-base runs must not block merge when the head is free."""
+        other = dict(done(9, "success", sha="a"), path=".github/workflows/rattle-programs.yml", updated_at=ago(30))
+        # A newer green run does not clear an older red duplicate.
+        new_green = dict(done(2, "success", sha="a"), run_started_at=ago(50))
+        old_red = dict(done(1, "failure", sha="a"), run_started_at=ago(60))
+        out = S.ask_again([pr(1, "a")], [new_green, old_red], [other], lambda sha: 0, L)
+        self.assertEqual([run["id"] for run in out], [1])
+        # One retry at a time: parallel reruns share trusted-base concurrency and can cancel each other.
+        new_red = dict(done(2, "failure", sha="a"), run_started_at=ago(50))
+        old_red = dict(done(1, "failure", sha="a"), run_started_at=ago(60))
+        out = S.ask_again([pr(1, "a")], [new_red, old_red], [other], lambda sha: 0, L)
+        self.assertEqual([run["id"] for run in out], [2])
 
     def test_one_pass_of_the_pump_starts_trusted_base_again(self):
         gate = dict(done(1, "failure", sha="a"), run_started_at="2026-12-20T00:00:00Z")
@@ -820,7 +913,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("changes", S.job_needs(ci_ok))
         self.assertIn("        shell: python\n", ci_ok)
         self.assertIn("RESULTS: ${{ toJSON(needs.*.result) }}", ci_ok)
-        script = compile(textwrap.dedent(ci_ok.split("        run: |\n", 1)[1]), "ci-ok", "exec")
+        script = compile(textwrap.dedent(ci_ok.rsplit("        run: |\n", 1)[1]), "ci-ok", "exec")
         cases = (
             ('["success", "success", "success", "success"]', True),
             ('["success", "skipped", "skipped", "success"]', True),

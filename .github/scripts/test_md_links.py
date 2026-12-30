@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from unittest.mock import patch
 
 import md_links as M
 
@@ -29,6 +30,20 @@ class Links(unittest.TestCase):
         self.assertIn("CONTRIBUTING.yaml", files)
         self.assertIn("ROADMAP.yaml", files)
         self.assertNotIn(".github/automerge.yaml", files)
+
+    def test_decode_local_paths_once_after_removing_query_and_fragment(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(M, "ROOT", Path(tmp)):
+            tracked = {"part_1.md", "a b+#.md", "%20.md"}
+            for name in tracked:
+                (M.ROOT / name).write_text("# top\n", encoding="utf-8")
+            self.assertEqual(bad("[a](part%5F1.md) [b](a%20b+%23.md?q=1#top) [c](%2520.md)", tracked=tracked), [])
+            self.assertEqual(bad("[d](missing%20file.md)", tracked=tracked), ["missing%20file.md"])
+
+    def test_an_address_of_a_file_of_ours_names_one_that_is_there(self):
+        ours = "https://github.com/openrattleorg/" + "rattle/blob/main/"
+        self.assertEqual(list(M.gone(f'<a href="{ours}README.md#top">a</a> [b]({ours}rattle/docs/GUIDE.md). {ours}$FILE')), [])
+        self.assertEqual(list(M.gone(f"x\n[b]({ours}THREAT_MODEL.md)")), [(2, f"{ours}THREAT_MODEL.md")])
+        self.assertIn("site/index.html", M.tracked_pages())
 
     def test_relative_to_the_file(self):
         tracked = {"rattle/docs/THREAT_MODEL.md"}

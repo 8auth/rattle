@@ -2,7 +2,7 @@
 
 *This page is Open Rattle's, not upstream's (#1371). It is kept beside the script, under `tools/`, where the owner reads a change before it merges: it holds the command that people paste into a shell, and the steps that make the release key.*
 
-**No release has been published yet.** Everything below is ready for the first one, which is the owner's decision. Until then, build the compiler from source as [the README](../../rattle/README.md#building-from-source) says. `install.sh` installs nothing: its release key is empty until the owner makes the key, and after that there is nothing to download until the first release is published.
+**No release has been published yet.** Everything below is ready for the first one, which is the owner's decision. Until then, contributors use the compiler that CI uses, which [stack/README.md](../../stack/README.md#build-and-test) says how to fetch, and everyone else builds it from source as [the README](../../rattle/README.md#building-from-source) says. `install.sh` installs nothing: its release key is empty until the owner makes the key, and after that there is nothing to download until the first release is published.
 
 ## One command
 
@@ -78,7 +78,7 @@ A port that ships a package adds one line to the platform table in `install.sh` 
 - `cargo-rattle`, as it is at the tag's commit;
 - `VERSION` (the tag, the commit, the compiler's SHA-256 and the platform), `LICENSE`, `NOTICE`, and under `licenses/` every license and notice file of `rattle/` and `antt/`, at its path.
 
-**It does not yet hold every notice of what is linked into the compiler.** `rattle` is linked statically: besides this repository's code it holds the Rust standard library, musl, LLVM's unwinder and the crates that AnTT depends on. [`rattle/bootstrap/notices.sh`](../../rattle/bootstrap/notices.sh) gathers the licenses and notices of all of that into `build/notices`, and says that the folder has to go wherever the compiler goes. No workflow runs that script, so the package has only what is in this repository: musl's and the unwinder's texts are under `licenses/rattle/bootstrap/`, and the Rust standard library's (`COPYRIGHT-library.html` and its license texts) and each outside crate's are missing. What a published release must hold is the owner's decision; until it is made this stays an open step of the checklist's row.
+**What is linked into the compiler.** `rattle` is linked statically: besides this repository's code it holds the Rust standard library, musl, LLVM's unwinder and the crates that AnTT depends on. [`package.sh`](package.sh) runs [`rattle/bootstrap/notices.sh`](../../rattle/bootstrap/notices.sh) and puts what it gathers, their licenses and notices with a `README.md` that lists them, under `licenses/linked/`. That needs `rustup` and a network.
 
 [`package.sh`](package.sh) makes it, and the same inputs give the same bytes, whatever the umask and whatever an earlier build left in `bazel-bin`. `install.yml` makes it twice, the second time under another umask, and compares the two sums. `package.sh` itself reads its tar back and stops unless the files above, a license under `licenses/` and the modes are there as they must be.
 

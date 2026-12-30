@@ -4,8 +4,8 @@ Desktop windows for [`ui-state`](../ui-state/README.md) apps ([#261](https://git
 The app runs in the program itself as native code, with files, threads and sockets at hand, and the system's own web
 view shows it. No browser is bundled, nothing is compiled to WebAssembly and no port is opened.
 
-**macOS, and part of it on Windows.** Windows opens windows, runs their apps, changes the windows and closes them; what
-it leaves out so far is [listed below](#on-windows). On Linux the crate builds and `run` answers `Err(Error::Unsupported)`.
+**macOS, Windows and Linux.** Windows supports [part of the API](#on-windows).
+Linux supports [one window](#on-linux).
 
 ```rust
 fn main() -> Result<(), ui_desktop::Error> {
@@ -14,23 +14,9 @@ fn main() -> Result<(), ui_desktop::Error> {
 }
 ```
 
-`Counter` is an ordinary app: the one in [examples/counter.rs](examples/counter.rs) would run in a browser through
-[`ui-web`](../ui-web/README.md) with only its `main` changed. To run it:
-
-```sh
-STACK_OUT=/tmp/desktop stack/test.sh ui-desktop
-cd /tmp/desktop && rustc --edition 2024 -L . --extern ui=libui.rlib --extern ui_state=libui_state.rlib \
-  --extern ui_desktop=libui_desktop.rlib PATH/TO/stack/ui-desktop/examples/counter.rs && ./counter
-```
-
-On Windows, in PowerShell:
-
-```powershell
-$env:STACK_OUT = "$env:TEMP\desktop"; powershell -NoProfile -File stack\test.ps1 ui-desktop
-cd $env:TEMP\desktop
-rustc --edition 2024 -L . --extern ui=libui.rlib --extern ui_state=libui_state.rlib `
-  --extern ui_desktop=libui_desktop.rlib PATH\TO\stack\ui-desktop\examples\counter.rs; .\counter
-```
+`Counter` is an ordinary app: the one in [examples/counter.rt](examples/counter.rt) would run in a browser through
+[`ui-web`](../ui-web/README.md) with only its `main` changed. It cannot be run yet: Rattle builds no
+programs for macOS or Windows so far.
 
 | Setting | What |
 |---|---|
@@ -126,7 +112,7 @@ native::ask(Permission::Camera)      // macOS asks the user; look at `access` in
 
 A feature is a `Plugin`: a value with one method, `run`, and the list of permissions it `NEEDS`. `call` runs it
 only when every one is `Allowed`, and otherwise says which is missing and why. An app adds its own the same way;
-[examples/native.rs](examples/native.rs) has one that needs the camera.
+[examples/native.rt](examples/native.rt) has one that needs the camera.
 
 The app says in its `app.json` why it wants a permission, and `app package` puts that into the app
 ([`camera` and `microphone`](../app/README.md#a-macos-app)). Without it, or outside an app, the permission is
@@ -332,8 +318,8 @@ still cancel a submit or a link, and a slow handler holds up the page, as it doe
 If the user quits the program instead (Command-Q, the Dock, logging out), macOS ends the process: the app's state is
 dropped first, no window is asked, and `run` does not return.
 
-The calls to AppKit and WebKit, and on Windows to WebView2, are in [`foreign::webview`](../foreign/README.md); this
-crate has no `unsafe`. Those libraries, the Objective-C runtime and the declarations in that module are trusted. These
+The calls to AppKit and WebKit, and on Windows to WebView2, are in [`foreign::webview`](../foreign/README.md), those to
+GTK and WebKitGTK in [`foreign-gtk`](../foreign-gtk/README.md); this crate has no `unsafe`. Those libraries, the Objective-C runtime and the declarations in that module are trusted. These
 are tests, not proofs.
 
 ## On Windows
@@ -374,45 +360,81 @@ A `child` window stays in front of the one that opens it and closes with it, but
 that the user asked for a page, not that it was by a click on a link: for a few seconds after a click or a key, a script
 of the page can open the browser too.
 
+## On Linux
+
+Install WebKitGTK 4.1 version 2.40 or later and run from an X11 or Wayland session. The runtime package
+is `libwebkit2gtk-4.1-0` on Ubuntu and Debian, `webkit2gtk4.1` on Fedora, and `webkit2gtk-4.1` on Arch.
+`run` opens the library on the main thread. The app and its assets are served from memory in an
+ephemeral WebKit context with the sandbox enabled. A clicked HTTP, HTTPS or mail link goes to the
+system's handler. The window manager's close command and `quit` both end the window and drop the app.
+
+`NoSandbox` reports a refusal during the sandbox configuration check, before WebKit creates a page process.
+A host can still deny that process at launch. Under Docker's default namespace policy on Debian 13, the
+configuration check passed and the user saw an empty window. The app received no error or event for the
+failed launch. A follow-up Linux load-error slice would report WebKitGTK's `web-process-terminated` and
+`load-failed` signals.
+
+The first window honors its initial size, title, visibility, title bar and whether it can be resized.
+The desktop bridge handles the page's events, including cancelable form submissions.
+These desktop features are still pending on Linux:
+
+- `open`, background work through `task::start`, and global shortcut registration return `Unsupported`.
+- Native open and save panels, camera and microphone permissions, `picture` and `offscreen::open` report
+  `Unsupported`.
+- Menu bars, popup menus, the tray and the Dock badge have no Linux implementation.
+- Window size and position commands, minimum size and initial position, zoom, forced appearance, keeping a
+  window on top, fullscreen, minimizing, focus commands, and native move, resize and focus events are pending.
+  Window commands with no return value have no effect until implemented. The page still receives its viewport
+  and system preferences through the bridge.
+
+To test real input and close under X11, install `xvfb xauth xdotool openbox x11-utils dbus-daemon` on Ubuntu or Debian.
+The test builds the examples with the stack's Rattle compiler and uses `cc` for the hosted image. Run:
+
+```sh
+dbus-run-session -- xvfb-run -a python3 -B stack/ui-desktop/test.py
+```
+
 ## What it doesn't do yet
 
-Linux, and [the rest of Windows](#on-windows); a texture of the graphics card as the target
+The remaining features on [Windows](#on-windows) and [Linux](#on-linux), and a graphics card texture as the target
 ([#346](https://github.com/openrattleorg/rattle/issues/346)). A link with `target="_blank"` to one of the app's own
 pages does nothing, and on macOS neither do a file input and `alert`. Work on another thread tells the app once, when it
 is done: it can't yet report how far it is, and it can't be stopped.
 
 ## Tests
 
+The scripts for macOS and Windows wait until Rattle builds programs for those systems.
+
 ```sh
 stack/test.sh ui-desktop
 stack/controls.py ui-desktop    # and foreign
-python3 -B stack/ui-desktop/test.py          # macOS
+python3 -B stack/ui-desktop/test.py          # macOS; for Linux see above
 python3 -B stack/ui-desktop/native.py        # macOS
 python -B stack/ui-desktop/click.py          # Windows; shows windows and takes the mouse for a second
 ```
 
 The first tests every answer to the window without one, on any system. `click.py` opens a real window on Windows with
-[examples/click.rs](examples/click.rs), clicks its button twice with the mouse and closes it by its X. Before that the
+[examples/click.rt](examples/click.rt), clicks its button twice with the mouse and closes it by its X. Before that the
 page tries to leave for another site, which must not get a request, and a message from the app must not pass for a click
 of the user. `test.py` opens real windows on macOS, off the screen. In both,
 [examples/window.rs](examples/window.rs) resizes its own and turns it from light to dark or back, and the test checks
-what the app heard. [examples/ticks.rs](examples/ticks.rs) has a timer that ticks by itself, stops with its component
-and starts again. Then comes one (`--show` puts it on the screen) with [examples/check.rs](examples/check.rs), where a script in the page clicks, types and submits,
+what the app heard. [examples/ticks.rt](examples/ticks.rt) has a timer that ticks by itself, stops with its component
+and starts again. Then comes one (`--show` puts it on the screen) with [examples/check.rt](examples/check.rt), where a script in the page clicks, types and submits,
 runs a script of the app, loads assets, chooses items of the menu bar and of the tray icon's menu, registers, presses
 and gives back a shortcut, asks for one that another program holds, opens a second window that is resized, moved, zoomed and refuses to close once, puts itself in a frame, tries to leave for another
 site, goes to another page and back, and then has the app quit. Then it runs
-[examples/dialog.rs](examples/dialog.rs) twice: a stand-in for the user chooses two files and cancels a save, and real
+[examples/dialog.rt](examples/dialog.rt) twice: a stand-in for the user chooses two files and cancels a save, and real
 panels are made, unseen, and cancelled by the program, also in a second window that closes with its panel. A program
 can't press a panel's Open button, so an answer with a file from a real panel is not tested. Then it takes pictures with
-[examples/picture.rs](examples/picture.rs), one of them larger than most screens, and reads the files back with Python's
-zlib and with macOS's own image reader. Then [examples/offscreen.rs](examples/offscreen.rs) is a host program: it draws
+[examples/picture.rt](examples/picture.rt), one of them larger than most screens, and reads the files back with Python's
+zlib and with macOS's own image reader. Then [examples/offscreen.rt](examples/offscreen.rt) is a host program: it draws
 an app into its own memory, moves over a button, clicks it, types in a field and reads the pixels. After that it builds
 [examples/server.rs](examples/server.rs) as a server and as an app, on this Mac and over plain `http://`: the server
 holds its first answer back until the page has called three more times, and then come an answer, the function's own error,
 a server that is not there, work that panics and a task that was dropped. CI does not run `test.py` yet; the unit tests
 of `task`, which it does run, stand in for the page but not for the wake-up of the main thread.
 
-`native.py` packages [examples/native.rs](examples/native.rs) with `app package` and runs it off the screen: a component
+`native.py` packages [examples/native.rt](examples/native.rt) with `app package` and runs it off the screen: a component
 puts a label on the Dock icon and takes it away, and the camera is declared where the microphone is not. It never asks
 for the camera, which would put a question on the screen, so the question itself and the answers `Allowed` and
 `Refused` are not tested on a real Mac.

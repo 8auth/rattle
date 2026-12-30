@@ -6,7 +6,9 @@ tracked .md file outside third_party/ and in the YAML documents at the root
 file or directory target must exist and be tracked by git (a directory is
 satisfied by any tracked descendant), and an #anchor into a .md file must be
 one of its headings, as GitHub names them. Web links, mailto: and in-page
-#anchors are not checked. Prints a GitHub error per broken link.
+#anchors are not checked, but for one kind: an address of this repository's own
+files on main (OURS), in a document or in a file of site/ or .github/, names a
+file that is there. Prints a GitHub error per broken link.
 
 Usage: md_links.py [FILE ...]   (no files: every tracked document)
 """
@@ -17,11 +19,13 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
+import subjects
 
 ROOT = Path(__file__).resolve().parents[2]
 # [text](target) or [text](target "title"); images too. Not code, not escaped links.
 LINK = re.compile(r"""(?<!\\)\[(?:[^\]\\]|\\.)*\]\(\s*(?:<(?P<angle>[^>\n]+)>|(?P<plain>[^\s)>]+))(?:\s+['"][^'"]*['"])?\s*\)""")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+OURS = re.compile(r"https://github\.com/openrattleorg/rattle/(?:blob|tree|raw)/main/([^\s)\"'<>?#`\]|,;]+)")
 SKIP = ("http://", "https://", "mailto:", "#", "ftp://")
 
 
@@ -61,6 +65,23 @@ def _is_tracked(where, tracked):
         prefix = rel.rstrip("/") + "/"
         return any(p.startswith(prefix) for p in tracked)
     return covered(lexical) and covered(resolved)
+
+
+def tracked_pages():
+    """The files of site/ and .github/ that name an address of ours; a test's made-up address counts for nothing."""
+    out = subprocess.run(["git", "grep", "-lIzE", "github\\.com/openrattleorg/rattle/(blob|tree|raw)/main/", "--", "site", ".github",
+                          "*.md", ":(glob)*.yaml", ":!.github/scripts/test_*", ":!*third_party/*"],
+                         cwd=ROOT, capture_output=True).stdout
+    return [p for p in out.decode().split("\0") if p]
+
+
+def gone(text):
+    """Yield (line number, address) for each address of a file of ours that is not there."""
+    for n, line in enumerate(text.splitlines(), 1):
+        for m in OURS.finditer(line):
+            path = unquote(m[1]).rstrip(".:*")
+            if "$" not in path and "{" not in path and not (ROOT / path).exists():
+                yield n, m[0]
 
 
 def anchors(text):
@@ -120,9 +141,13 @@ def broken(rel, text, tracked=None):
 
 
 def main(argv):
-    files = argv or tracked_markdown()
+    files = argv or subjects.some("md-links", "tracked .md files and YAML documents of the root", tracked_markdown())
     tracked = tracked_files()
     bad = 0
+    for rel in argv or tracked_pages():
+        for n, target in gone((ROOT / rel).read_text(encoding="utf-8")):
+            print(f"::error file={rel},line={n}::no such file of ours: {target}")
+            bad += 1
     for rel in files:
         for n, target in broken(rel, (ROOT / rel).read_text(encoding="utf-8"), tracked):
             print(f"::error file={rel},line={n}::broken link to {target}")

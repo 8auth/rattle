@@ -39,6 +39,7 @@ GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_RUN_ID, GITHUB_TRIGGERING_ACTOR.
 """
 from __future__ import annotations
 
+import base64
 import collections
 import datetime as dt
 import functools
@@ -263,7 +264,32 @@ def in_the_way(runs: list[dict], jobs_of) -> list[dict]:
                                     and takes_no_slot(jobs_of(r["id"])))]
 
 
-def box_open(repo: str, number: int) -> bool:
+def policy_at(repo: str, base_ref: str, since: str, api) -> tuple[set[str], str] | None:
+    """(core maintainers, CODEOWNERS text) on `base_ref` when `since` froze the PR's base, or None."""
+    import trusted_base
+    commits = api(f"repos/{repo}/commits?sha={base_ref}&until={since}&per_page=1", check=False)
+    if not isinstance(commits, list) or not commits:
+        return None
+    sha = commits[0].get("sha")
+    if not sha:
+        return None
+    texts = []
+    for path in ("MAINTAINERS", ".github/CODEOWNERS"):
+        item = api(f"repos/{repo}/contents/{path}?ref={sha}", check=False)
+        if not isinstance(item, dict) or not item.get("content"):
+            return None
+        try:
+            texts.append(base64.b64decode(item["content"]).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+    try:
+        return trusted_base.core_maintainers(texts[0]), texts[1]
+    except ValueError:
+        return None
+
+
+def box_open(repo: str, number: int, since: str | None = None, api=None,
+             base_ref: str = "main") -> bool:
     """Whether the pull request's description now says its checks are green (pr_box.py)."""
     import pr_box
     try:
@@ -271,6 +297,13 @@ def box_open(repo: str, number: int) -> bool:
     except (subprocess.CalledProcessError, KeyError, TypeError, ValueError) as e:
         log(f"pump: cannot read the description of #{number} ({type(e).__name__}); it waits")
         return False
+    if since and api and pr_box.problem(pr) is None:
+        # On rerun-failed-jobs GitHub keeps pull_request.base.sha frozen at the run's
+        # original base commit, so antt.yml reads both CODEOWNERS and MAINTAINERS there.
+        policy = policy_at(repo, base_ref, since, api)
+        if policy is not None and pr_box.waits(pr, policy[0], policy[1]) is not None:
+            log(f"pump: #{number} still waits on {base_ref} policy from {since[:19]}; not re-running")
+            return False
     return pr_box.problem(pr) is None and pr_box.waits(pr) is None
 
 
@@ -408,19 +441,24 @@ def ask_again(prs: list[dict], gates: list[dict], others: list[dict], holds, lim
 
     gates: the runs of trusted-base; others: runs that ended; holds(sha): the exit code of red_runs.py. A red one may
     have another reason too, and then its new run says so. Nothing is asked again before one more run has ended.
+    Every run at the head matters: a stale duplicate red run blocks merge even when a newer one is green.
     """
     ended: dict[str, str] = {}
     for run in others:
         if red_runs.file_of(run) not in REQUIRED and run.get("conclusion") != "skipped":
             ended[run["head_sha"]] = max(ended.get(run["head_sha"], ""), run["updated_at"])
-    at, out = newest_at_head(gates), []
-    for pr in prs:
-        run = at.get(pr["head"]["sha"])
-        if run is None or parked(pr) or run.get("conclusion") not in ("success", "failure") \
-                or run.get("run_attempt", 1) >= limits["max_waits"] or ended.get(run["head_sha"], "") <= run["run_started_at"]:
+    heads = {pr["head"]["sha"] for pr in prs if not parked(pr)}
+    out, seen, verdict = [], set(), {}
+    for run in gates:
+        sha = run.get("head_sha")
+        if sha not in heads or sha in seen or run.get("conclusion") not in ("success", "failure") \
+                or run.get("run_attempt", 1) >= limits["max_waits"] or ended.get(sha, "") <= run["run_started_at"]:
             continue
-        if holds(run["head_sha"]) == (1 if run["conclusion"] == "success" else 0):
+        if sha not in verdict:
+            verdict[sha] = holds(sha)
+        if verdict[sha] == (1 if run["conclusion"] == "success" else 0):
             out.append(run)
+            seen.add(sha)  # one retry per head at a time; a new attempt can cancel the other
     return out
 
 
@@ -498,10 +536,21 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
         return True
 
     number_of = {c["run"]["id"]: c["pr"] for c in cands}
+    base_ref_of = {p["number"]: p["base"]["ref"] for p in prs if (p.get("base") or {}).get("ref")}
+
+    pending = set(number_of)
 
     def may_start(run):
-        why = why_stopped(jobs_of(run["id"]))
-        return box_open(repo, number_of[run["id"]]) if why == "box" else why != "real"
+        jobs = jobs_of(run["id"])
+        why = why_stopped(jobs)
+        if why == "real":
+            if jobs:  # A failed read leaves the run in doubt.
+                pending.discard(run["id"])
+            return False
+        if why != "box":
+            return True
+        num = number_of[run["id"]]
+        return box_open(repo, num, run.get("created_at"), api, base_ref_of.get(num, "main"))
 
     going = in_the_way(tests, jobs_of)
 
@@ -527,7 +576,8 @@ def pump(repo: str, dry_run: bool, now: dt.datetime | None = None, api=None) -> 
     starts = fair(cands, going, core_shas, limits, may_start, limits["max_job_reads"], start)
     log(f"pump: {sum(map(is_active, tests))} test run(s) going, {sum(map(is_active, going))} of them in a slot, "
         f"{len(cands)} ended without a verdict or failed, started {len(starts)}")
-    for c in lanes(prs, tests, long_runs, len(cands) > len(starts), limits):
+    pending.difference_update(c["run"]["id"] for c in starts)
+    for c in lanes(prs, tests, long_runs, bool(pending), limits):
         log(f"pump: starting the long job of #{c['pr']} ({c['who']}), run {c['run']['id']}")
         post(f"repos/{repo}/actions/runs/{c['run']['id']}/rerun")
 
