@@ -242,6 +242,7 @@ impl Server {
         messages
     }
 
+    /// Start a check when due and publish the diagnostics of a finished one.
     fn diagnostics(&mut self, now: Instant) -> Vec<Value> {
         let open = &self.workspace.open;
         let texts = || -> HashMap<PathBuf, String> {
@@ -485,6 +486,7 @@ struct Searches {
     pending: Vec<Pending>,
 }
 
+/// A query and the open documents the worker should search.
 struct Search {
     query: String,
     open: HashMap<PathBuf, Open>,
@@ -492,6 +494,7 @@ struct Search {
     cancelled: Arc<AtomicBool>,
 }
 
+/// A request awaiting a reply. It holds the job until the worker takes it.
 struct Pending {
     id: Value,
     job: Option<Search>,
@@ -506,6 +509,7 @@ impl Drop for Pending {
 }
 
 impl Searches {
+    /// Queue a search or refuse it before taking another snapshot if the queue is full.
     fn start(&mut self, workspace: &Workspace, id: &Value, query: &str) -> Vec<Value> {
         if self.pending.len() >= MAX_SEARCHES {
             return vec![refusal(id, REQUEST_FAILED, "too many pending searches")];
@@ -535,11 +539,13 @@ impl Searches {
         Vec::new()
     }
 
+    /// Stop sending work and answer every outstanding request with the given error.
     fn finish(&mut self, code: i32, why: &str) -> Vec<Value> {
         self.worker = None;
         self.pending.drain(..).map(|p| refusal(&p.id, code, why)).collect()
     }
 
+    /// Cancel a search by request id if it still awaits a reply.
     fn cancel(&mut self, id: Option<&Value>) -> Vec<Value> {
         let Some(at) = self.pending.iter().position(|p| Some(&p.id) == id) else {
             return Vec::new();
@@ -547,6 +553,7 @@ impl Searches {
         vec![refusal(&self.pending.remove(at).id, REQUEST_CANCELLED, "search cancelled")]
     }
 
+    /// Send queued jobs and collect replies without waiting for the worker.
     fn answers(&mut self) -> Vec<Value> {
         // Keep waiting jobs here so cancellation drops their snapshots.
         // Never wait for a busy worker on the editor's thread.
@@ -584,6 +591,7 @@ impl Workspace {
         }
     }
 
+    /// Find declarations whose names contain the query letters in order, exact matches first.
     fn workspace_symbols(&mut self, query: &str) -> Value {
         // Bound copied text separately so a page of loose matches cannot
         // crowd out an exact match in a later file.
@@ -730,6 +738,7 @@ fn range(start: [usize; 2], end: [usize; 2]) -> Value {
     object([("start", place(start)), ("end", place(end))])
 }
 
+/// A successful JSON-RPC response with the request's id.
 fn reply(id: &Value, result: Value) -> Value {
     object([("jsonrpc", string("2.0")), ("id", id.clone()), ("result", result)])
 }

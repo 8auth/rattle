@@ -1444,6 +1444,29 @@ fn workspace_symbols_find_names_in_other_files_and_unsaved_text() {
     assert_eq!(editor.ask("workspace/symbol", query).matches(r#""location":"#).count(), 1);
 }
 
+#[test]
+fn workspace_symbols_check_whether_the_folder_ignores_case() {
+    let folder = Folder::new(&[("Work/a.rt", "fn saved() {}")]);
+    let same = folder.0.join("work").is_dir();
+    // On a case-sensitive disk even a link to the same file is outside the workspace.
+    #[cfg(unix)]
+    if !same {
+        fs::create_dir(folder.0.join("work")).unwrap();
+        std::os::unix::fs::symlink(folder.0.join("Work/a.rt"), folder.0.join("work/a.rt")).unwrap();
+    }
+    let root = folder.uri("Work");
+    let mut editor = Editor { server: Server::new(Vec::new()), folder, now: Instant::now() };
+    editor.ask("initialize", &format!(r#"{{"rootUri":"{root}"}}"#));
+    editor.open("work/a.rt", "fn edited() {}");
+    let all = r#"{"query":""}"#;
+    let answer = editor.ask("workspace/symbol", all);
+    assert_eq!(answer.matches(r#""location":"#).count(), 1, "{answer}");
+    let (name, path) = if same { ("edited", "work/a.rt") } else { ("saved", "Work/a.rt") };
+    assert!(answer.contains(name) && answer.contains(&editor.folder.uri(path)), "{answer}");
+    editor.tell("textDocument/didClose", "work/a.rt", "}");
+    assert!(editor.ask("workspace/symbol", all).contains("saved"));
+}
+
 #[cfg(unix)]
 #[test]
 fn workspace_symbols_use_the_buffer_opened_through_an_internal_link() {

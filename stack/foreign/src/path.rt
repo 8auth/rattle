@@ -17,6 +17,7 @@ pub fn of_file(file: &File) -> Option<PathBuf> {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
+        /// Write the final path of a Windows handle or report the buffer size needed.
         fn GetFinalPathNameByHandleW(handle: *mut c_void, path: *mut u16, size: u32, flags: u32) -> u32;
     }
 
@@ -38,12 +39,14 @@ pub fn of_file(file: &File) -> Option<PathBuf> {
     }
 }
 
+/// Ask macOS for the current path of the open file descriptor.
 #[cfg(target_os = "macos")]
 pub fn of_file(file: &File) -> Option<PathBuf> {
     use std::ffi::OsStr;
     use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
 
     unsafe extern "C" {
+        /// Pass a command and its argument to the file descriptor.
         fn fcntl(fd: i32, command: i32, ...) -> i32;
     }
     const F_GETPATH: i32 = 50;

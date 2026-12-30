@@ -55,6 +55,7 @@ type Stamp = (Option<SystemTime>, u64);
 // Reuse an outline only where we can also detect replacement with the same mtime.
 type OutlineStamp = (Option<(u64, i64, i64)>, Stamp);
 
+/// The modification time and size of a regular file small enough to read.
 fn stamp(about: &fs::Metadata) -> Option<Stamp> {
     (about.is_file() && about.len() <= MAX_FILE).then(|| (about.modified().ok(), about.len()))
 }
@@ -75,6 +76,7 @@ fn open_source(path: &Path, expected: &Path) -> Option<(fs::File, OutlineStamp)>
     Some((file, (crate::shadow::change(&about), stamp(&about)?)))
 }
 
+/// Whether name search leaves out this path component.
 fn skipped(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().starts_with('.') || name == "target" || name == "node_modules"
 }
@@ -135,6 +137,7 @@ impl Workspace {
         Some(outline)
     }
 
+    /// Whether the editor has stopped the current search.
     pub fn cancelled(&self) -> bool {
         self.cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed))
     }
@@ -162,7 +165,7 @@ impl Workspace {
         if let Some(root) = &self.symbol_root {
             let mut aliases = Vec::new();
             for (path, open) in &self.open {
-                if current.contains(path) || !path.strip_prefix(&self.root).is_ok_and(|p| !p.iter().any(skipped)) {
+                if current.contains(path) || !self.search_alias(path, root) {
                     continue;
                 }
                 let Ok(real) = path.canonicalize() else { continue };
@@ -178,6 +181,18 @@ impl Workspace {
             }
         }
         files
+    }
+
+    /// The editor can spell the workspace folder with different case. Check
+    /// that both spellings reach the same folder before following a link in it.
+    fn search_alias(&self, path: &Path, root: &Path) -> bool {
+        let mut inside = path.iter();
+        let folder: PathBuf = inside.by_ref().take(self.root.iter().count()).collect();
+        if inside.any(skipped) {
+            return false;
+        }
+        folder == self.root || (folder.to_string_lossy().to_uppercase() == self.root.to_string_lossy().to_uppercase()
+            && folder.canonicalize().is_ok_and(|actual| actual == root))
     }
 
     /// Whether a file is below the workspace's folder, wherever links lead.
@@ -377,7 +392,7 @@ impl Workspace {
                     }
                 };
                 let (name, path) = (entry.file_name(), entry.path());
-                let is_skipped = !for_check && (name.to_string_lossy().starts_with('.') || name == "target" || name == "node_modules");
+                let is_skipped = !for_check && skipped(&name);
                 if kind.is_dir() && !is_skipped {
                     folders.push(path);
                 } else if kind.is_file() && is_wanted(&path) {
