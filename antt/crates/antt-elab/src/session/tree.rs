@@ -2132,8 +2132,8 @@ impl Tree {
         let children: Vec<Child> =
             (resolve.children_given(from)).unwrap_or_else(|| header.mods.clone());
         let mut firsts = Vec::from_iter(header.paths.iter().map(|it| first_name(&it.whole)));
-        firsts.dedup();
         firsts.sort_unstable();
+        firsts.dedup();
         let bringing = header.bringing(|name| firsts.binary_search(&name).is_ok());
         let mut found: Vec<Option<Found>> = vec![None; header.paths.len()];
         // each leaf's path from a library's name on, once the leaf has been read
