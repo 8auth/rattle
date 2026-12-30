@@ -11,7 +11,7 @@ use std::{env, fs, io, process};
 use json::Value;
 
 use crate::check::PAUSE;
-use crate::lexer::{lex, Kind};
+use crate::lexer::{is_word, lex, Kind};
 use crate::lookup::{completions, definitions, Found};
 use crate::place::{path_of, uri_of, Lines};
 use crate::report::{problems, Place};
@@ -200,6 +200,23 @@ fn a_drive_and_its_separators_are_visible_in_a_file_uri() {
         assert_eq!(uri_of(Path::new(path)).unwrap(), "file:///C:/foo/bar.rt");
     }
     assert_eq!(uri_of(Path::new(r"C:foo")), None);
+}
+
+#[test]
+fn word_characters_include_letters_digits_and_underscore() {
+    for (c, word) in [
+        ('a', true),
+        ('7', true),
+        ('_', true),
+        ('é', true),
+        ('٣', true),
+        ('.', false),
+        (' ', false),
+        ('\u{301}', false),
+        ('🦀', false),
+    ] {
+        assert_eq!(is_word(c), word, "character {c:?}");
+    }
 }
 
 #[test]
