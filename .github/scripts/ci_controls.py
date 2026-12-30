@@ -1084,6 +1084,13 @@ CONTROLS = [
     # (MISTAKES.yaml bot-greets-its-own-branch).
     ("scripts/automerge_bot.py", "        if own_branch(raw):\n", "        if False:\n",
      "test_automerge_gate", "test_the_bots_own_branch_gets_no_first_contribution_note"),
+    # A review shares the head of a pull request and is sent for approval too.
+    ("scripts/automerge_bot.py", 'if run.get("event") == "pull_request"]', 'if run.get("event")]',
+     "test_automerge_bot.ApproveCi", "test_a_review_on_the_same_head_is_left_alone"),
+    # Giving up on one approval gives up on all the runs behind it.
+    ("scripts/automerge_bot.py", 'refused by GitHub: {reason}")\n                continue',
+     'refused by GitHub: {reason}")\n                break',
+     "test_automerge_bot.ApproveCi", "test_a_refusal_takes_no_slot_and_the_next_run_starts"),
     # One pusher may fill every slot (MISTAKES.yaml own-pushes-crowd-out-contributors).
     (S, 'if own >= limits["author_runs"]:', 'if own > limits["pr_runs"]:',
      "test_ci_slots", "test_one_pusher_starts_no_more_than_their_share"),
