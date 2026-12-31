@@ -1,0 +1,114 @@
+// Copyright 2026 8auth
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use http::response::Response;
+use http::router::Router;
+use server::{Call, Handler};
+use tls::client::{CertError, CertVerifier, ClientConfig, ClientConnection, Presented, ServerName, Status, ECDSA_SECP256R1_SHA256};
+use tls::connection::SystemRandom;
+
+const PAUSE: Duration = Duration::from_millis(40);
+const ALLOWED: Duration = Duration::from_secs(15);
+
+struct AnyCertificate;
+
+impl CertVerifier for AnyCertificate {
+    fn schemes(&self) -> &[u16] {
+        &[ECDSA_SECP256R1_SHA256]
+    }
+
+    fn verify(&self, _presented: &Presented<'_>) -> Result<(), CertError> {
+        Ok(())
+    }
+}
+
+fn take(client: &mut ClientConnection, bytes: &[u8]) -> bool {
+    let mut at = 0;
+    while at < bytes.len() {
+        match client.receive(&bytes[at..]) {
+            Ok(0) | Err(_) => return false,
+            Ok(taken) => at += taken,
+        }
+    }
+    true
+}
+
+fn has_ended(socket: &mut TcpStream, client: &mut ClientConnection, chunk: &mut [u8]) -> bool {
+    socket.set_nonblocking(true).unwrap();
+    let ended = match socket.read(chunk) {
+        Ok(0) => true,
+        Ok(n) => !take(client, &chunk[..n]) || !matches!(client.status(), Status::Connected { .. }),
+        Err(e) => !matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
+    };
+    socket.set_nonblocking(false).unwrap();
+    ended
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let tls = https::Tls::from_pem_files(Path::new(&args[1]), Path::new(&args[2])).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let running = https::server(listener, tls).unwrap();
+    let router = Router::new().route("GET", "/hi", Box::new(|_: &Call| Response::text(200, "hi")) as Handler);
+    std::thread::spawn(move || running.serve(router));
+
+    let mut socket = TcpStream::connect(address).unwrap();
+    socket.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    let name = ServerName::parse("localhost").unwrap();
+    let config = Arc::new(ClientConfig::new(name, Box::new(AnyCertificate)));
+    let mut client = ClientConnection::new(config, Box::new(SystemRandom)).unwrap();
+    let mut chunk = vec![0u8; 1 << 16];
+    while matches!(client.status(), Status::Handshaking) {
+        socket.write_all(&client.output()).unwrap();
+        let n = socket.read(&mut chunk).unwrap();
+        assert!(n > 0, "the server left during the handshake");
+        assert!(take(&mut client, &chunk[..n]), "the handshake failed");
+    }
+    assert!(matches!(client.status(), Status::Connected { .. }), "the handshake failed");
+    socket.write_all(&client.output()).unwrap();
+
+    let request = format!("GET /hi HTTP/1.1\r\nHost: localhost\r\nX-Padding: {}\r\n\r\n", "a".repeat(600));
+    client.write(request.as_bytes()).unwrap();
+    let record = client.output();
+    let begun = Instant::now();
+    let mut sent = 0;
+    for byte in &record {
+        if has_ended(&mut socket, &mut client, &mut chunk) || socket.write_all(std::slice::from_ref(byte)).is_err() {
+            break;
+        }
+        sent += 1;
+        std::thread::sleep(PAUSE);
+    }
+    let stopped = begun.elapsed();
+
+    let mut answer = client.read(1 << 16);
+    loop {
+        match socket.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if !take(&mut client, &chunk[..n]) {
+                    break;
+                }
+                answer.extend(client.read(1 << 16));
+                if answer.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+        }
+    }
+    let answered = answer.starts_with(b"HTTP/1.1 200");
+    println!("sent {sent} of {} bytes, one each {PAUSE:?}, stopped after {stopped:?}, answered 200: {answered}", record.len());
+    if answered || stopped > ALLOWED {
+        println!("the server let one slowly sent record run past its request deadline");
+        std::process::exit(1);
+    }
+}
