@@ -352,6 +352,8 @@ impl Read for TlsStream {
             self.early.drain(..n);
             return Ok(n);
         }
+        let wait = self.socket.read_timeout().ok().flatten();
+        let deadline = wait.and_then(|wait| Instant::now().checked_add(wait));
         loop {
             let data = self.connection.read(buf.len());
             if !data.is_empty() {
@@ -361,7 +363,6 @@ impl Read for TlsStream {
             if let Status::Failed(failed) = self.connection.status() {
                 return Err(self.failure(failed));
             }
-            // What the connection queued (an answer to a `KeyUpdate`) goes out before we wait for more.
             self.send(None)?;
             if !self.unread.is_empty() {
                 self.process()?;
@@ -370,7 +371,9 @@ impl Read for TlsStream {
             } else if self.eof {
                 return Err(io::Error::new(ErrorKind::UnexpectedEof, "tls: the connection ended without a close_notify"));
             } else {
-                self.fill(None)?;
+                let filled = self.fill(deadline);
+                let _ = self.socket.set_read_timeout(wait);
+                filled?;
             }
         }
     }
