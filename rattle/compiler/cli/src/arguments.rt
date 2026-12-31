@@ -1002,7 +1002,11 @@ fn is_of_a_built_crate(path: &str) -> bool {
 }
 
 pub fn name_and_path(word: &str) -> Result<(&str, &str), String> {
-    word.split_once("=").ok_or_else(|| format!("error: expected NAME=PATH, and found `{word}`"))
+    match word.split_once("=") {
+        Some((name, path)) if !path.contains("=") => Ok((name, path)),
+        Some(_) => Err(format!("error: `{word}` has more than one `=`, and a NAME=PATH word may have only one")),
+        None => Err(format!("error: expected NAME=PATH, and found `{word}`")),
+    }
 }
 
 fn parse_step(word: &str) -> Result<Step, String> {
