@@ -12,9 +12,11 @@ bazelisk_version=v1.31.0
 bazelisk_sha=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
 packages=(bash ca-certificates curl file g++ gcc git libc6-dev make musl-tools patch python3 unzip xz-utils zip zstd)
 here=$(cd "$(dirname "$0")" && pwd)
+tree=$(cd "$here/../.." && pwd)
+fetched=(//tools/format/cli:rattle_format //bazel:checked_logic //bazel:checked_linux_logic //library/core //library/os //library/access //library/heap //library/global //library/alloc //library/std)
 work=$(mktemp -d)
 cd "$work"
-mkdir tools base layer state cache rust-parts rust-layer bazel-layer runner-layer
+mkdir tools base layer state cache rust-parts rust-layer bazel-layer runner-layer cache-layer
 
 curl -fsSL --retry 5 -o crane.tar.gz https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz
 echo "0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0  crane.tar.gz" | sha256sum -c -
@@ -79,6 +81,31 @@ kept=$(find bazel-layer/opt/bazelisk -type f -name 'bazel*' -perm -u+x)
 echo "$bazel_sha  $kept" | sha256sum -c -
 chmod -R a+rX bazel-layer/opt/bazelisk
 
+bazel_in_tree() {
+  (cd "$tree/rattle" && BAZELISK_HOME=$work/bazel-layer/opt/bazelisk USE_BAZEL_VERSION=$bazel_version BAZELISK_VERIFY_SHA256=$bazel_sha \
+    "$work/bazel-layer/usr/local/bin/bazelisk" --output_user_root="$work/$1" "${@:2}")
+}
+cached=$work/cache-layer/opt/bazel-repo-cache
+mkdir -p "$cached" bazel-layer/etc
+[ -e "$tree/rattle/build/rattle" ] || { mkdir -p "$tree/rattle/build"; : > "$tree/rattle/build/rattle"; chmod 755 "$tree/rattle/build/rattle"; }
+echo "== fetch into the repository cache"
+bazel_in_tree fetch-root fetch --lockfile_mode=error --repository_cache="$cached" --color=no --curses=no "${fetched[@]}"
+bazel_in_tree fetch-root shutdown
+echo "== the same targets with no network"
+offline=(build --nobuild --lockfile_mode=error --repository_disable_download --repository_cache="$cached" --color=no --curses=no "${fetched[@]}")
+if unshare -rn true 2>/dev/null; then
+  echo "in a network namespace of its own, with the interfaces: $(unshare -rn ls /sys/class/net | tr '\n' ' ')"
+  cut_off=(unshare -rn)
+else
+  echo "no network namespace here, so every proxy points at a closed port"
+  cut_off=(env HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9)
+fi
+(cd "$tree/rattle" && "${cut_off[@]}" env BAZELISK_HOME="$work/bazel-layer/opt/bazelisk" USE_BAZEL_VERSION=$bazel_version BAZELISK_VERIFY_SHA256=$bazel_sha \
+  "$work/bazel-layer/usr/local/bin/bazelisk" --output_user_root="$work/offline-root" "${offline[@]}")
+bazel_in_tree offline-root shutdown
+echo "$(find "$cached" -type f | wc -l) files, $(du -sh "$cached" | cut -f1) in the repository cache"
+echo 'common --repository_cache=/opt/bazel-repo-cache' > bazel-layer/etc/bazel.bazelrc
+
 crane export "$runner" - | tar -xf - -C runner-layer --no-same-owner usr/local/bin/depot-runner
 
 layer() {
@@ -90,8 +117,9 @@ layer bazel-layer
 layer runner-layer
 mkdir -p own/home/build
 tar --owner=10001 --group=10001 --numeric-owner --mtime=@0 -C own -cf home.tar home
+(cd cache-layer && find . | sed 's,^\./,,' | grep -v '^\.$' | LC_ALL=C sort > ../cache-layer.files && tar --no-recursion --owner=10001 --group=10001 --numeric-owner --mtime=@0 -T ../cache-layer.files -cf ../cache-layer.tar)
 
-crane append -b "$base" -f layer.tar -f rust-layer.tar -f bazel-layer.tar -f home.tar -t "$target:$tag" > /dev/null
+crane append -b "$base" -f layer.tar -f rust-layer.tar -f bazel-layer.tar -f cache-layer.tar -f home.tar -t "$target:$tag" > /dev/null
 crane mutate "$target:$tag" --user 10001:10001 --workdir /home/build \
   --env PATH=/opt/rust/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin \
   --env USE_BAZEL_VERSION=$bazel_version --env BAZELISK_HOME=/opt/bazelisk \
